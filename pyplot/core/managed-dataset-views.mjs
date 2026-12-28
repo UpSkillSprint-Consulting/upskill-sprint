@@ -2,7 +2,7 @@ import {createSelectedColumns,fillSelectedColumns} from './selected-columns.mjs'
 import {suggestSteps,suggestionColumns} from './suggested-steps.mjs';
 import {createWorkspaceApi} from './workspace-api.mjs';
 import {createExplorerView} from './explorer-view.mjs';
-import {createDoeDesignView} from './doe-setup.mjs';
+import {createDoeDesignView,createDoeFoldoverView} from './doe-setup.mjs';
 import {createDatasetManagerView} from './dataset-manager-view.mjs';
 import {createWorkspaceOperationManager} from './workspace-operation-manager.mjs';
 import {createProfileView} from './profile-view.mjs';
@@ -199,12 +199,16 @@ export function createManagedDatasetViews({document,request,cloud,onOperationCha
   resultSurface?.closeSetup(document.getElementById('pp-doe-design'));
   manager.select({id:dataset.id,version:dataset.version},'explorer');
  }});
- const datasetViews=[profile,transform,selector,analysis,explorer,manager,scatterplot,probabilityWorkspace,doeDesign,...plotSetups.values()];
+ const doeFoldover=createDoeFoldoverView({document,api,canCreate:explorer.canSwitch,onCreated(dataset){
+  resultSurface?.closeSetup(document.getElementById('pp-doe-foldover'));
+  manager.select({id:dataset.id,version:dataset.version},'explorer');
+ }});
+ const datasetViews=[profile,transform,selector,analysis,explorer,manager,scatterplot,probabilityWorkspace,doeDesign,doeFoldover,...plotSetups.values()];
  const persistence=createWorkspacePersistenceView({
   document,api,cloud,onNameChange:onWorkspaceName,onSaveState,canReplace:explorer.canSwitch,
   setReplacing(replacing){
    for(const id of ['pp-statistical-profile','pp-transformation','pp-variable-selector','pp-analysis-data',
-    'pp-explorer','pp-dataset-manager','pyplot-import-wizard','pp-scatterplot','pp-doe-design',probabilityWorkspace.root.id,...Array.from(plotSetups.values(),view=>view.root.id)]){
+    'pp-explorer','pp-dataset-manager','pyplot-import-wizard','pp-scatterplot','pp-doe-design','pp-doe-foldover',probabilityWorkspace.root.id,...Array.from(plotSetups.values(),view=>view.root.id)]){
     const view=document.getElementById(id);
     if(view)view.inert=replacing;
    }
@@ -240,7 +244,8 @@ export function createManagedDatasetViews({document,request,cloud,onOperationCha
   prepareCommand(command){
    const {id,plotType}=command;
    if(plotType||id==='stat.profile')resultView?.dismissPlotSetup();
-   if(id==='stat.doe')doeDesign.open();
+   if(id==='stat.doe')doeDesign.open(activeDataset);
+   else if(id==='stat.doe-foldover')doeFoldover.open(activeDataset);
    else if(id==='graph.probability-distributions'||id==='calc.probability-distributions')probabilityWorkspace.open(activeDataset);
    else if(plotType==='histogram')profile.openGraph(command);
    else if(plotSetups.has(plotType))plotSetups.get(plotType).open(activeDataset);

@@ -155,7 +155,8 @@ export function renderFactorial(document,host,data,graph,onReady,onError,onRow){
  return renderTTest(document,host,report,graph,{
   name:FACTORIAL_NAME,figure:(width,height)=>figure(data,graph,width,height),
   tables:{tables,method:[['Model',request.options.family==='general'?'Least squares with sum-to-zero factor contrasts':request.options.family==='screening'?
-    'Plackett–Burman screening with coded two-level factors':'Least squares with coded two-level factors'],
+    'Plackett–Burman screening with coded two-level factors':request.options.family==='definitive'?
+    'Definitive screening with coded linear and selected quadratic terms':'Least squares with coded two-level factors'],
    ['Source',result.response+' · worksheet version '+request.source.version],
    ['Factor coding',result.factors.map(({name,levels})=>name+' ('+levels.join(', ')+')').join(' · ')],
    ['Fitted means','Factors and blocks are weighted equally.'],

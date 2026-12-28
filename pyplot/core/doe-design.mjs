@@ -1,5 +1,5 @@
 import {DataError} from './data-error.mjs';
-import {PB12_MAX_FACTORS,PB12_RUNS,plackettBurman12} from './doe-screening.mjs';
+import {DSD_MAX_FACTORS,PB12_MAX_FACTORS,PB12_RUNS,definitiveScreening,plackettBurman12} from './doe-screening.mjs';
 
 export const FACTORIAL='doe-factorial';
 export const FACTORIAL_NAME='Factorial Analysis';
@@ -14,17 +14,32 @@ const countBits=mask=>mask.toString(2).replaceAll('0','').length;
 export const factorialLevels=factor=>factor.levels??[factor.low,factor.high];
 export const MAX_FACTOR_LEVELS=12;
 
+export const designFamily=recipe=>recipe?.family==='foldover'?designFamily(recipe.base):recipe?.family??'two-level';
+
+function normalizePlanning(input){
+ if(input===undefined)return {};
+ if(!input||!numeric(input.effect)||input.effect<=0||!numeric(input.sigma)||input.sigma<=0||
+    !Number.isFinite(input.alpha)||input.alpha<.001||input.alpha>.25||!Number.isFinite(input.target)||input.target<.05||
+    input.target>.999||!integer(input.budget,1,DOE_MAX_RUNS))invalid('Check the planning effect, standard deviation, alpha, target power and run budget.');
+ const {effect,sigma,alpha,target,budget,objective='screen'}=input;
+ if(!['screen','interactions','curvature'].includes(objective))invalid('Choose a planning objective.');
+ return {planning:Object.freeze({effect,sigma,alpha,target,budget,...(input.objective?{objective}:{})})};
+}
+
 export function normalizeFactorialDesign(input){
  if(input?.version===2)return normalizeGeneralDesign(input);
- const screening=input?.version===3&&input.family==='plackett-burman';
+ if(input?.version===5)return normalizeFoldover(input);
+ const pb=input?.version===3&&input.family==='plackett-burman';
+ const dsd=input?.version===4&&input.family==='definitive';
+ const screening=pb||dsd;
  if(!input||(input.version!==1&&!screening)||!name(input.name)||!name(input.response)||
-    !Array.isArray(input.factors)||!integer(input.factors.length,2,screening?PB12_MAX_FACTORS:8)||
+    !Array.isArray(input.factors)||!integer(input.factors.length,2,dsd?DSD_MAX_FACTORS:pb?PB12_MAX_FACTORS:8)||
     !integer(input.replicates,1,32)||!integer(input.centersPerBlock,0,64)||
     !integer(input.seed,0,0xffffffff)||typeof input.randomize!=='boolean'||!['one','replicate'].includes(input.blocks)||
     !Array.isArray(input.generators)||input.generators.length>input.factors.length-2)
   invalid('Check the experiment, factor count, replication and run order settings.');
- if(screening&&(input.generators.length||input.centersPerBlock||typeof input.foldover!=='boolean'))
-  invalid('The 12-run screening design uses its fixed construction and optional full foldover.');
+ if(screening&&(input.generators.length||input.centersPerBlock||typeof input.foldover!=='boolean'||dsd&&input.foldover))
+  invalid('Screening designs use their fixed construction. Add foldover only to Plackett–Burman.');
  const names=new Set(DOE_RUN_COLUMNS.map(value=>value.toLowerCase()));
  const unique=value=>{
   if(!name(value)||names.has(value.trim().toLowerCase()))invalid('Use unique factor and response names that differ from the run columns.');
@@ -51,10 +66,12 @@ export function normalizeFactorialDesign(input){
  if(input.centersPerBlock&&factors.some(({low,high})=>!(low/2+high/2>low&&low/2+high/2<high)))
   invalid('A center point must be numerically distinct from both levels.');
  const blockCount=input.blocks==='one'?1:input.replicates;
- const baseRuns=screening?PB12_RUNS*(input.foldover?2:1):1<<base;
+ if(dsd&&factors.some(({type,low,high})=>type==='continuous'&&!(low/2+high/2>low&&low/2+high/2<high)))
+  invalid('Each continuous factor needs a distinct midpoint.');
+ const baseRuns=dsd?definitiveScreening(factors).length:pb?PB12_RUNS*(input.foldover?2:1):1<<base;
  const runCount=baseRuns*input.replicates+blockCount*input.centersPerBlock;
  if(runCount>DOE_MAX_RUNS)invalid('The design exceeds the '+DOE_MAX_RUNS+' run limit.');
- return Object.freeze({version:input.version,...(screening?{family:'plackett-burman',foldover:input.foldover}:{}),
+ return Object.freeze({version:input.version,...(screening?{family:input.family,foldover:input.foldover}:{}),...normalizePlanning(input.planning),
   name:input.name.trim(),response,factors:Object.freeze(factors),generators:Object.freeze(generators),
   replicates:input.replicates,centersPerBlock:input.centersPerBlock,blocks:input.blocks,seed:input.seed,randomize:input.randomize});
 }
@@ -79,11 +96,26 @@ function normalizeGeneralDesign(input){
  });
  if(factors.reduce((total,factor)=>total*factor.levels.length,input.replicates)>DOE_MAX_RUNS)
   invalid('The design exceeds the '+DOE_MAX_RUNS+' run limit.');
- return Object.freeze({version:2,family:'general',name:input.name.trim(),response:input.response.trim(),
+ return Object.freeze({version:2,family:'general',...normalizePlanning(input.planning),name:input.name.trim(),response:input.response.trim(),
   factors:Object.freeze(factors),replicates:input.replicates,blocks:input.blocks,seed:input.seed,randomize:input.randomize});
 }
 
+function normalizeFoldover(input){
+ if(input.family!=='foldover'||!name(input.name)||!integer(input.seed,0,0xffffffff)||typeof input.randomize!=='boolean'||
+    ![1,3].includes(input.base?.version))invalid('Use an existing regular fraction or unfolded Plackett–Burman worksheet.');
+ const base=normalizeFactorialDesign(input.base),{factors}=base;
+ if(base.version===1&&!base.generators.length||base.foldover)invalid('This worksheet does not have an eligible unfolded screening design.');
+ if(!Array.isArray(input.flip)||!input.flip.length||new Set(input.flip).size!==input.flip.length||
+    input.flip.some(index=>!integer(index,0,factors.length-1)))invalid('Select at least one distinct factor to reverse.');
+ const initial=factorialSchedule(base).runs;
+ if(initial.length+initial.filter(run=>run.point!=='Center').length>DOE_MAX_RUNS)
+  invalid('The augmented design exceeds the '+DOE_MAX_RUNS+' run limit.');
+ return Object.freeze({version:5,family:'foldover',base,flip:Object.freeze([...input.flip].sort((a,b)=>a-b)),name:input.name.trim(),
+  factors,response:base.response,seed:input.seed,randomize:input.randomize});
+}
+
 export function termName(mask,count){
+ if(mask<0)return termName(-mask,count)+'²';
  return Array.from({length:count},(_,i)=>mask&(1<<i)?String.fromCharCode(65+i):'').join('')||'I';
 }
 
@@ -117,8 +149,9 @@ function reorder(rows,random){
 }
 export function factorialSchedule(input){
  const recipe=normalizeFactorialDesign(input),{factors,generators=[],replicates,blocks,centersPerBlock=0}=recipe;
- const general=recipe.family==='general',base=factors.length-generators.length;
- const screening=recipe.family==='plackett-burman'?plackettBurman12(factors.length):null;
+ if(recipe.family==='foldover')return {recipe,runs:foldoverSchedule(recipe)};
+ const general=recipe.family==='general',dsd=recipe.family==='definitive',base=factors.length-generators.length;
+ const screening=dsd?definitiveScreening(factors):recipe.family==='plackett-burman'?plackettBurman12(factors.length):null;
  const count=screening?screening.length:general?factors.reduce((total,factor)=>total*factor.levels.length,1):1<<base;
  const groupCount=blocks==='one'?1:replicates;
  const groups=Array.from({length:groupCount},()=>[]);
@@ -131,7 +164,10 @@ export function factorialSchedule(input){
   for(let rep=1;rep<=replicates;rep++){
    if(blocks==='replicate'&&group!==rep-1)continue;
    if(screening){
-    for(const codes of screening)add(group,rep,'Screening',codes);
+    for(const codes of screening){
+     const middle=dsd&&codes.every((value,i)=>factors[i].type==='categorical'||value===0);
+     add(group,rep,middle?(factors.every(factor=>factor.type==='continuous')?'Center':'Pseudo center'):'Screening',codes);
+    }
     if(recipe.foldover)for(const codes of screening)add(group,rep,'Foldover',codes.map(value=>-value));
     continue;
    }
@@ -158,6 +194,23 @@ export function factorialSchedule(input){
   for(const group of groups)reorder(group,random);
  }
  return {recipe,runs:groups.flat().map((row,i)=>({...row,order:i+1}))};
+}
+
+function foldoverSchedule(recipe){
+ const initial=factorialSchedule(recipe.base).runs,flipped=new Set(recipe.flip);
+ const blocks=new Map(),random=seeded(recipe.seed);
+ for(const run of initial.filter(run=>run.point!=='Center').sort((a,b)=>a.standard-b.standard)){
+  const codes=run.codes.map((value,i)=>flipped.has(i)?-value:value);
+  const settings=recipe.factors.map(({low,high},i)=>codes[i]>0?high:low);
+  if(!blocks.has(run.block))blocks.set(run.block,[]);
+  blocks.get(run.block).push({...run,codes,settings,point:'Foldover'});
+ }
+ let standard=initial.length;
+ for(const group of blocks.values()){
+  for(const row of group){row.standard=++standard;row.id='R'+standard;}
+  if(recipe.randomize)reorder(group,random);
+ }
+ return [...initial,...[...blocks.values()].flat().map((row,i)=>({...row,order:initial.length+i+1}))];
 }
 
 export function factorialWorksheet(input){

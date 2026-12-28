@@ -62,6 +62,7 @@ const commands = [
   { id: 'data.prepare-analysis', category: 'Data', label: 'Prepare analysis data', target: 'pp-analysis-data', key: 'a' },
   { id: 'view.theme-gallery', category: 'Tools', label: 'Theme gallery', target: 'pp-theme-gallery', key: 'g' },
   { id: 'stat.doe', category: 'Stat', label: 'Create Factorial Design', icon: 'doe', target: 'pp-doe-design', fragment: 'doe-design' },
+  { id: 'stat.doe-foldover', category: 'Stat', label: 'Fold Over Worksheet', icon: 'doe', target: 'pp-doe-foldover', fragment: 'doe-foldover' },
   { id: 'stat.doe-factorial', category: 'Stat', label: 'Analyze Factorial Design', icon: 'doe', target: 'pp-doe-factorial', plotType: 'doe-factorial', fragment: 'doe-factorial' },
   { id: 'stat.control', category: 'Stat', label: 'I-MR Chart', icon: 'control', target: 'pp-i-mr', plotType: 'i-mr', fragment: 'stat-i-mr' },
   { id: 'stat.xbar-r', category: 'Stat', label: 'Xbar–R Chart', icon: 'control', target: 'pp-xbar-r', plotType: 'xbar-r', fragment: 'stat-xbar-r' },
