@@ -10,7 +10,11 @@ const name=value=>typeof value==='string'&&value.trim().length>0&&value.trim().l
 const numeric=value=>typeof value==='number'&&Number.isFinite(value)&&Math.abs(value)<=1e100;
 const countBits=mask=>mask.toString(2).replaceAll('0','').length;
 
+export const factorialLevels=factor=>factor.levels??[factor.low,factor.high];
+export const MAX_FACTOR_LEVELS=12;
+
 export function normalizeFactorialDesign(input){
+ if(input?.version===2)return normalizeGeneralDesign(input);
  if(!input||input.version!==1||!name(input.name)||!name(input.response)||
     !Array.isArray(input.factors)||!integer(input.factors.length,2,8)||
     !integer(input.replicates,1,32)||!integer(input.centersPerBlock,0,64)||
@@ -49,12 +53,36 @@ export function normalizeFactorialDesign(input){
   replicates:input.replicates,centersPerBlock:input.centersPerBlock,blocks:input.blocks,seed:input.seed,randomize:input.randomize});
 }
 
+function normalizeGeneralDesign(input){
+ if(input.family!=='general'||!name(input.name)||!name(input.response)||
+    !Array.isArray(input.factors)||!integer(input.factors.length,2,8)||
+    !integer(input.replicates,1,32)||!integer(input.seed,0,0xffffffff)||typeof input.randomize!=='boolean'||
+    !['one','replicate'].includes(input.blocks))
+  invalid('Check the general factorial design settings.');
+ const names=new Set([...DOE_RUN_COLUMNS,input.response.trim()].map(value=>value.toLowerCase()));
+ if(names.size!==DOE_RUN_COLUMNS.length+1)invalid('Use a response name different from the run columns.');
+ const factors=input.factors.map(factor=>{
+  if(!name(factor?.name)||names.has(factor.name.trim().toLowerCase())||
+     !Array.isArray(factor.levels)||!integer(factor.levels.length,2,MAX_FACTOR_LEVELS)||
+     !(factor.levels.every(numeric)||factor.levels.every(name)))
+   invalid('Each general factorial factor needs a unique name and 2 to '+MAX_FACTOR_LEVELS+' levels of one type.');
+  names.add(factor.name.trim().toLowerCase());
+  const levels=factor.levels.map(value=>typeof value==='string'?value.trim():value);
+  if(new Set(levels).size!==levels.length)invalid('Factor levels must be distinct.');
+  return Object.freeze({name:factor.name.trim(),type:levels.every(numeric)?'continuous':'categorical',levels:Object.freeze(levels)});
+ });
+ if(factors.reduce((total,factor)=>total*factor.levels.length,input.replicates)>DOE_MAX_RUNS)
+  invalid('The design exceeds the '+DOE_MAX_RUNS+' run limit.');
+ return Object.freeze({version:2,family:'general',name:input.name.trim(),response:input.response.trim(),
+  factors:Object.freeze(factors),replicates:input.replicates,blocks:input.blocks,seed:input.seed,randomize:input.randomize});
+}
+
 export function termName(mask,count){
  return Array.from({length:count},(_,i)=>mask&(1<<i)?String.fromCharCode(65+i):'').join('')||'I';
 }
 
 export function factorialAliases(recipe){
- const {factors,generators}=recipe,base=factors.length-generators.length;
+ const {factors,generators=[]}=recipe,base=factors.length-generators.length;
  const relation=[{mask:0,sign:1}];
  generators.forEach(({mask,sign},i)=>{
   const word=mask|(1<<(base+i));
@@ -82,18 +110,30 @@ function reorder(rows,random){
  }
 }
 export function factorialSchedule(input){
- const recipe=normalizeFactorialDesign(input),{factors,generators,replicates,blocks,centersPerBlock}=recipe;
- const base=factors.length-generators.length,count=1<<base,groupCount=blocks==='one'?1:replicates;
+ const recipe=normalizeFactorialDesign(input),{factors,generators=[],replicates,blocks,centersPerBlock=0}=recipe;
+ const general=recipe.family==='general',base=factors.length-generators.length;
+ const count=general?factors.reduce((total,factor)=>total*factor.levels.length,1):1<<base;
+ const groupCount=blocks==='one'?1:replicates;
  const groups=Array.from({length:groupCount},()=>[]);
  let standard=0;
  function add(group,replicate,point,codes){
-  const settings=factors.map(({low,high},i)=>codes[i]===0?low/2+high/2:codes[i]>0?high:low);
+  const settings=factors.map(({levels,low,high},i)=>general?levels[codes[i]]:codes[i]===0?low/2+high/2:codes[i]>0?high:low);
   groups[group].push({id:'R'+(++standard),standard,block:group+1,replicate,point,codes,settings});
  }
  for(let group=0;group<groupCount;group++){
   for(let rep=1;rep<=replicates;rep++){
    if(blocks==='replicate'&&group!==rep-1)continue;
    for(let corner=0;corner<count;corner++){
+    if(general){
+     let remainder=corner;
+     const indices=factors.map(({levels})=>{
+      const index=remainder%levels.length;
+      remainder=Math.floor(remainder/levels.length);
+      return index;
+     });
+     add(group,rep,'Factorial',indices);
+     continue;
+    }
     const codes=Array.from({length:base},(_,i)=>corner&(1<<i)?1:-1);
     for(const {mask,sign} of generators)codes.push(codes.slice(0,base).reduce((p,c,i)=>mask&(1<<i)?p*c:p,sign));
     add(group,rep,'Corner',codes);

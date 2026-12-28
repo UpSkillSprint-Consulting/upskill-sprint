@@ -1,6 +1,6 @@
 import {createTestForm} from './t-test-form.mjs';
-import {DOE_RUN_COLUMNS,FACTORIAL,FACTORIAL_NAME,factorialAliases,factorialSchedule,factorialWorksheet,normalizeFactorialDesign} from './doe-design.mjs';
-import {normalizeFactorialOptions} from './doe-factorial.mjs';
+import {DOE_RUN_COLUMNS,FACTORIAL,FACTORIAL_NAME,factorialAliases,factorialLevels,factorialSchedule,factorialWorksheet,normalizeFactorialDesign} from './doe-design.mjs';
+import {FACTORIAL_DIAGNOSTICS,factorialTerms,normalizeFactorialOptions} from './doe-factorial.mjs';
 import {isTMeasurement} from './two-sample-t.mjs';
 
 const counts=Array.from({length:7},(_,i)=>[String(i+2),String(i+2)]);
@@ -9,6 +9,20 @@ const defaults=[
 ];
 const types=[['continuous','Continuous'],['categorical','Categorical']];
 const letter=i=>String.fromCharCode(65+i);
+const parseLevels=(value,numeric)=>{
+ let labels;
+ if(value.trim().startsWith('[')){
+  try{labels=JSON.parse(value);}catch{return [];}
+  if(!Array.isArray(labels)||labels.some(label=>!['string','number'].includes(typeof label)))return [];
+ }else labels=value.split('|').map(part=>part.trim());
+ return labels.map(label=>numeric?(String(label).trim()?Number(label):NaN):String(label));
+};
+const showLevels=levels=>levels.some(value=>typeof value==='string'&&(value.includes('|')||value.startsWith('[')))?
+ JSON.stringify(levels):levels.join(' | ');
+function showField(input,visible,busy=false){
+ input.parentElement.hidden=!visible;
+ input.disabled=busy||!visible;
+}
 function defineInteger(input,min,max,value){
  Object.assign(input,{min,max,step:1,value,required:true});
 }
@@ -29,18 +43,19 @@ export function createDoeDesignView(config){
  const levels=section('Factors and levels'),count=field('Number of factors','',counts,levels);
  count.value='3';
  const factors=labeledFactors(document,field,levels,(i,input)=>{
-  const factor={name:input('name','text'),type:input('type','',types),low:input('low level','number'),high:input('high level','number')};
+  const factor={name:input('name','text'),type:input('type','',types),low:input('low level','number'),high:input('high level','number'),levels:input('levels (separate with |)','text')};
   const [name,low,high]=defaults[i]??['Factor '+letter(i),-1,1];
   Object.assign(factor.name,{value:name,required:true,maxLength:80});
   Object.assign(factor.low,{value:low,step:'any',required:true});
   Object.assign(factor.high,{value:high,step:'any',required:true});
+  factor.levels.value=low+' | '+(low/2+high/2)+' | '+high;
   return factor;
  });
  const design=section('Design and run order');
- const family=field('Design','',[['full','Full factorial'],['fraction','Regular fraction']],design);
+ const family=field('Design','',[['full','Full factorial'],['fraction','Regular fraction'],['general','General full factorial']],design);
  const generators=field('Signed generators','text',null,design);
  generators.placeholder='For example D=ABC or D=-AB, E=AC';
- const replicates=field('Corner replicates','number',null,design),centers=field('Centers per block','number',null,design);
+ const replicates=field('Replicates','number',null,design),centers=field('Centers per block','number',null,design);
  defineInteger(replicates,1,32,2);defineInteger(centers,0,64,4);
  const blocks=field('Block assignment','',[['one','One block'],['replicate','One block per replicate']],design);
  const randomized=field('Randomize within blocks','checkbox',null,design);randomized.checked=true;
@@ -54,6 +69,11 @@ export function createDoeDesignView(config){
  footer.append(create,status);form.append(...roots,preview,footer);root.append(form);
  let ready=false,session=null,prepared=null,registration=null;
  function recipe(){
+  const common={name:title.value,response:response.value,replicates:replicates.valueAsNumber,
+   blocks:blocks.value,seed:seed.valueAsNumber,randomize:randomized.checked};
+  if(family.value==='general')return normalizeFactorialDesign({...common,version:2,family:'general',
+   factors:factors.slice(0,Number(count.value)).map(({name,type,levels})=>({name:name.value,
+    levels:parseLevels(levels.value,type.value==='continuous')}))});
   const selected=factors.slice(0,Number(count.value)).map(({name,type,low,high})=>({name:name.value,type:type.value,
    low:type.value==='continuous'?low.valueAsNumber:low.value,high:type.value==='continuous'?high.valueAsNumber:high.value}));
   const equations=family.value==='full'?[]:generators.value.toUpperCase().replaceAll(/\s/g,'').split(',');
@@ -65,25 +85,30 @@ export function createDoeDesignView(config){
     throw new Error('Specify generated factors in order using distinct base factors, such as D=ABC.');
    return {mask:[...match[3]].reduce((mask,factor)=>mask|(1<<(factor.charCodeAt(0)-65)),0),sign:match[2]?-1:1};
   });
-  return normalizeFactorialDesign({version:1,name:title.value,response:response.value,factors:selected,generators:terms,
-   replicates:replicates.valueAsNumber,centersPerBlock:centers.valueAsNumber,blocks:blocks.value,seed:seed.valueAsNumber,randomize:randomized.checked});
+  return normalizeFactorialDesign({...common,version:1,factors:selected,generators:terms,centersPerBlock:centers.valueAsNumber});
  }
  function refresh(){
+  if(session)return;
+  const general=family.value==='general';
   for(const [i,factor] of factors.entries()){
    factor.section.hidden=i>=Number(count.value);
+   for(const input of [factor.low,factor.high])showField(input,!general&&!factor.section.hidden);
+   showField(factor.levels,general&&!factor.section.hidden);
    const previous=factor.low.type,next=factor.type.value==='continuous'?'number':'text';
    if(next!==previous){
     factor.low.type=factor.high.type=next;
     factor.low.value=next==='text'?'Low':'-1';factor.high.value=next==='text'?'High':'1';
    }
   }
-  generators.parentElement.hidden=family.value==='full';
-  if(session)return;
+  showField(generators,family.value==='fraction');
+  showField(centers,!general);
+  roots.at(-1).hidden=general;
   previewBody.replaceChildren();
   try{
    prepared=recipe();
    const {runs}=factorialSchedule(prepared),alias=factorialAliases(prepared),corners=runs.filter(row=>row.point==='Corner').length;
-   status.textContent=runs.length+' planned runs · '+corners+' corners · '+(runs.length-corners)+' centers'+
+   status.textContent=runs.length+' planned runs · '+(general?runs.length/prepared.replicates+' treatment combinations':
+    corners+' corners · '+(runs.length-corners)+' centers')+
     (alias.resolution?' · Resolution '+alias.resolution+' · Defining relation '+alias.relation.slice(1).map(({mask,sign})=>
      (sign<0?'−':'')+Array.from({length:prepared.factors.length},(_,i)=>mask&(1<<i)?letter(i):'').join('')).join(', '):'');
    if(preview.open){
@@ -116,7 +141,7 @@ export function createDoeDesignView(config){
    if(session!==task||!ready)return;
    registration=null;onCreated(dataset);
   }catch(error){if(session===task)status.textContent=error.message;}
-  finally{if(session===task){session=null;for(const input of controls)input.disabled=false;create.disabled=false;}}
+  finally{if(session===task){session=null;for(const input of controls)input.disabled=false;refresh();}}
  });
  return {open(){refresh();},show(state){
   ready=state==='ready';root.hidden=!ready;
@@ -128,25 +153,47 @@ export function createDoeDesignView(config){
 export function createFactorialSetup(config){
  const {field,section,fill,start}=createTestForm(config,{method:FACTORIAL,name:FACTORIAL_NAME});
  const response=field('Response','',[]),count=field('Number of factors','',counts);
+ const family=field('Factorial model','',[['two-level','Two-level factorial'],['general','General factorial']]);
  const factorFields=section('Factors and levels');
  const factors=labeledFactors(config.document,field,factorFields,(_,input)=>({
   column:input('column','',[]),low:input('low level','text'),high:input('high level','text'),
+  levels:input('levels (separate with |)','text'),
  }));
  const execution=section('Run information'),block=field('Block column','',[],execution),run=field('Run ID column','',[],execution);
- const terms=section('Model'),degree=field('Highest interaction order','',[['1','Main effects'],['2','Main effects and two-factor interactions'],['3','Through three-factor interactions']],terms);
+ const terms=section('Model'),degree=field('Highest interaction order','',[
+  ['1','Main effects'],['2','Through two-factor interactions'],['3','Through three-factor interactions'],
+  ...Array.from({length:5},(_,i)=>[String(i+4),'Through '+(i+4)+'-factor interactions']),['custom','Select model terms'],
+ ],terms);
+ const manual=field('Model terms','',[],terms);manual.multiple=true;manual.size=7;
+ const termHint=config.document.createElement('p');
+ termHint.className='pp-note';termHint.textContent='Select terms using Ctrl or Command. Include every lower-order term of each selected interaction.';
+ terms.append(termHint);
  const confidence=field('Confidence level (%)','number',null,terms),curvature=field('Include center curvature if available','checkbox',null,terms);
  Object.assign(confidence,{min:50.01,max:99.99,step:'any',value:95,required:true});curvature.checked=true;
- let dataset;
+ const diagnostic=section('Diagnostics'),plots=field('Diagnostic plots','',FACTORIAL_DIAGNOSTICS,diagnostic);
+ plots.multiple=true;plots.size=6;plots.options[0].selected=true;
+ const inspect=field('Residual factor','',[],diagnostic);
+ const predict=section('Prediction'),predictEnabled=field('Predict a new run','checkbox',null,predict);
+ const predictionFields=factors.map((_,i)=>field('Prediction level for factor '+letter(i),'',[],predict));
+ let dataset,custom=false,fixedFamily=false;
  const selected=()=>factors.slice(0,Number(count.value));
  function readings(entry){
   const id=entry.column.value,column=dataset?.columns.find(column=>column.id===id);
+  const numeric=Boolean(column&&isTMeasurement(column));
+  if(family.value==='general')return {id,levels:parseLevels(entry.levels.value,numeric)};
   const raw=[entry.low.value.trim(),entry.high.value.trim()];
-  return {id,levels:column&&isTMeasurement(column)&&raw.every(Boolean)?raw.map(Number):raw};
+  return {id,levels:numeric&&raw.every(Boolean)?raw.map(Number):raw};
  }
  function query(selection){
   const entries=selected().map(readings),columnIds=[response.value,...entries.map(entry=>entry.id),...[block.value,run.value].filter(Boolean)];
   return {columnIds,selection,options:{factors:entries,blockColumnId:block.value||null,runColumnId:run.value||null,
-   order:Math.min(Number(degree.value),Number(count.value)),confidence:confidence.valueAsNumber,curvature:curvature.checked}};
+   family:family.value,order:degree.value==='custom'?1:Math.min(Number(degree.value),Number(count.value)),
+   ...(degree.value==='custom'?{terms:[...manual.selectedOptions].map(option=>Number(option.value))}:{}),
+   diagnostics:[...plots.selectedOptions].map(option=>option.value),...(inspect.value?{diagnosticFactor:inspect.value}:{}),
+   ...(predictEnabled.checked?{prediction:entries.map(({levels},i)=>{
+    const value=predictionFields[i].value;
+    return value==='center'?levels[0]/2+levels[1]/2:value===''?null:levels[Number(value)];
+   })}:{}),confidence:confidence.valueAsNumber,curvature:curvature.checked}};
  }
  const frame=start({
   adopt(next){
@@ -155,22 +202,46 @@ export function createFactorialSetup(config){
    fill(response,columns.filter(isTMeasurement),'Choose a response');
    fill(block,columns,'None');fill(run,columns,'Use worksheet row');
    for(const entry of factors)fill(entry.column,columns,'Choose a factor');
-   const recipe=next?.source.doe;
+   const recipe=next?.source.doe;fixedFamily=Boolean(recipe);custom=false;
+   family.value=recipe?.family==='general'?'general':'two-level';
    if(!recipe)return;
    const byName=name=>columns.find(column=>column.name===name)?.id??'';
    count.value=String(recipe.factors.length);response.value=byName(recipe.response);
    block.value=byName(DOE_RUN_COLUMNS[3]);run.value=byName(DOE_RUN_COLUMNS[0]);
-   degree.value=recipe.generators.length?'1':'2';
+   degree.value=recipe.generators?.length?'1':'2';
    recipe.factors.forEach((factor,i)=>{
-    const entry=factors[i];entry.column.value=byName(factor.name);entry.low.value=factor.low;entry.high.value=factor.high;
+    const entry=factors[i],levels=factorialLevels(factor);entry.column.value=byName(factor.name);
+    [entry.low.value,entry.high.value]=levels;entry.levels.value=showLevels(levels);
    });
   },
   sync(busy){
+   const general=family.value==='general',entries=selected().map(readings);
+   const termOptions=factorialTerms(entries.length,entries.length).map(mask=>({id:String(mask),
+    name:entries.flatMap(({id},i)=>mask&(1<<i)?[dataset?.columns.find(column=>column.id===id)?.name??letter(i)]:[]).join(' × ')}));
+   const desired=degree.value==='custom';
+   fill(manual,termOptions);
+   if(desired&&!custom&&!manual.selectedOptions.length)for(const option of manual.options)
+    option.selected=(Number(option.value)&(Number(option.value)-1))===0;
+   custom=desired;
+   showField(manual,custom,busy);termHint.hidden=!custom;
+   fill(inspect,entries.filter(({id})=>id).map(({id})=>dataset.columns.find(column=>column.id===id)));
+   if(!inspect.value&&inspect.options.length)inspect.selectedIndex=0;
+   showField(inspect,[...plots.selectedOptions].some(option=>option.value==='factor'),busy);
+   for(const [i,input] of predictionFields.entries()){
+    const levels=entries[i]?.levels??[],settings=levels.map((level,j)=>({id:String(j),name:String(level)}));
+    if(!general&&levels.length===2&&levels.every(Number.isFinite))
+     settings.push({id:'center',name:String(levels[0]/2+levels[1]/2)+' (center)'});
+    fill(input,settings,'Choose a level');
+    showField(input,predictEnabled.checked&&i<entries.length,busy);
+   }
    factors.forEach((entry,i)=>{
     entry.section.hidden=i>=Number(count.value);
-    for(const input of [entry.column,entry.low,entry.high]){input.required=!entry.section.hidden;input.disabled=busy||entry.section.hidden;}
+    entry.column.disabled=busy||entry.section.hidden;
+    for(const input of [entry.low,entry.high])showField(input,!general&&!entry.section.hidden,busy);
+    showField(entry.levels,general&&!entry.section.hidden,busy);
    });
-   for(const control of [response,count,block,run,degree,confidence,curvature])control.disabled=busy;
+   for(const control of [response,count,block,run,degree,confidence,plots,predictEnabled])control.disabled=busy;
+   family.disabled=busy||fixedFamily;showField(curvature,!general,busy);
    response.required=true;
   },
   problem(){
@@ -184,10 +255,19 @@ export function createFactorialSetup(config){
   title:({result})=>result.response,
   restore(options){
    response.value=options.columnIds[0];count.value=String(options.factors.length);
-   block.value=options.blockColumnId??'';run.value=options.runColumnId??'';degree.value=options.order;
+   block.value=options.blockColumnId??'';run.value=options.runColumnId??'';
+   family.value=options.family??'two-level';degree.value=options.terms?'custom':String(options.order);
    confidence.value=options.confidence;curvature.checked=options.curvature;
    options.factors.forEach(({id,levels},i)=>{
-    const entry=factors[i];entry.column.value=id;[entry.low.value,entry.high.value]=levels;
+    const entry=factors[i];entry.column.value=id;[entry.low.value,entry.high.value]=levels;entry.levels.value=showLevels(levels);
+   });
+   for(const option of plots.options)option.selected=(options.diagnostics??['fits']).includes(option.value);
+   predictEnabled.checked=Boolean(options.prediction);
+   frame.sync();
+   for(const option of manual.options)option.selected=Boolean(options.terms?.includes(Number(option.value)));
+   if(options.diagnosticFactor)inspect.value=options.diagnosticFactor;
+   options.prediction?.forEach((value,i)=>{
+    const index=options.factors[i].levels.indexOf(value);predictionFields[i].value=index<0?'center':String(index);
    });
   },
  });

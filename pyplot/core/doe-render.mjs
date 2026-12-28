@@ -2,50 +2,129 @@ import {barCsvCell} from './bar-chart-render.mjs';
 import {createPlotlyThemeTemplate} from './plotly-theme-adapter.mjs';
 import {escape,numberText,renderTTest} from './t-test-report.mjs';
 import {FACTORIAL_NAME} from './doe-design.mjs';
+import {FACTORIAL_DIAGNOSTICS} from './doe-factorial.mjs';
+import {createProbabilityModel,probabilityQuantile} from './probability-distributions.mjs';
 import {plotlyBounds} from './chart-axis-bounds.mjs';
 
 const shown=value=>numberText(value,2);
 const probability=value=>value!==null&&value<.005?'<0.01':shown(value);
 
+const normal=createProbabilityModel('normal',[0,1]);
+const quantile=probability=>probabilityQuantile(normal,probability);
+
+function diagnosticPanels(data,colors){
+ const {request,result}=data,[first,second]=colors,rows=[...result.residuals].sort((a,b)=>a.order-b.order);
+ const scatter=(x,y,points=rows,mode='markers')=>({type:'scatter',mode,marker:{color:second},
+  x:points.map(x),y:points.map(y),customdata:points.map(row=>[row.row]),
+  hovertemplate:'Worksheet row %{customdata[0]}<br>%{x}<br>%{y:.2f}<extra></extra>'});
+ const valid=rows.filter(row=>row.standardized!==null);
+ const signed=result.coefficients.filter(item=>item.effect!==null&&item.t!==null);
+ const factorIndex=Math.max(0,request.options.factors.findIndex(({id})=>id===request.options.diagnosticFactor));
+ const factor=result.factors[factorIndex];
+ const guide=(value=0)=>({guide:{type:'horizontal',value}});
+ const unavailable=' · unavailable for this model';
+ return (request.options.diagnostics??['fits']).map(key=>{
+  const name=FACTORIAL_DIAGNOSTICS.find(([id])=>id===key)[1];
+  let axes,traces,settings={};
+  if(key==='fits'){axes=['Fitted '+result.response,'Residual'];traces=[scatter(row=>row.fit,row=>row.residual)];settings=guide();}
+  if(key==='order'){axes=['Run order','Residual'];traces=[scatter(row=>row.order,row=>row.residual,rows,'lines+markers')];settings=guide();}
+  if(key==='factor'){axes=[factor.name,'Residual'];traces=[scatter(row=>String(row.settings[factorIndex]),row=>row.residual)];
+   settings={...guide(),categories:factor.levels.map(String)};}
+  if(key==='observed'){
+   const limits=[Math.min(...rows.flatMap(row=>[row.fit,row.value])),Math.max(...rows.flatMap(row=>[row.fit,row.value]))];
+   axes=['Fitted '+result.response,'Observed '+result.response];traces=[scatter(row=>row.fit,row=>row.value)];
+   settings={guide:{type:'diagonal',limits}};
+  }
+  if(key==='qq'){
+   const ordered=[...valid].sort((a,b)=>a.standardized-b.standardized||a.row-b.row);
+   const scores=new Map(ordered.map((row,i)=>[row.row,quantile((i+.625)/(ordered.length+.25))]));
+   axes=['Expected normal quantile','Standardized residual'];traces=ordered.length?[scatter(row=>scores.get(row.row),row=>row.standardized,ordered)]:[];
+   if(ordered.length)settings={guide:{type:'diagonal',limits:[scores.get(ordered[0].row),scores.get(ordered.at(-1).row)]}};
+  }
+  if(key==='histogram'){axes=['Residual','Count'];traces=[{type:'histogram',x:rows.map(row=>row.residual),marker:{color:second}}];}
+  if(key==='leverage'){axes=['Leverage','Standardized residual'];traces=valid.length?[scatter(row=>row.leverage,row=>row.standardized,valid)]:[];settings=guide();}
+  if(key==='cooks'){axes=['Run order','Cook’s distance'];traces=valid.length?[scatter(row=>row.order,row=>row.cook,valid)]:[];settings=guide(4/rows.length);}
+  if(key==='pareto'){
+   const ranked=[...signed].sort((a,b)=>Math.abs(a.t)-Math.abs(b.t));
+   axes=['Absolute t statistic','Term'];traces=ranked.length?[{type:'bar',orientation:'h',x:ranked.map(item=>Math.abs(item.t)),
+    y:ranked.map(item=>item.term),text:ranked.map(item=>escape(item.name)),marker:{color:first}}]:[];
+  }
+  if(key==='normal-effects'||key==='half-normal'){
+   const half=key==='half-normal',value=item=>half?Math.abs(item.effect):item.effect;
+   const ranked=[...signed].sort((a,b)=>value(a)-value(b));
+   axes=[half?'Expected half-normal quantile':'Expected normal quantile',half?'Absolute effect':'Effect'];
+   traces=ranked.length?[{type:'scatter',mode:'markers',
+    x:ranked.map((_,i)=>quantile((half ? .5 : 0)+(half ? .5 : 1)*(i+.5)/ranked.length)),y:ranked.map(value),
+    text:ranked.map(item=>escape(item.name)),marker:{color:first}}]:[];
+  }
+  return {name:name+(traces.length?'':unavailable),axes,traces,...settings};
+ });
+}
+
 function figure(data,graph,width,height){
  const result=data.result,theme=createPlotlyThemeTemplate(graph.presetId,graph.overrides);
- const [color,second]=theme.layout.colorway,terms=result.coefficients.filter(item=>item.effect!==null)
+ const [color]=theme.layout.colorway,terms=result.coefficients.filter(item=>item.effect!==null)
   .sort((a,b)=>Math.abs(a.effect)-Math.abs(b.effect));
  const hasIntervals=terms.every(item=>item.high!==null);
- return {traces:[
-  {type:'bar',orientation:'h',x:terms.map(item=>item.effect),y:terms.map(item=>item.term),
-   text:terms.map(item=>escape(item.name)),
-   hovertemplate:'%{text}<br>Effect %{x:.2f}<extra></extra>',
-   marker:{color},...(hasIntervals?{error_x:{type:'data',array:terms.map(item=>2*(item.high-item.estimate)),visible:true}}:{})},
-  {type:'scatter',mode:'markers',xaxis:'x2',yaxis:'y2',x:result.residuals.map(row=>row.fit),y:result.residuals.map(row=>row.residual),
-   customdata:result.residuals.map(row=>[row.row]),marker:{color:second,size:theme.layout.meta?.markerSize??6},
-   hovertemplate:'Worksheet row %{customdata[0]}<br>Fitted %{x:.2f}<br>Residual %{y:.2f}<extra></extra>'},
- ],layout:{template:theme,width,height:height??Math.max(420,Math.min(1200,34*terms.length)),showlegend:false,
-   paper_bgcolor:theme.layout.paper_bgcolor,plot_bgcolor:theme.layout.plot_bgcolor,
-   title:{text:escape(graph.title||'Factorial effects and residuals')},margin:{l:64,r:28,t:60,b:58},
-   xaxis:{domain:[0,.44],title:{text:escape(graph.horizontalLabel||'Effect')},zeroline:true,showgrid:graph.grid,
-    ...plotlyBounds(graph.formatting?.axisBounds?.value)},
-   yaxis:{anchor:'x',type:'category',title:{text:'Model term'},showgrid:false},
-   xaxis2:{domain:[.56,1],anchor:'y2',title:{text:'Fitted '+escape(result.response)},showgrid:graph.grid,
-    ...plotlyBounds(graph.formatting?.axisBounds?.x)},
-   yaxis2:{anchor:'x2',title:{text:escape(graph.verticalLabel||'Residual')},zeroline:true,showgrid:graph.grid,
-    ...plotlyBounds(graph.formatting?.axisBounds?.y)},
- }};
+ const omnibus=result.anova.filter(item=>!['block','curvature'].includes(item.key)&&item.f!==null).sort((a,b)=>a.f-b.f);
+ const main=terms.length?{name:'Factorial effects',axes:[graph.horizontalLabel||'Effect','Model term'],traces:[{
+   type:'bar',orientation:'h',x:terms.map(item=>item.effect),y:terms.map(item=>item.term),
+   text:terms.map(item=>escape(item.name)),hovertemplate:'%{text}<br>Effect %{x:.2f}<extra></extra>',marker:{color},
+   ...(hasIntervals?{error_x:{type:'data',array:terms.map(item=>2*(item.high-item.estimate)),visible:true}}:{}),
+  }]}:{name:'Factorial term tests'+(omnibus.length?'':' · unavailable for this model'),axes:['Adjusted F statistic','Model term'],
+   traces:[{type:'bar',orientation:'h',x:omnibus.map(item=>item.f),y:omnibus.map(item=>item.key),
+    text:omnibus.map(item=>escape(item.name)),hovertemplate:'%{text}<br>F %{x:.2f}<extra></extra>',marker:{color}}]};
+ const panels=[main,...diagnosticPanels(data,theme.layout.colorway)];
+ const columns=width<640||panels.length===1?1:2,rows=Math.ceil(panels.length/columns);
+ const layout={template:theme,width,height:height??Math.max(420,rows*285),showlegend:false,
+  paper_bgcolor:theme.layout.paper_bgcolor,plot_bgcolor:theme.layout.plot_bgcolor,
+  title:{text:escape(graph.title||'Factorial effects and diagnostics')},margin:{l:64,r:28,t:72,b:58},
+  annotations:[],shapes:[]};
+ const traces=[];
+ panels.forEach(({name,axes,traces:parts,guide,categories},i)=>{
+  const suffix=i?String(i+1):'',x='x'+suffix,y='y'+suffix;
+  const column=i%columns,row=Math.floor(i/columns),gap=.14/columns,verticalGap=.28/rows;
+  const xDomain=[column/columns+gap/2,(column+1)/columns-gap/2];
+  const yDomain=[1-(row+1)/rows+verticalGap/2,1-row/rows-verticalGap/2];
+  layout['xaxis'+suffix]={domain:xDomain,anchor:y,title:{text:escape(axes[0])},showgrid:graph.grid,
+   ...(categories?{type:'category',categoryorder:'array',categoryarray:categories}:{}),
+   ...plotlyBounds(i===0?graph.formatting?.axisBounds?.value:i===1?graph.formatting?.axisBounds?.x:null)};
+  layout['yaxis'+suffix]={domain:yDomain,anchor:x,title:{text:escape(i&&graph.verticalLabel&&axes[1]==='Residual'?graph.verticalLabel:axes[1])},
+   showgrid:i>0&&graph.grid,...plotlyBounds(i===1?graph.formatting?.axisBounds?.y:null)};
+  layout.annotations.push({text:escape(name),showarrow:false,xref:'paper',yref:'paper',x:(xDomain[0]+xDomain[1])/2,
+   y:yDomain[1],yanchor:'bottom',yshift:6,font:{size:12}});
+  traces.push(...parts.map(part=>({...part,xaxis:x,yaxis:y})));
+  if(guide){
+   const line={dash:'dot',width:1};
+   layout.shapes.push(guide.type==='horizontal'?{type:'line',xref:x+' domain',yref:y,x0:0,x1:1,y0:guide.value,y1:guide.value,line}:
+    {type:'line',xref:x,yref:y,x0:guide.limits[0],x1:guide.limits[1],y0:guide.limits[0],y1:guide.limits[1],line});
+  }
+ });
+ return {traces,layout};
 }
 
 export function factorialCsv({result}){
  const line=row=>row.map(value=>barCsvCell(value)).join(',')+'\r\n';
  return [
-  line(['Worksheet row','Run ID','Run order','Block','Observed','Fitted','Residual','Leverage']),
-  ...result.residuals.map(row=>line([row.row,row.run,row.order,row.block,row.value,row.fit,row.residual,row.leverage])),
+  line(['Worksheet row','Run ID','Run order','Block','Observed','Fitted','Residual','Leverage','Standardized residual','Cook’s distance',
+   ...result.factors.map(factor=>factor.name)]),
+  ...result.residuals.map(row=>line([row.row,row.run,row.order,row.block,row.value,row.fit,row.residual,row.leverage,
+   row.standardized,row.cook,...row.settings])),
   '\r\n',line(['Term','Effect','Coefficient','SE','T','P','CI lower','CI upper']),
   ...result.coefficients.map(item=>line([item.name,item.effect,item.estimate,item.se,item.t,item.p,item.low,item.high])),
   '\r\n',line(['Source','DF','Adj SS','Adj MS','F','P']),
   ...[{name:'Model',...result.model},...result.anova,{name:'Error',...result.error},
    {name:'Lack of fit',...result.lof},{name:'Pure error',...result.pure},{name:'Total',...result.total}]
    .map(item=>line([item.name,item.df,item.ss,item.ms,item.f,item.p])),
+  '\r\n',line(['Factor','Level','Fitted mean','CI lower','CI upper']),
+  ...result.means.map(item=>line([item.factor,item.level,item.estimate,item.lower,item.upper])),
+  ...(result.scenario?['\r\n',line(predictionHeaders(result)),line(predictionValues(result.scenario))]:[]),
  ];
 }
+
+const predictionHeaders=result=>[...result.factors.map(({name})=>name),'Fitted response',
+ 'Mean CI lower','Mean CI upper','Prediction interval lower','Prediction interval upper','Observed runs at settings'];
+const predictionValues=scenario=>[...scenario.settings,scenario.estimate,...scenario.confidence,...scenario.prediction,scenario.observed];
 
 export function renderFactorial(document,host,data,graph,onReady,onError,onRow){
  const {result,request}=data,analysis=[
@@ -59,14 +138,24 @@ export function renderFactorial(document,host,data,graph,onReady,onError,onRow){
   {caption:'Adjusted analysis of variance',headers:['Source','DF','Adj SS','Adj MS','F','P'],
    rows:analysis.map(item=>[item.name,item.df,shown(item.ss),shown(item.ms),shown(item.f),probability(item.p??null)])},
  ];
+ if(result.scenario)tables.push({caption:'Prediction from this fit',headers:predictionHeaders(result),
+  rows:[predictionValues(result.scenario).map((value,i)=>i>=result.factors.length&&i<result.factors.length+5?shown(value):value)]});
+ tables.push({caption:'Fitted main-effect means',headers:['Factor','Level','Fitted mean','CI lower','CI upper'],
+  rows:result.means.map(item=>[item.factor,item.level,shown(item.estimate),shown(item.lower),shown(item.upper)])});
  if(result.aliases?.resolution)tables.push({caption:'Defining aliases',headers:['Term','Aliases'],
   rows:result.aliases.terms.map(item=>[item.term,item.aliases.map(alias=>(alias.sign<0?'−':'+')+alias.term).join(' ')])});
  const report={...data,observations:{excluded:result.excluded},result:{...result,
   conclusion:{significant:false,text:result.used+' of '+result.plannedRuns+' runs analyzed · '+result.response},
-  checks:result.warning?[{ok:false,name:'Inference',message:result.warning}]:[]}};
+  checks:[...(result.warning?[{ok:false,name:'Inference',message:result.warning}]:[]),
+   ...(result.scenario?.observed===0?[{ok:false,name:'Prediction',message:'No eligible observation has this combination. The estimate relies on the selected model terms.'}]:[])]}};
  return renderTTest(document,host,report,graph,{
   name:FACTORIAL_NAME,figure:(width,height)=>figure(data,graph,width,height),
-  tables:{tables,method:[['Model','Least squares with coded two-level factors'],['Confidence level',request.options.confidence+'%'],
+  tables:{tables,method:[['Model',request.options.family==='general'?'Least squares with sum-to-zero factor contrasts':'Least squares with coded two-level factors'],
+   ['Source',result.response+' · worksheet version '+request.source.version],
+   ['Factor coding',result.factors.map(({name,levels})=>name+' ('+levels.join(', ')+')').join(' · ')],
+   ['Fitted means','Factors and blocks are weighted equally.'],
+   ...(result.scenario?[['Prediction','Average across fitted blocks. Intervals assume independent errors with constant variance.']]:[]),
+   ['Confidence level',request.options.confidence+'%'],
    ['R²',result.rSquared===null?'—':shown(100*result.rSquared)+'%'],['Adjusted R²',result.adjustedRSquared===null?'—':shown(100*result.adjustedRSquared)+'%'],
    ['Predicted R²',result.predictedRSquared===null?'—':shown(100*result.predictedRSquared)+'%']]},
   advice:'Inspect the residuals for structure and unequal variation before interpreting the effects.',
