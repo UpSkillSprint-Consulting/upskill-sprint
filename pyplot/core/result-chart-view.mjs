@@ -32,6 +32,8 @@ import {BAR_CHART} from './bar-chart.mjs';
 import {renderBarChart} from './bar-chart-render.mjs';
 import {TORNADO} from './tornado.mjs';
 import {TWO_WAY_ANOVA} from './two-way-anova.mjs';
+import {FACTORIAL} from './doe-design.mjs';
+import {renderFactorial} from './doe-render.mjs';
 import {renderTwoWayAnova} from './two-way-anova-render.mjs';
 import {ONE_WAY_ANOVA} from './one-way-anova.mjs';
 import {renderOneWayAnova} from './one-way-anova-render.mjs';
@@ -76,6 +78,7 @@ export function resultSeries(data){
   if(data?.request?.method===PARETO)return data.result.panels.length?[{pareto:data}]:[];
   if(data?.request?.method===TIME_SERIES)return data.result.traces.length?[{timeSeries:data}]:[];
   if(data?.request?.method===TWO_WAY_ANOVA)return [{twoWayAnova:data}];
+  if(data?.request?.method===FACTORIAL)return [{factorial:data}];
   if(data?.request?.method===ONE_WAY_ANOVA)return [{oneWayAnova:data}];
   if(data?.request?.method===ONE_SAMPLE_T)return [{oneSampleT:data}];
   if(data?.request?.method===PAIRED_T)return [{pairedT:data}];
@@ -294,6 +297,11 @@ export function createResultChartView({document,host,loadRenderer=options=>loadP
         const chart=renderPareto(document,host,pareto,options,onReady,onError,onDistributionView,ranges.barRows);
         paretoCsv=chart.displayedCsv;
         imageSource=chart.image;dispose=()=>{imageSource=null;paretoCsv=null;chart.dispose();};
+        return;
+      }
+      if(series[0].factorial){
+        const chart=renderFactorial(document,host,series[0].factorial,options,onReady,onError,ranges.jumpToWorksheetRow);
+        imageSource=chart.image;dispose=()=>{imageSource=null;chart.dispose();};
         return;
       }
       if(twoSampleT||pairedT||oneSampleT||oneWayAnova||twoWayAnova){

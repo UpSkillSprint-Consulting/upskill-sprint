@@ -29,6 +29,7 @@ export function plotlyBounds(bounds,fallback){
 
 export function adjustableAxes(series){
  const plot=series[0];
+ if(plot?.factorial)return [['value','Effect axis'],['x','Fitted value axis'],['y','Residual axis']];
  if(!plot||plot.correlationMatrix||plot.scatterMatrix||plot.gpm)return [];
  if(plot.imr)return plot.imr.request.method==='np-chart'?[['x','Sample axis'],['y','Defective count axis']]:
   plot.imr.request.method==='p-chart'?[['x','Sample axis'],['y','Defective proportion axis (0–1)']]:

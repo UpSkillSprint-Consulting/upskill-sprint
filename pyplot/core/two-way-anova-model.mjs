@@ -2,7 +2,7 @@ import {fTail} from './anova-distributions.mjs';
 import {DataError} from './data-error.mjs';
 
 /** Least squares by Householder reflections. `rows` are already weighted. Returns null when the columns are not independent. */
-function leastSquares(rows,response){
+export function leastSquares(rows,response){
  const m=rows.length,p=rows[0].length,a=rows.map(row=>[...row]),y=[...response];
  if(m<p)return null;
  for(let k=0;k<p;k++){
