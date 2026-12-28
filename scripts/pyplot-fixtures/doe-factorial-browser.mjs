@@ -42,9 +42,9 @@ export async function checkDoeFactorial(browser,origin){
    for(const [index,value] of values.entries()){
     const cell=ui.locator('#pe-body [data-pe-position="'+index+'"][data-pe-column="'+column+'"]');
     await cell.dblclick();
-    await ui.locator('#pe-kind').selectOption('number');
-    await ui.locator('#pe-value').fill(String(value));
-    await ui.locator('#pe-edit [type=submit]').click();
+    const editor=ui.locator('.pp-cell-box');
+    await editor.fill(String(value));
+    await editor.press('Enter');
     await page.waitForFunction(({index,value,column})=>document.querySelector('#pe-body [data-pe-position="'+index+'"][data-pe-column="'+column+'"]')?.textContent===String(value),{index,value,column});
    }
   };
@@ -143,10 +143,67 @@ export async function checkDoeFactorial(browser,origin){
   const previewSummary=setup.getByText('Preview run schedule',{exact:true});
   if(!await previewSummary.locator('..').evaluate(node=>node.open))await previewSummary.click();
   await setup.getByText('Largest absolute main effect to interaction correlation · Base 0.33 · Full foldover 0.00',{exact:true}).waitFor();
+  await setup.getByRole('checkbox',{name:'Include full foldover',exact:true}).uncheck();
   await setup.getByRole('button',{name:'Create design worksheet'}).press('Enter');
   await ui.getByText('Worksheets (3)',{exact:true}).waitFor();
   await command('Analyze Factorial Design');
   assert.equal(await analysis.getByLabel('Factorial model',{exact:true}).inputValue(),'screening');
   assert.equal(await analysis.getByLabel('Number of factors',{exact:true}).inputValue(),'11');
+  await close.press('Enter');
+  await enterResponses([34],17);
+  await command('Fold Over Worksheet');
+  const fold=ui.locator('#pp-doe-foldover');
+  await fold.getByRole('button',{name:'Preview foldover',exact:true}).click();
+  await fold.getByText('24 original runs retained · 24 new foldover runs',{exact:true}).waitFor();
+  await fold.getByText('Largest absolute main effect to interaction correlation · Before 0.33 · After 0.00',{exact:true}).waitFor();
+  await fold.getByRole('button',{name:'Create foldover worksheet',exact:true}).click();
+  await ui.getByText('Worksheets (4)',{exact:true}).waitFor();
+  const recorded=ui.locator('#pe-body [data-pe-position="0"][data-pe-column="17"]');
+  assert.equal(await recorded.textContent(),'34');
+  assert.equal(await ui.locator('#pe-body [data-pe-position="24"][data-pe-column="17"]').textContent(),'Missing');
+
+  await command('Create Factorial Design');
+  await setup.getByLabel('Number of factors',{exact:true}).selectOption('3');
+  await setup.getByLabel('Factor A type',{exact:true}).selectOption('continuous');
+  await setup.getByLabel('Experiment name',{exact:true}).fill('Definitive plan');
+  await setup.getByLabel('Experiment objective',{exact:true}).selectOption('curvature');
+  await setup.getByLabel('Detectable low-to-high effect',{exact:true}).fill('2.75');
+  await setup.getByLabel('Maximum planned runs',{exact:true}).fill('40');
+  await setup.getByRole('button',{name:'Compare screening designs',exact:true}).click();
+  const alternatives=setup.getByRole('table',{name:'Screening design comparison'});
+  await alternatives.getByRole('button',{name:'Use Definitive screening',exact:true}).click();
+  await setup.getByRole('button',{name:'Calculate power',exact:true}).click();
+  await setup.getByRole('table',{name:'Power for the current plan'}).waitFor();
+  await setup.getByRole('table',{name:'Power by replicate count'}).waitFor();
+  await setup.getByRole('button',{name:'Create design worksheet'}).press('Enter');
+  await ui.getByText('Worksheets (5)',{exact:true}).waitFor();
+  await command('Analyze Factorial Design');
+  assert.equal(await analysis.getByLabel('Factorial model',{exact:true}).inputValue(),'definitive');
+  assert.equal(await analysis.getByLabel('Pure quadratic terms',{exact:true}).locator('option:checked').count(),3);
+  await close.press('Enter');
+
+  await toolbar.getByRole('button',{name:'Save',exact:true}).click();
+  await page.waitForFunction(()=>document.getElementById('wp-dirty').textContent==='Saved locally');
+  await toolbar.getByRole('button',{name:'New',exact:true}).click();await enable();
+  await ui.getByText('Actions for DOE reference',{exact:true}).click();
+  await ui.locator('#wp-rows').getByRole('button',{name:'Open',exact:true}).click();
+  await page.waitForFunction(()=>/Project restored[.]|Project operation failed[.]/.test(document.getElementById('wp-status').textContent));
+  assert.match(await ui.locator('#wp-status').textContent(),/Project restored[.]/,await ui.locator('#wp-error').textContent());
+  if(await close.isVisible())await close.press('Enter');
+  await ui.getByText('Worksheets (5)',{exact:true}).waitFor();
+  await ui.getByRole('tab',{name:'Screening reference · Foldover',exact:true}).click();
+  await recorded.waitFor();
+  await page.waitForFunction(()=>document.querySelector('#pe-body [data-pe-position="0"][data-pe-column="17"]')?.textContent==='34');
+  await command('Fold Over Worksheet');
+  await fold.getByText('Saved foldover · source worksheet version 2',{exact:true}).waitFor();
+  assert.equal(await fold.getByLabel('Factors to reverse',{exact:true}).locator('option:checked').count(),11);
+  await close.press('Enter');
+  await ui.getByRole('tab',{name:'Definitive plan',exact:true}).click();
+  await command('Create Factorial Design');
+  await setup.getByRole('button',{name:'Load selected worksheet design',exact:true}).click();
+  assert.equal(await setup.getByLabel('Design',{exact:true}).inputValue(),'definitive');
+  assert.equal(await setup.getByLabel('Experiment objective',{exact:true}).inputValue(),'curvature');
+  assert.equal(await setup.getByLabel('Detectable low-to-high effect',{exact:true}).inputValue(),'2.75');
+  assert.equal(await setup.getByLabel('Maximum planned runs',{exact:true}).inputValue(),'40');
  }finally{await page.close();}
 }

@@ -55,9 +55,23 @@ export function definitiveScreening(factors){
   const value=i===0?(j===0?0:1):j===0?character(field.subtract(0,1)):character(field.subtract(j-1,i-1));
   return value===0&&factor.type==='categorical'?1:value;
  }));
- const middle=factors.map(factor=>factor.type==='categorical'?1:0);
- const invert=row=>row.map(value=>value===0?0:-value);
- return [...base.flatMap(row=>[row,invert(row)]),middle,...(middle.includes(1)?[invert(middle)]:[])];
+ const invert=row=>row.map(value=>value===0?0:-value),paired=base.flatMap(row=>[row,invert(row)]);
+ const category=factors.flatMap((factor,i)=>factor.type==='categorical'?[i]:[]);
+ if(!category.length)return [...paired,Array(factors.length).fill(0)];
+ // For multiple categories, choose the opposite pseudo-center pair with the smallest
+ // summed squared correlation between categorical main-effect columns.
+ const pairs=category.flatMap((column,i)=>category.slice(i+1).map((other,j)=>({
+  first:i,second:i+j+1,cross:paired.reduce((sum,row)=>sum+row[column]*row[other],0),
+ })));
+ let winner=0,best=Infinity;
+ for(let candidate=0;candidate<2**(category.length-1);candidate++){
+  const sign=i=>i===0||!(candidate&(1<<(i-1)))?1:-1;
+  const score=pairs.reduce((sum,{first,second,cross})=>sum+(cross+2*sign(first)*sign(second))**2,0);
+  if(score<best){best=score;winner=candidate;}
+ }
+ const middle=Array(factors.length).fill(0);
+ category.forEach((column,i)=>{middle[column]=i===0||!(winner&(1<<(i-1)))?1:-1;});
+ return [...paired,middle,invert(middle)];
 }
 
 export function screeningMainAlias(rows,factors){
