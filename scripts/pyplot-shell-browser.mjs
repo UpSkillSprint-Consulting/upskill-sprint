@@ -48,7 +48,7 @@ const types = { html: 'text/html', css: 'text/css', js: 'text/javascript', mjs: 
 const featureChecks=[
   {flag:'PYPLOT_DOE_ONLY',message:'DOE factorial and screening design, power, foldover, analysis and save/reopen',run:checkDoeFactorial},
   {flag:'PYPLOT_DOE_RESPONSE_ONLY',message:'DOE binary response, variability, CSV and save/reopen',run:checkDoeResponse},
-  {flag:'PYPLOT_QUANTILE_REGRESSION_ONLY',message:'quantile regression fitting, edit, export and restore',
+  {flag:'PYPLOT_QUANTILE_REGRESSION_ONLY',isolatedInWebKit:true,message:'quantile regression fitting, edit, export and restore',
     run:async(...args)=>{await checkQuantileRegression(...args);await checkQuantileModel(...args);}},
   {flag:'PYPLOT_SCATTER_ONLY',message:'scatterplot create, edit, save, restore, exports, authorization and accessibility',run:checkScatterplot},
   {flag:'PYPLOT_BAR_ONLY',message:'Bar Chart, Pareto Chart and Scatter & Bubble layouts, row lookup, exports and restore',
@@ -135,15 +135,19 @@ try {
         const only=Object.keys(process.env).filter(key=>/^PYPLOT_.*_ONLY$/.test(key)&&process.env[key]==='1');
         assert.ok(only.every(flag=>flag==='PYPLOT_RENDERER_ONLY'||featureChecks.some(check=>check.flag===flag)),'Unknown check: '+only);
         const selected=featureChecks.filter(check=>only.length?only.includes(check.flag):!check.onlyWhenNamed);
-        // Each check opens its own isolated page, so two can share a browser.
-        const queue=[...selected];
+        // WebKit's quantile resampling can exhaust runner resources alongside another active worksheet.
+        const isolated=check=>name==='WebKit'&&check.isolatedInWebKit;
+        const queue=selected.filter(check=>!isolated(check));
+        async function runCheck(check){
+          const started=Date.now();
+          try{await check.run(browser,origin,name);}
+          catch(error){queue.length=0;console.error(name,check.flag,'failed',error.message);throw error;}
+          console.log(name,check.message,'passed ('+Math.round((Date.now()-started)/1000)+' s)');
+        }
+        for(const check of selected.filter(isolated))await runCheck(check);
+        // The remaining checks use isolated pages and can share a browser.
         await Promise.all(Array.from({length:2},async()=>{
-          for(let check=queue.shift();check;check=queue.shift()){
-            const started=Date.now();
-            try{await check.run(browser,origin,name);}
-            catch(error){queue.length=0;console.error(name,check.flag,'failed');throw error;}
-            console.log(name,check.message,'passed ('+Math.round((Date.now()-started)/1000)+' s)');
-          }
+          for(let check=queue.shift();check;check=queue.shift())await runCheck(check);
         }));
         if(only.length&&!only.includes('PYPLOT_RENDERER_ONLY'))continue;
         // Renderer and shell checks measure speed, so they run alone.
