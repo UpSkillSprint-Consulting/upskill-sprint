@@ -16,8 +16,8 @@ export async function checkDoeFactorial(browser,origin){
   const close=ui.getByRole('button',{name:'Close all windows',exact:true});
   const command=async name=>{
    const menu=ui.locator('.pp-shell-menubar');
-   await menu.getByText('Stat',{exact:true}).press('Enter');
-   await menu.getByText('DOE',{exact:true}).press('Enter');
+   await menu.getByText('Stat',{exact:true}).press('Home');
+   await menu.getByText('DOE',{exact:true}).press('ArrowDown');
    await menu.getByRole('button',{name,exact:true}).press('Enter');
   };
   await command('Create Factorial Design');
