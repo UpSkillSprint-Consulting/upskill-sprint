@@ -37,13 +37,14 @@ export async function checkDoeSurface(browser,origin){
   await ui.getByText('Worksheets (2)',{exact:true}).waitFor();
   await page.waitForFunction(()=>document.querySelector('.pp-worksheet-tab-item [aria-selected=true]')?.textContent.includes('Axial'));
   const responses=[21,26,24,33,28,29,23,29,26,32,27,28];
-  for(const [index,value] of responses.entries()){
-   const cell=ui.locator('#pe-body [data-pe-position="'+index+'"][data-pe-column="8"]');
-   await cell.dblclick();
-   await ui.locator('.pp-cell-box').fill(String(value));
-   await ui.locator('.pp-cell-box').press('Enter');
-   await page.waitForFunction(({index,value})=>document.querySelector('#pe-body [data-pe-position="'+index+'"][data-pe-column="8"]')?.textContent===String(value),{index,value});
-  }
+  await ui.locator('#pe-body [data-pe-position="0"][data-pe-column="8"]').click();
+  const paste=ui.locator('#pe-paste');
+  await paste.locator('summary').click();
+  await paste.locator('textarea').fill(responses.join('\n'));
+  await paste.getByRole('button',{name:'Apply paste',exact:true}).click();
+  await page.waitForFunction(values=>values.every((value,index)=>
+   document.querySelector('#pe-body [data-pe-position="'+index+'"][data-pe-column="8"]')?.textContent===String(value)),responses);
+  await page.waitForFunction(()=>document.querySelector('#pe-pin').textContent.includes('v2'));
   await command('Analyze Factorial Design');
   assert.equal(await analysis.getByLabel('Factorial model',{exact:true}).inputValue(),'response-surface');
   await analysis.getByLabel('Surface view',{exact:true}).selectOption('contour');
