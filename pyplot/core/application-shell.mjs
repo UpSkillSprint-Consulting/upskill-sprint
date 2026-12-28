@@ -17,8 +17,9 @@ const toolbar = [
   ['stat.profile'], ['stat.capability', 'Capability'],
 ];
 // These keep their labels when the other toolbar buttons shrink to icons.
-const labelledToolbarCommands = new Set(['Import', 'Graph', 'Stat', 'Capability']);
+const labelledToolbarCommands = new Set(['Import', 'Graph', 'Stat', 'DOE', 'Capability']);
 const tools = [
+  'pp-doe-design','pp-doe-factorial',
   'pp-workspace-persistence', 'pp-dataset-manager', 'pyplot-import-wizard',
   'pp-statistical-profile', 'pp-transformation', 'pp-variable-selector',
   'pp-analysis-data', 'pp-theme-gallery', 'pp-scatterplot', 'pp-boxplot', 'pp-violin', 'pp-boxviolin', 'pp-density', 'pp-ecdf', 'pp-probability', 'pp-ecdf-probability', 'pp-bar-chart', 'pp-tornado', 'pp-time-series', 'pp-pareto', 'pp-scatter-3d',
@@ -231,6 +232,7 @@ export function createApplicationShell(document) {
       commandEntry('stat.profile'),
       menuFamily('Basic Statistics', 'stat', [commandButton('stat.one-sample-t'),commandButton('stat.two-sample-t'),commandButton('stat.paired-t')]),
       menuFamily('ANOVA', 'stat', [commandButton('stat.one-way-anova'),commandButton('stat.two-way-anova')]),
+      menuFamily('DOE','doe',[commandButton('stat.doe'),commandButton('stat.doe-factorial')]),
       menuFamily('Control Charts', 'control', controlCharts),
       menuFamily('Quality Tools', 'control', [commandButton('stat.run-chart')]),
       commandButton('stat.capability'),
@@ -448,6 +450,7 @@ export function createApplicationShell(document) {
       });
       toolbarElement.append(graph);
       toolbarElement.append(statMenu('Stat', {buttonStyle:true, icon:'stat'}));
+      toolbarElement.append(disclosure('DOE', [commandButton('stat.doe'), commandButton('stat.doe-factorial')], {icon:'doe',buttonStyle:true}));
       continue;
     }
     toolbarElement.append(commandButton(...args));

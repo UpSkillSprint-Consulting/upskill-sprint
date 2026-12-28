@@ -20,3 +20,21 @@ Use an original synthetic packaging fixture. Three quantitative factors have two
 A center-point indicator estimates aggregate curvature at the center. It does not estimate independent squared effects for each factor. A saturated or aliased model must never return ordinary p-values with an invalid denominator.
 
 Test additional cases for an unreplicated saturated fit, alias relationships, a design with no numeric center, an infeasible center, missing response and rank deficiency, repeated measurements entered as a distinct response or replicate, and stale results after worksheet edits. Native workspace and ordinary worksheet import are in scope. Cloud persistence and portable workspace import remain disabled.
+
+## Desktop reference results
+
+Minitab 22.21 and PyPlot used standard order, one block, two complete corner replicates, and four centers. Factors A, B, and C used levels 150/170, 2/4, and 30/50. The two-level design puts A on the fastest-changing column.
+
+| Check | Desktop result |
+| --- | --- |
+| Coded effects A, B, C, AB, AC, BC | 6, −4, 3, 4, 1.5, −1 |
+| Coded constant and center coefficient | 50 and 5 |
+| AC and BC p-values | 0.031 and 0.128 |
+| Adjusted model SS | 401 over 7 DF |
+| Curvature | SS 80 over 1 DF, F 53.33 |
+| Residual error | SS 18 over 12 DF |
+| Pure error | SS 18 over 11 DF |
+| Lack of fit | SS 0 over 1 DF, p = 1 |
+| R², adjusted R², predicted R² | 95.70%, 93.20%, 87.08% |
+
+The focused numerical test uses the same responses and compares the desktop results at the displayed precision. It also checks the first fitted value and residual against the fixture's known coefficients.
