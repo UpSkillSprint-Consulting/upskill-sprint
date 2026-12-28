@@ -204,3 +204,32 @@ test('the parameter table shows under the chart and copies as a table',async()=>
  assert.deepEqual(rows()[0],['Parameter','Data','Normal A','Normal B']);assert.deepEqual(rows()[2],['Source','Worksheet','Fitted to the data','Fitted to the data']);assert.equal(rows()[3][1],'200');
  const [,own,fitted]=rows().find(([name])=>name==='Standard deviation');assert.equal(own,fitted);
 });
+test('no Probability Distributions chart comes without its parameter table',async()=>{
+ const x=await tool(),y=await tool({host:true}),{DISTRIBUTION_CATALOG}=await load('probability-distributions'),panel=()=>y.view.root.querySelector('.pp-curve-parameters');
+ let count=0;
+ const draw=async what=>{
+  await x.run(()=>x.recorded.length===count+1);assert.equal(await y.view.restore(x.recorded[count++],y.dataset),true,what+': '+y.status());
+  const table=panel().querySelector('table');assert.ok(seen(panel())&&table,what+' has no table');
+  return [...table.rows].map(row=>[...row.cells].map(cell=>cell.textContent));
+ };
+ const options=name=>[...x.control(name).options].map(({value})=>value);
+ // Every calculation, typed and from a column, in each mode with curves.
+ for(const mode of ['single','vary','compare'])for(const operation of options('Calculation')){
+  x.set('Analysis mode',mode);x.set('Input source','constant');x.set('Calculation',operation);x.set('Input values','0.2');if(['between','outside'].includes(operation))x.set('Upper cutoff','0.9');
+  const rows=await draw(mode+' '+operation);assert.equal(rows[0].length,mode==='single'?2:3);assert.ok(rows.some(([name])=>name==='Mean')&&rows.some(([name])=>name==='Standard deviation'));
+ }
+ x.set('Calculation','left');x.set('Input source','column');x.set('Measurement or calculation column','wall');
+ for(const mode of ['single','vary','compare']){x.set('Analysis mode',mode);assert.equal((await draw(mode+' column'))[0][1],'Data');}
+ x.set('Input source','constant');
+ for(const mode of options('Analysis mode').filter(value=>!['single','vary','compare','shadow'].includes(value))){
+  x.set('Analysis mode',mode);const rows=await draw(mode);assert.ok(rows.flat().includes('Mean'),mode);
+ }
+ // Every distribution, with every parameter it takes.
+ x.set('Analysis mode','single');
+ for(const {id,parameters} of DISTRIBUTION_CATALOG){
+  if(id==='custom-discrete')continue;
+  x.set('Distribution',id);const names=(await draw(id)).map(([name])=>name);for(const {label} of parameters)assert.ok(names.includes(label),id+' '+label);
+ }
+ x.set('Distribution','normal');x.set('Analysis mode','shadow');x.set('Lower specification limit','420');x.set('Upper specification limit','490');
+ assert.deepEqual((await draw('shadow'))[0],['Parameter','Data','Original fit','Shadow']);
+});
