@@ -832,6 +832,12 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
    cells.tabbing=null;cell.focus();
    selectCell(point,event.shiftKey);
   });
+  // The first press can save another cell and draw the grid again. The browser then sees two different cells and sends
+  // no double-click, so the second press counts as one.
+  cell.addEventListener('mousedown',event=>{
+   if(event.detail!==2||event.button||event.shiftKey||event.ctrlKey||event.metaKey)return;
+   event.preventDefault();editCell(point);
+  });
   cell.addEventListener('dblclick',()=>editCell(point));
   cell.addEventListener('keydown',event=>{
    const primary=event.ctrlKey||event.metaKey,plain=!primary&&!event.altKey||Boolean(event.getModifierState?.('AltGraph'));
@@ -1008,7 +1014,7 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
  }
  if(extension)saveBeforeClicks(document,{waiting:()=>extension.waiting||Boolean(cells.open||saving),
   async save(){return cells.commit()&&await settled()&&(!extension.waiting||await extension.commit());},
-  within:'button, summary, a[href], td[data-pe-column], th[data-pe-column-id]',skip:control=>extension.bar.contains(control)||Boolean(control.closest('.pp-sheet-more')),
+  within:'button, summary, a[href], td[data-pe-column], th[data-pe-column-id]',skip:control=>control.matches('td')&&isOpen({row:Number(control.dataset.pePosition),column:Number(control.dataset.peColumn)})||extension.bar.contains(control)||Boolean(control.closest('.pp-sheet-more')),
   async find(control){
    if(control.isConnected)return control;
    const {peColumn,peColumnId,pePosition,peRow,peMenu}=control.dataset;

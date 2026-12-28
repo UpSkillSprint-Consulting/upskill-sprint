@@ -96,6 +96,13 @@ test('a click elsewhere saves first and then does its work',async t=>{
  await x.shown(/Row 1, Wall: 9\.52 → 7/);await x.until(()=>x.document.activeElement===x.cell(3,0));assert.equal(x.cell(3,0).getAttribute('aria-selected'),'true');
  x.start(x.cell(3,0),'Z');x.get('undo').click();await x.until(()=>x.cell(3,0)?.textContent==='H4');assert.equal((await x.stored())[0][1],7,'Undo took back only the last change');
 });
+test('a second press opens a cell even when the grid was drawn again after the first',async t=>{
+ const x=await sheet(t);x.click(x.cell(0,1));x.start(x.cell(0,1),'7');const first=x.cell(2,0);
+ x.box.blur();x.click(first);await x.shown(/9\.52 → 7/);assert.notEqual(x.cell(2,0),first);
+ x.cell(2,0).dispatchEvent(new x.window.MouseEvent('mousedown',{bubbles:true,cancelable:true,detail:2}));
+ assert.equal(x.box.value,'H3');assert.equal(x.document.activeElement,x.box);x.type('b');x.click(x.cell(2,0));x.click(x.cell(2,0),'dblclick');
+ assert.equal(x.box.value,'H3b','what is typed stays when the late click arrives');
+});
 test('a change that cannot be stored puts the old value back and says why',async t=>{
  const x=await sheet(t);x.fail('History is full.');x.click(x.cell(0,1));x.start(x.cell(0,1),'7');x.key(x.box,'Enter');
  await x.shown(/^History is full\.$/);assert.equal(x.cell(0,1).textContent,'9.52');assert.equal((await x.stored())[0][1],9.52);

@@ -43,8 +43,13 @@ export async function checkDatasetManager(browser,address,errors){
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth===window.innerWidth),true);
   const explorer=page.locator('#pp-explorer');
   // A value that its column cannot hold keeps the cell open, and nothing else happens until it is settled.
-  await explorer.locator('[data-pe-position="0"][data-pe-column="1"]').dblclick();
   const cell=explorer.locator('.pp-cell-box');
+  // The second sample can still be taking the place of the first, which closes a cell opened too early.
+  for(let attempt=0;attempt<20&&!await cell.isVisible();attempt++){
+   await page.waitForFunction(()=>document.querySelector('#pe-scroll').getAttribute('aria-busy')==='false'&&document.querySelector('#dm-details').getAttribute('aria-busy')!=='true');
+   await explorer.locator('[data-pe-position="0"][data-pe-column="1"]').dblclick();
+   await page.waitForTimeout(250);
+  }
   await cell.fill('Unsaved shift');
   await button('Load sample dataset').click();
   await explorer.locator('.pp-cell-note').filter({hasText:'Type a number'}).waitFor();
