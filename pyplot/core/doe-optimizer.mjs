@@ -192,7 +192,14 @@ export async function computeOptimizer(dataset,request,{original,signal,onProgre
    warning:result.warning??null});
  }
  const observed=predictors.flatMap(predictor=>predictor.points);
- const fields=formatFields(models[0],dataset.columns).map((field,i)=>{
+ const baseFields=formatFields(models[0],dataset.columns);
+ // Regular factorial fits can score the single all-factor center when it was observed.
+ const center=baseFields.every(field=>typeof field.levels?.[0]==='number')&&
+  models[0].method===FACTORIAL&&(models[0].options.family??'two-level')==='two-level'?
+  baseFields.map(({levels:[low,high]})=>low/2+high/2):null;
+ const centerSupported=center&&predictors.every(predictor=>predictor.predict(center,false));
+ const fields=baseFields.map((field,i)=>{
+  if(centerSupported)return {...field,levels:[field.levels[0],center[i],field.levels[1]]};
   if(!field.surface)return field;
   const bounds=predictors.map(model=>{
    const values=model.points.map(settings=>settings[i]);return [Math.min(...values),Math.max(...values)];

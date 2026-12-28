@@ -141,3 +141,17 @@ test('Binary and dispersion optimizer predictions match the pinned fits and aggr
  near(dispersion.observed,Math.sqrt((3**2*4+4**2*6)/10));
  assert.deepEqual(dispersion.interval,[null,null]);
 });
+
+test('Regular factorial optimization includes the observed all-factor center and excludes mixed center settings',async()=>{
+ const corners=[-1,1].flatMap(x=>[-1,1].flatMap(y=>[-.1,.1].map(error=>[x,y,7+x+y+error])));
+ const centers=[-.1,.1].map(error=>[0,0,12+error]);
+ const {models,run}=await experiment([...corners,...centers],['Heat','Rate','Yield']);
+ const model={...models[0],options:{...models[0].options,family:'two-level'}};
+ const options={models:[model],goals:[goal('maximize',8,12,null)]};
+ const result=(await run(options)).result;
+ assert.deepEqual(result.selected.settings,[0,0]);
+ near(result.selected.predictions[0].estimate,12);
+ assert.equal(result.search.tried,9);
+ assert.equal(result.search.feasible,5);
+ assert.equal((await run({...options,scenario:[0,1]})).result.scenarioOutside,true);
+});
