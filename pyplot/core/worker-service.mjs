@@ -96,6 +96,7 @@ function registryDispatch(registry){
     validation.invalidate();invalidateProfile(dataset.id);
     return {...summary(dataset),changed,editHistory:explorer.editHistory(dataset.id,dataset.version)};
    });
+   case 'explorerStats':return explorer.stats(args,signal);
    case 'explorerCleanPreview':return explorer.cleanPreview(args,signal);
    case 'explorerClean':return explorer.clean(args,signal,beforeCommit).then(({dataset,...result})=>{
     if(!dataset)return {unchanged:true,...result};

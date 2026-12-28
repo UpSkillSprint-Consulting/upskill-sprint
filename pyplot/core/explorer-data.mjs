@@ -7,6 +7,7 @@ import {createObservationValidator} from './validation-values.mjs';
 import {MAX_FILTER_VALUES,filterKey,rowFilterTests} from './row-filter.mjs';
 import {TYPED_NUMBER} from './sheet-size.mjs';
 import {cleanOptions,planClean} from './column-clean.mjs';
+import {quickStats} from './column-stats.mjs';
 import {markOf,mergeMarks} from './column-marks.mjs';
 import {TEMPORAL_TYPES} from './temporal.mjs';
 
@@ -291,6 +292,27 @@ export function createExplorerData(registry){
    const dataset=await registry.reviseStructure(m.id,m.version,{change,read},{signal,beforeCommit});
    history.set(m.id,{version:dataset.version,undo:[...state.undo,{before:m.version,after:dataset.version}],redo:[]});
    return {dataset,changed};
+  },
+  // Mean, median, spread and quartiles of the rows shown. A number column counts what analyses count.
+  async stats(request,signal){
+   abort(signal);
+   const reader=open(request,['columnId']),m=reader.metadata,index=columnIndex(m,request.columnId),column=m.columns[index];
+   const stored=reader.storedType(index),policy=column.validationPolicy??m.validationPolicy,measured=['number','integer'].includes(column.type);
+   const check=measured?createObservationValidator(column,policy,stored):null,numbers=[],checkpoint=checkpoints(signal);
+   if([column.type,stored].some(item=>item==='boolean'||TEMPORAL_TYPES.includes(item)))fail('INVALID_EXPLORER_REQUEST','Quick stats works on numbers.');
+   let work=0,shown=0,missing=0;
+   for(let row=0;row<m.rowCount;row++){
+    if(++work>=SLICE){work=0;const wait=checkpoint();if(wait)await wait;}
+    if(reader.hidden(row))continue;
+    shown++;
+    const value=reader.value(row,index),state=check?.(value).state;
+    if(state==='missing'||value===null||typeof value==='string'&&!value.trim())missing++;
+    else if(typeof value==='number'&&Number.isFinite(value)&&(!check||state==='valid'))numbers.push(value);
+    // Numbers kept in a text column.
+    else if(!check&&typeof value==='string'&&TYPED_NUMBER.test(value.trim())&&Number.isFinite(Number(value)))numbers.push(Number(value));
+   }
+   const stats=await quickStats(Float64Array.from(numbers),async()=>{await checkpoint();});
+   return {...stats,missing,other:shown-missing-stats.n,shown,rows:m.rowCount};
   },
   // What a Clean would do, without doing it.
   async cleanPreview(request,signal){

@@ -4,7 +4,7 @@ import {EXPLORER_PAGE_ROWS,EXPLORER_PAGE_COLUMNS} from './explorer-data.mjs';
 import {SHEET_COLUMNS,saveBeforeClicks} from './sheet-size.mjs';
 import {createSheetExtension} from './sheet-extension.mjs';
 import {createCellEditor} from './cell-editor.mjs';
-import {EMPTY_HEADING,createSheetPanels,menuKeys,placeMenu,sheetCommands,CLEAN_COMMANDS} from './sheet-menu.mjs';
+import {EMPTY_HEADING,createSheetPanels,createStatsFlyout,menuKeys,placeMenu,sheetCommands,CLEAN_COMMANDS} from './sheet-menu.mjs';
 import {cleanMessage} from './column-clean.mjs';
 import {MARK_KINDS} from './column-marks.mjs';
 import {TEMPORAL_TYPES} from './temporal.mjs';
@@ -442,6 +442,7 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
    if(chooseContext())document.getElementById('pe-column-name').focus();
   });
   menu.append(commands,editStructure,renameColumn);
+  const flyout=createStatsFlyout(document,menu);
   // The rows or columns a command works on: the selection when the menu was opened inside it, otherwise the one clicked.
   function targets(){
    const {column,index}=context;
@@ -498,6 +499,8 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
       apply:({values,condition})=>setFilter({columnId:column,...(values?{values}:{}),...(condition?{condition}:{})}),clear:()=>setFilter({columnId:column})});}],
      ...(entry?[['Clear filter from this column',()=>setFilter({columnId:column})]]:[]),
      ...((current.rowFilter?.length??0)>(entry?1:0)?[['Clear all filters',()=>setFilter({})]]:[]),null,
+     [text.stats,button=>void flyout.show({button,title:name,place,store:context,load:signal=>api.explorerStats({...currentKey(),columnId:column},{signal})}),undefined,
+      {stay:true,hover:true,off:single?cleanable(current.columns[context.index])?'':'Quick stats works on numbers.':'Select one column to see its stats.'}],
      [text.clean,()=>cleanCommands(place),undefined,{stay:true,off:single?cleanable(current.columns[context.index])?'':'Clean works on numbers.':'Select one column to clean it.'}],null]:[]),
     [text.duplicate,()=>bulk('duplicate',chosen,axis)],
     [text.replace,()=>panels.replace({name:column&&!single?plural:name,place,trigger,apply:request=>bulk('replace',chosen,axis,request)})],
@@ -506,18 +509,21 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
    ];
    listCommands(items);
   }
-  // `stay` keeps the menu open, for an item that only changes its list. `off` says why an item cannot be used.
+  // `stay` keeps the menu open, for an item that only changes its list. `hover` also runs it when it is pointed at or
+  // reached with the arrow keys. `off` says why an item cannot be used.
   function listCommands(items){
    commands.replaceChildren(...items.map(item=>{
     if(!item)return node('hr');
-    const [label,action,on,{stay=false,off=''}={}]=item,control=node('button',label);
+    const [label,action,on,{stay=false,hover=false,off=''}={}]=item,control=node('button',label);
     control.type='button';if(on!==undefined)control.setAttribute('aria-pressed',String(on));
     if(off){control.disabled=true;control.title=off;}
     if(stay)control.dataset.stay='';
+    const usable=()=>context.dataset===current?.id&&context.version===current.version&&!active&&!readOnly;
+    if(hover)for(const type of ['pointerenter','focus'])control.addEventListener(type,()=>{if(usable()&&!control.disabled)action(control);});
     control.addEventListener('click',()=>{
-     const same=context.dataset===current?.id&&context.version===current.version;
+     const same=usable();
      if(!stay&&!menu.hidden)menu.hidePopover();
-     if(same&&!active&&!readOnly&&canLeave())action();else if(stay&&!menu.hidden)menu.hidePopover();
+     if(same&&canLeave())action(control);else if(stay&&!menu.hidden)menu.hidePopover();
     });
     return control;
    }));
@@ -587,9 +593,11 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
    if(!trigger)return;
    const heading=headingAt(trigger),box=trigger.getBoundingClientRect(),label=sheetCommands(axis).find(item=>item?.[0]===id)?.[1];
    context={dataset:current.id,version:current.version,...heading};clearRange();showCommands({x:box.left,y:box.bottom});
-   // Clean opens a list, so its menu has to be on screen.
-   if(id==='clean'){if(!menu.showPopover)return;placeMenu(document,menu,{x:box.left,y:box.bottom});}
-   [...commands.querySelectorAll('button')].find(item=>item.textContent===label)?.click();
+   // Clean and Quick stats open beside or in the menu, so it has to be on screen.
+   if(id==='clean'||id==='stats'){if(!menu.showPopover)return;placeMenu(document,menu,{x:box.left,y:box.bottom});}
+   const item=[...commands.querySelectorAll('button')].find(control=>control.textContent===label);
+   if(id==='stats')item?.focus();
+   item?.click();
   };
   el.scroll.addEventListener('contextmenu',openWorksheetContext);
   el.table.addEventListener('keydown',event=>{
