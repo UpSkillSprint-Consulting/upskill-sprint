@@ -133,5 +133,20 @@ export async function checkDoeFactorial(browser,origin){
   assert.deepEqual(await values('Model terms'),['1','2','3']);
   assert.deepEqual(await values('Diagnostic plots'),['qq','cooks','factor']);
   assert.equal(await editor.getByLabel('Prediction level for factor A',{exact:true}).inputValue(),'1');
+  await editor.getByRole('button',{name:'Discard changes',exact:true}).click();
+  await command('Create Factorial Design');
+  await setup.getByLabel('Design',{exact:true}).selectOption('plackett-burman');
+  await setup.getByLabel('Experiment name',{exact:true}).fill('Screening reference');
+  await setup.getByLabel('Number of factors',{exact:true}).selectOption('11');
+  await setup.getByRole('checkbox',{name:'Include full foldover',exact:true}).check();
+  await setup.getByText('48 planned runs · 12 screening runs per replicate plus 12 foldover runs',{exact:true}).waitFor();
+  const previewSummary=setup.getByText('Preview run schedule',{exact:true});
+  if(!await previewSummary.locator('..').evaluate(node=>node.open))await previewSummary.click();
+  await setup.getByText('Largest absolute main effect to interaction correlation · Base 0.33 · Full foldover 0.00',{exact:true}).waitFor();
+  await setup.getByRole('button',{name:'Create design worksheet'}).press('Enter');
+  await ui.getByText('Worksheets (3)',{exact:true}).waitFor();
+  await command('Analyze Factorial Design');
+  assert.equal(await analysis.getByLabel('Factorial model',{exact:true}).inputValue(),'screening');
+  assert.equal(await analysis.getByLabel('Number of factors',{exact:true}).inputValue(),'11');
  }finally{await page.close();}
 }

@@ -119,6 +119,8 @@ export function factorialCsv({result}){
   '\r\n',line(['Factor','Level','Fitted mean','CI lower','CI upper']),
   ...result.means.map(item=>line([item.factor,item.level,item.estimate,item.lower,item.upper])),
   ...(result.scenario?['\r\n',line(predictionHeaders(result)),line(predictionValues(result.scenario))]:[]),
+  ...(result.screeningAliases?.length?['\r\n',line(['Term','Compared term','Correlation']),
+   ...result.screeningAliases.map(({first,second,correlation})=>line([first,second,correlation]))]:[]),
  ];
 }
 
@@ -142,6 +144,8 @@ export function renderFactorial(document,host,data,graph,onReady,onError,onRow){
   rows:[predictionValues(result.scenario).map((value,i)=>i>=result.factors.length&&i<result.factors.length+5?shown(value):value)]});
  tables.push({caption:'Fitted main-effect means',headers:['Factor','Level','Fitted mean','CI lower','CI upper'],
   rows:result.means.map(item=>[item.factor,item.level,shown(item.estimate),shown(item.lower),shown(item.upper)])});
+ if(result.screeningAliases?.length)tables.push({caption:'Screening partial aliases among eligible runs',
+  headers:['Term','Compared term','Correlation'],rows:result.screeningAliases.map(({first,second,correlation})=>[first,second,shown(correlation)])});
  if(result.aliases?.resolution)tables.push({caption:'Defining aliases',headers:['Term','Aliases'],
   rows:result.aliases.terms.map(item=>[item.term,item.aliases.map(alias=>(alias.sign<0?'−':'+')+alias.term).join(' ')])});
  const report={...data,observations:{excluded:result.excluded},result:{...result,
@@ -150,7 +154,8 @@ export function renderFactorial(document,host,data,graph,onReady,onError,onRow){
    ...(result.scenario?.observed===0?[{ok:false,name:'Prediction',message:'No eligible observation has this combination. The estimate relies on the selected model terms.'}]:[])]}};
  return renderTTest(document,host,report,graph,{
   name:FACTORIAL_NAME,figure:(width,height)=>figure(data,graph,width,height),
-  tables:{tables,method:[['Model',request.options.family==='general'?'Least squares with sum-to-zero factor contrasts':'Least squares with coded two-level factors'],
+  tables:{tables,method:[['Model',request.options.family==='general'?'Least squares with sum-to-zero factor contrasts':request.options.family==='screening'?
+    'Plackett–Burman screening with coded two-level factors':'Least squares with coded two-level factors'],
    ['Source',result.response+' · worksheet version '+request.source.version],
    ['Factor coding',result.factors.map(({name,levels})=>name+' ('+levels.join(', ')+')').join(' · ')],
    ['Fitted means','Factors and blocks are weighted equally.'],
