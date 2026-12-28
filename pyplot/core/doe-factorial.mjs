@@ -3,6 +3,7 @@ import {datasetReader} from './dataset.mjs';
 import {createObservationValidator} from './validation-values.mjs';
 import {checkFields} from './validation-policy.mjs';
 import {yieldToEventLoop} from './ingest/yield-to-event-loop.mjs';
+import {PB12_MAX_FACTORS,screeningAliasCorrelations} from './doe-screening.mjs';
 import {leastSquares} from './two-way-anova-model.mjs';
 import {fTail} from './anova-distributions.mjs';
 import {studentCritical,studentTail} from './scatter-fit-intervals.mjs';
@@ -37,11 +38,12 @@ export function normalizeFactorialOptions(input,response){
   'family','terms','diagnostics','diagnosticFactor','prediction'],'INVALID_STATISTICAL_REQUEST');
  const {factors,order=2,confidence=95,curvature=true,blockColumnId=null,runColumnId=null,
   family='two-level',terms,diagnostics,diagnosticFactor,prediction}=input;
- if(!['general','two-level'].includes(family))invalid('Choose an available factorial design family.');
- if(!Array.isArray(factors)||factors.length<2||factors.length>8||
-    !Number.isInteger(order)||order<1||order>factors.length||
+ if(!['general','two-level','screening'].includes(family))invalid('Choose an available factorial design family.');
+ const screening=family==='screening';
+ if(!Array.isArray(factors)||factors.length<2||factors.length>(screening?PB12_MAX_FACTORS:8)||
+    !Number.isInteger(order)||order<1||order>Math.min(factors.length,screening?2:factors.length)||
     !Number.isFinite(confidence)||confidence<=50||confidence>=100||typeof curvature!=='boolean')
-  invalid('Choose two to eight factors, a valid interaction order, and a confidence level above 50% and below 100%.');
+  invalid('Choose a supported factor count, a valid interaction order, and a confidence level above 50% and below 100%.');
  for(const factor of factors){
   checkFields(factor,['id','levels'],'INVALID_STATISTICAL_REQUEST');
   if(!id(factor.id)||!validLevels(factor.levels,family==='general'))invalid('Specify distinct levels of one type for each factor. Two-level numeric settings must be in increasing order.');
@@ -52,7 +54,7 @@ export function normalizeFactorialOptions(input,response){
     columnIds.some((value,index)=>input.columnIds[index]!==value))
   invalid('Select distinct worksheet columns for the response, factors, run ID and block.');
  if(terms!==undefined){
-  const allowed=new Set(factorialTerms(factors.length,factors.length));
+  const allowed=new Set(factorialTerms(factors.length,screening?2:factors.length));
   if(!Array.isArray(terms)||!terms.length||terms.some(mask=>!allowed.has(mask))||new Set(terms).size!==terms.length)
    invalid('Select at least one valid, distinct model term.');
   const chosen=new Set(terms);
@@ -127,7 +129,7 @@ export async function computeFactorial(dataset,request,{signal,onProgress,origin
  if(request.selection||dataset.rowCount>DOE_MAX_RUNS)
   invalid('Analyze a complete worksheet of at most '+DOE_MAX_RUNS+' runs. Worksheet filters may be applied to custom designs.');
  const {options}=request,columns=factorialColumns(dataset,request),reader=datasetReader(dataset);
- const general=options.family==='general';
+ const general=options.family==='general',screening=options.family==='screening';
  const responseCheck=createObservationValidator(columns.response.column,columns.response.column.validationPolicy??dataset.validationPolicy,reader.storedType(columns.response.index));
  const recipe=dataset.source.doe;
  const schedule=recipe?factorialSchedule(recipe):null;
@@ -135,7 +137,8 @@ export async function computeFactorial(dataset,request,{signal,onProgress,origin
  const expectedRows=schedule&&datasetReader(original);
  const plannedIndex=schedule&&new Map(schedule.runs.map((run,index)=>[expectedRows.rowId(index),run.id]));
  if(schedule&&(
-    dataset.rowCount!==known.size||general!==(recipe.family==='general')||columns.factors.length!==recipe.factors.length||
+    dataset.rowCount!==known.size||general!==(recipe.family==='general')||screening!==(recipe.family==='plackett-burman')||
+    columns.factors.length!==recipe.factors.length||
     columns.run?.column.id!==original.columns[0]?.id||columns.block?.column.id!==original.columns[3]?.id||
     columns.factors.some((item,i)=>item.column.id!==original.columns[i+6]?.id||
      options.factors[i].levels.length!==factorialLevels(recipe.factors[i]).length||
@@ -162,7 +165,7 @@ export async function computeFactorial(dataset,request,{signal,onProgress,origin
   runIds.add(run);
   const codes=coding(settings,options.factors,general);
   const center=!general&&codes.every(code=>code===0);
-  if(codes.some(code=>code===null)||!general&&!center&&codes.includes(0))
+  if(codes.some(code=>code===null)||!general&&(!center||screening)&&codes.includes(0))
    invalid(general?'Run '+(row+1)+' contains an undeclared factor level.':
     'Run '+(row+1)+' is neither a two-level corner nor an all-factor center point.');
   const value=reader.value(row,columns.response.index);
@@ -278,6 +281,10 @@ export async function computeFactorial(dataset,request,{signal,onProgress,origin
   rSquared:totalSS>0?1-ss/totalSS:null,adjustedRSquared:totalSS>0&&df>0?1-(ss/df)/(totalSS/(rows.length-1)):null,
   predictedRSquared:totalSS>0&&press!==null?Math.max(0,1-press/totalSS):null,
   warning:infer?null:df<=0?'The model is saturated. Ordinary p-values and intervals need residual degrees of freedom.':'Residual variation is zero at working precision. Ordinary p-values and intervals are unavailable.',
-  aliases:recipe?factorialAliases(recipe):null,
+  aliases:recipe&&!screening?factorialAliases(recipe):null,
+  screeningAliases:screening?screeningAliasCorrelations(rows.map(row=>row.codes),factorialTerms(columns.factors.length,2))
+   .filter(pair=>pair.correlation===null||Math.abs(pair.correlation)>1e-12)
+   .filter(({first,second})=>masks.includes(first)||masks.includes(second))
+   .map(({first,second,correlation})=>({first:termName(first,columns.factors.length),second:termName(second,columns.factors.length),correlation})):null,
  }};
 }

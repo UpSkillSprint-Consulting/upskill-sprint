@@ -2,8 +2,14 @@ import {createTestForm} from './t-test-form.mjs';
 import {DOE_RUN_COLUMNS,FACTORIAL,FACTORIAL_NAME,factorialAliases,factorialLevels,factorialSchedule,factorialWorksheet,normalizeFactorialDesign} from './doe-design.mjs';
 import {FACTORIAL_DIAGNOSTICS,factorialTerms,normalizeFactorialOptions} from './doe-factorial.mjs';
 import {isTMeasurement} from './two-sample-t.mjs';
+import {PB12_MAX_FACTORS,PB12_RUNS,plackettBurman12,screeningAliasCorrelations} from './doe-screening.mjs';
 
-const counts=Array.from({length:7},(_,i)=>[String(i+2),String(i+2)]);
+const counts=Array.from({length:PB12_MAX_FACTORS-1},(_,i)=>[String(i+2),String(i+2)]);
+function limitFactors(count,screening){
+ const maximum=screening?PB12_MAX_FACTORS:8;
+ for(const option of count.options)option.hidden=option.disabled=Number(option.value)>maximum;
+ if(Number(count.value)>maximum)count.value=String(maximum);
+}
 const defaults=[
  ['Temperature',150,170],['Dwell time',2,4],['Pressure',30,50],
 ];
@@ -27,7 +33,7 @@ function defineInteger(input,min,max,value){
  Object.assign(input,{min,max,step:1,value,required:true});
 }
 function labeledFactors(document,field,host,create){
- return Array.from({length:8},(_,i)=>{
+ return Array.from({length:PB12_MAX_FACTORS},(_,i)=>{
   const section=document.createElement('fieldset'),legend=document.createElement('legend');
   legend.textContent='Factor '+letter(i);section.append(legend);host.append(section);
   return {section,...create(i,(label,type,items)=>field('Factor '+letter(i)+' '+label,type,items,section))};
@@ -52,8 +58,9 @@ export function createDoeDesignView(config){
   return factor;
  });
  const design=section('Design and run order');
- const family=field('Design','',[['full','Full factorial'],['fraction','Regular fraction'],['general','General full factorial']],design);
+ const family=field('Design','',[['full','Full factorial'],['fraction','Regular fraction'],['general','General full factorial'],['plackett-burman','Plackett–Burman (12 base runs)']],design);
  const generators=field('Signed generators','text',null,design);
+ const foldover=field('Include full foldover','checkbox',null,design);
  generators.placeholder='For example D=ABC or D=-AB, E=AC';
  const replicates=field('Replicates','number',null,design),centers=field('Centers per block','number',null,design);
  defineInteger(replicates,1,32,2);defineInteger(centers,0,64,4);
@@ -76,6 +83,8 @@ export function createDoeDesignView(config){
     levels:parseLevels(levels.value,type.value==='continuous')}))});
   const selected=factors.slice(0,Number(count.value)).map(({name,type,low,high})=>({name:name.value,type:type.value,
    low:type.value==='continuous'?low.valueAsNumber:low.value,high:type.value==='continuous'?high.valueAsNumber:high.value}));
+  if(family.value==='plackett-burman')return normalizeFactorialDesign({...common,version:3,family:'plackett-burman',factors:selected,
+   generators:[],centersPerBlock:0,foldover:foldover.checked});
   const equations=family.value==='full'?[]:generators.value.toUpperCase().replaceAll(/\s/g,'').split(',');
   const base=selected.length-equations.length;
   const terms=equations.map((equation,i)=>{
@@ -89,7 +98,8 @@ export function createDoeDesignView(config){
  }
  function refresh(){
   if(session)return;
-  const general=family.value==='general';
+  const general=family.value==='general',screening=family.value==='plackett-burman';
+  limitFactors(count,screening);
   for(const [i,factor] of factors.entries()){
    factor.section.hidden=i>=Number(count.value);
    for(const input of [factor.low,factor.high])showField(input,!general&&!factor.section.hidden);
@@ -101,13 +111,14 @@ export function createDoeDesignView(config){
    }
   }
   showField(generators,family.value==='fraction');
-  showField(centers,!general);
-  roots.at(-1).hidden=general;
+  showField(centers,!general&&!screening);showField(foldover,screening);
+  roots.at(-1).hidden=general||screening;
   previewBody.replaceChildren();
   try{
    prepared=recipe();
    const {runs}=factorialSchedule(prepared),alias=factorialAliases(prepared),corners=runs.filter(row=>row.point==='Corner').length;
    status.textContent=runs.length+' planned runs · '+(general?runs.length/prepared.replicates+' treatment combinations':
+    screening?PB12_RUNS+' screening runs per replicate'+(prepared.foldover?' plus '+PB12_RUNS+' foldover runs':''):
     corners+' corners · '+(runs.length-corners)+' centers')+
     (alias.resolution?' · Resolution '+alias.resolution+' · Defining relation '+alias.relation.slice(1).map(({mask,sign})=>
      (sign<0?'−':'')+Array.from({length:prepared.factors.length},(_,i)=>mask&(1<<i)?letter(i):'').join('')).join(', '):'');
@@ -121,6 +132,16 @@ export function createDoeDesignView(config){
     }
     const note=document.createElement('p');note.textContent='Showing '+Math.min(20,runs.length)+' of '+runs.length+' planned runs.';
     previewBody.append(note,table);
+    if(screening){
+     const rows=plackettBurman12(prepared.factors.length);
+     const count=prepared.factors.length,main=factorialTerms(count,1),terms=factorialTerms(count,2);
+     const peak=points=>Math.max(0,...screeningAliasCorrelations(points,terms)
+      .filter(({first,second})=>main.includes(first)!==main.includes(second)).map(({correlation})=>Math.abs(correlation??0)));
+     const folded=[...rows,...rows.map(row=>row.map(value=>-value))];
+     const aliasNote=document.createElement('p');
+     aliasNote.textContent='Largest absolute main effect to interaction correlation · Base '+peak(rows).toFixed(2)+' · Full foldover '+peak(folded).toFixed(2);
+     previewBody.append(aliasNote);
+    }
    }
   }catch(error){prepared=null;status.textContent=error.message;}
   create.disabled=!ready||!prepared;
@@ -153,7 +174,7 @@ export function createDoeDesignView(config){
 export function createFactorialSetup(config){
  const {field,section,fill,start}=createTestForm(config,{method:FACTORIAL,name:FACTORIAL_NAME});
  const response=field('Response','',[]),count=field('Number of factors','',counts);
- const family=field('Factorial model','',[['two-level','Two-level factorial'],['general','General factorial']]);
+ const family=field('Factorial model','',[['two-level','Two-level factorial'],['general','General factorial'],['screening','Plackett–Burman screening']]);
  const factorFields=section('Factors and levels');
  const factors=labeledFactors(config.document,field,factorFields,(_,input)=>({
   column:input('column','',[]),low:input('low level','text'),high:input('high level','text'),
@@ -203,20 +224,24 @@ export function createFactorialSetup(config){
    fill(block,columns,'None');fill(run,columns,'Use worksheet row');
    for(const entry of factors)fill(entry.column,columns,'Choose a factor');
    const recipe=next?.source.doe;fixedFamily=Boolean(recipe);custom=false;
-   family.value=recipe?.family==='general'?'general':'two-level';
+   family.value=recipe?.family==='general'?'general':recipe?.family==='plackett-burman'?'screening':'two-level';
    if(!recipe)return;
    const byName=name=>columns.find(column=>column.name===name)?.id??'';
    count.value=String(recipe.factors.length);response.value=byName(recipe.response);
    block.value=byName(DOE_RUN_COLUMNS[3]);run.value=byName(DOE_RUN_COLUMNS[0]);
-   degree.value=recipe.generators?.length?'1':'2';
+   degree.value=recipe.generators?.length||recipe.family==='plackett-burman'?'1':'2';
    recipe.factors.forEach((factor,i)=>{
     const entry=factors[i],levels=factorialLevels(factor);entry.column.value=byName(factor.name);
     [entry.low.value,entry.high.value]=levels;entry.levels.value=showLevels(levels);
    });
   },
   sync(busy){
-   const general=family.value==='general',entries=selected().map(readings);
-   const termOptions=factorialTerms(entries.length,entries.length).map(mask=>({id:String(mask),
+   const general=family.value==='general',screening=family.value==='screening';
+   limitFactors(count,screening);
+   for(const option of degree.options)option.hidden=option.disabled=screening&&Number(option.value)>2;
+   if(screening&&Number(degree.value)>2)degree.value='1';
+   const entries=selected().map(readings);
+   const termOptions=factorialTerms(entries.length,screening?2:entries.length).map(mask=>({id:String(mask),
     name:entries.flatMap(({id},i)=>mask&(1<<i)?[dataset?.columns.find(column=>column.id===id)?.name??letter(i)]:[]).join(' × ')}));
    const desired=degree.value==='custom';
    fill(manual,termOptions);
@@ -229,7 +254,7 @@ export function createFactorialSetup(config){
    showField(inspect,[...plots.selectedOptions].some(option=>option.value==='factor'),busy);
    for(const [i,input] of predictionFields.entries()){
     const levels=entries[i]?.levels??[],settings=levels.map((level,j)=>({id:String(j),name:String(level)}));
-    if(!general&&levels.length===2&&levels.every(Number.isFinite))
+    if(!general&&!screening&&levels.length===2&&levels.every(Number.isFinite))
      settings.push({id:'center',name:String(levels[0]/2+levels[1]/2)+' (center)'});
     fill(input,settings,'Choose a level');
     showField(input,predictEnabled.checked&&i<entries.length,busy);
@@ -241,7 +266,7 @@ export function createFactorialSetup(config){
     showField(entry.levels,general&&!entry.section.hidden,busy);
    });
    for(const control of [response,count,block,run,degree,confidence,plots,predictEnabled])control.disabled=busy;
-   family.disabled=busy||fixedFamily;showField(curvature,!general,busy);
+   family.disabled=busy||fixedFamily;showField(curvature,!general&&!screening,busy);
    response.required=true;
   },
   problem(){

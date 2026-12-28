@@ -1,4 +1,5 @@
 import {DataError} from './data-error.mjs';
+import {PB12_MAX_FACTORS,PB12_RUNS,plackettBurman12} from './doe-screening.mjs';
 
 export const FACTORIAL='doe-factorial';
 export const FACTORIAL_NAME='Factorial Analysis';
@@ -15,12 +16,15 @@ export const MAX_FACTOR_LEVELS=12;
 
 export function normalizeFactorialDesign(input){
  if(input?.version===2)return normalizeGeneralDesign(input);
- if(!input||input.version!==1||!name(input.name)||!name(input.response)||
-    !Array.isArray(input.factors)||!integer(input.factors.length,2,8)||
+ const screening=input?.version===3&&input.family==='plackett-burman';
+ if(!input||(input.version!==1&&!screening)||!name(input.name)||!name(input.response)||
+    !Array.isArray(input.factors)||!integer(input.factors.length,2,screening?PB12_MAX_FACTORS:8)||
     !integer(input.replicates,1,32)||!integer(input.centersPerBlock,0,64)||
     !integer(input.seed,0,0xffffffff)||typeof input.randomize!=='boolean'||!['one','replicate'].includes(input.blocks)||
     !Array.isArray(input.generators)||input.generators.length>input.factors.length-2)
   invalid('Check the experiment, factor count, replication and run order settings.');
+ if(screening&&(input.generators.length||input.centersPerBlock||typeof input.foldover!=='boolean'))
+  invalid('The 12-run screening design uses its fixed construction and optional full foldover.');
  const names=new Set(DOE_RUN_COLUMNS.map(value=>value.toLowerCase()));
  const unique=value=>{
   if(!name(value)||names.has(value.trim().toLowerCase()))invalid('Use unique factor and response names that differ from the run columns.');
@@ -47,9 +51,11 @@ export function normalizeFactorialDesign(input){
  if(input.centersPerBlock&&factors.some(({low,high})=>!(low/2+high/2>low&&low/2+high/2<high)))
   invalid('A center point must be numerically distinct from both levels.');
  const blockCount=input.blocks==='one'?1:input.replicates;
- const runCount=(1<<base)*input.replicates+blockCount*input.centersPerBlock;
+ const baseRuns=screening?PB12_RUNS*(input.foldover?2:1):1<<base;
+ const runCount=baseRuns*input.replicates+blockCount*input.centersPerBlock;
  if(runCount>DOE_MAX_RUNS)invalid('The design exceeds the '+DOE_MAX_RUNS+' run limit.');
- return Object.freeze({version:1,name:input.name.trim(),response,factors:Object.freeze(factors),generators:Object.freeze(generators),
+ return Object.freeze({version:input.version,...(screening?{family:'plackett-burman',foldover:input.foldover}:{}),
+  name:input.name.trim(),response,factors:Object.freeze(factors),generators:Object.freeze(generators),
   replicates:input.replicates,centersPerBlock:input.centersPerBlock,blocks:input.blocks,seed:input.seed,randomize:input.randomize});
 }
 
@@ -112,7 +118,8 @@ function reorder(rows,random){
 export function factorialSchedule(input){
  const recipe=normalizeFactorialDesign(input),{factors,generators=[],replicates,blocks,centersPerBlock=0}=recipe;
  const general=recipe.family==='general',base=factors.length-generators.length;
- const count=general?factors.reduce((total,factor)=>total*factor.levels.length,1):1<<base;
+ const screening=recipe.family==='plackett-burman'?plackettBurman12(factors.length):null;
+ const count=screening?screening.length:general?factors.reduce((total,factor)=>total*factor.levels.length,1):1<<base;
  const groupCount=blocks==='one'?1:replicates;
  const groups=Array.from({length:groupCount},()=>[]);
  let standard=0;
@@ -123,6 +130,11 @@ export function factorialSchedule(input){
  for(let group=0;group<groupCount;group++){
   for(let rep=1;rep<=replicates;rep++){
    if(blocks==='replicate'&&group!==rep-1)continue;
+   if(screening){
+    for(const codes of screening)add(group,rep,'Screening',codes);
+    if(recipe.foldover)for(const codes of screening)add(group,rep,'Foldover',codes.map(value=>-value));
+    continue;
+   }
    for(let corner=0;corner<count;corner++){
     if(general){
      let remainder=corner;
