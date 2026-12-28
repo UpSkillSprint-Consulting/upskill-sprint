@@ -160,21 +160,28 @@ try{
    // clicks plus a real file chooser), against the same enabled worker.
    const page2=await browser.newPage();page2.on('pageerror',e=>errors.push(e.message));
    await page2.goto('http://127.0.0.1:'+port+'/');
-   await page2.evaluate(async()=>{
-    const {WorkspaceSession}=await import('/pyplot/core/session.mjs');const {DatasetWorkerClient}=await import('/pyplot/core/worker-client.mjs');
-    const {createManagedDatasetViews}=await import('/pyplot/core/managed-dataset-views.mjs');const {createImportDialog}=await import('/pyplot/core/import-dialog.mjs');
-    const {PREVIEW_IMPORT_SOURCE_POLICY}=await import('/pyplot/core/csv-preview-config.mjs');
-    const session=new WorkspaceSession({verify:async()=>({data:'administrator'}),workerFactory:o=>new DatasetWorkerClient({...o,workerFactory:()=>new Worker('/test-fixtures/live-import.worker.mjs?preview',{type:'module'})})});
-    await session.update({id:'admin-ui'});
-    document.getElementById('pyplot-member').hidden=false;
-    window.__revealed=[];
-    const views=createManagedDatasetViews({document,onReveal:target=>window.__revealed.push(target.id),request:(op,args,opts)=>session.request(op,args,opts)});
-    window.__datasetViews=views;
-    const view=createImportDialog({document,live:{api:views.api,sources:PREVIEW_IMPORT_SOURCE_POLICY.kinds,maxSourceBytes:PREVIEW_IMPORT_SOURCE_POLICY.maxSourceBytes},
-     onImported(dataset,message){window.__openFileMessage=message;views.revealImportedWorksheet(dataset);}});
-    window.__openFile=view;
-    view.show('ready');views.show('ready');
+   await page2.evaluate(()=>{
+    // Keep async initialization reachable. Chromium can collect an otherwise
+    // unreferenced evaluation promise while its worker and modules initialize.
+    window.__importUiInitialization=(async()=>{
+     const {WorkspaceSession}=await import('/pyplot/core/session.mjs');const {DatasetWorkerClient}=await import('/pyplot/core/worker-client.mjs');
+     const {createManagedDatasetViews}=await import('/pyplot/core/managed-dataset-views.mjs');const {createImportDialog}=await import('/pyplot/core/import-dialog.mjs');
+     const {PREVIEW_IMPORT_SOURCE_POLICY}=await import('/pyplot/core/csv-preview-config.mjs');
+     const session=new WorkspaceSession({verify:async()=>({data:'administrator'}),workerFactory:o=>new DatasetWorkerClient({...o,workerFactory:()=>new Worker('/test-fixtures/live-import.worker.mjs?preview',{type:'module'})})});
+     await session.update({id:'admin-ui'});
+     document.getElementById('pyplot-member').hidden=false;
+     window.__revealed=[];
+     const views=createManagedDatasetViews({document,onReveal:target=>window.__revealed.push(target.id),request:(op,args,opts)=>session.request(op,args,opts)});
+     window.__datasetViews=views;
+     const view=createImportDialog({document,live:{api:views.api,sources:PREVIEW_IMPORT_SOURCE_POLICY.kinds,maxSourceBytes:PREVIEW_IMPORT_SOURCE_POLICY.maxSourceBytes},
+      onImported(dataset,message){window.__openFileMessage=message;views.revealImportedWorksheet(dataset);}});
+     window.__openFile=view;
+     view.show('ready');views.show('ready');
+    })().then(()=>{window.__importUiStatus={ready:true};},error=>{window.__importUiStatus={ready:false,error:error.message};});
    });
+   await page2.waitForFunction(()=>window.__importUiStatus!==undefined);
+   const uiStatus=await page2.evaluate(()=>window.__importUiStatus);
+   assert.equal(uiStatus.ready,true,uiStatus.error);
    const panel=page2.locator('#pyplot-import-wizard'),message=panel.locator('#pp-import-status');
    const ok=panel.getByRole('button',{name:'OK',exact:true});
    const openFile=async file=>{const [chooser]=await Promise.all([page2.waitForEvent('filechooser'),panel.getByRole('button',{name:/^Choose (a|another) file…$/}).click()]);await chooser.setFiles(file);};
