@@ -7,7 +7,8 @@ const limit=18000;
 const clamp=(x,lo,hi)=>Math.max(lo,Math.min(hi,x));
 const primes=[2,3,5,7,11,13,17,19,23,29,31];
 const cancelled=signal=>{if(signal?.aborted)throw new DataError('ABORTED','Response optimization cancelled.');};
-const equal=(a,b)=>typeof a==='number'&&typeof b==='number'?Math.abs(a-b)<=1e-10*Math.max(1,Math.abs(a),Math.abs(b)):a===b;
+const epsilon=(a,b)=>2*Number.EPSILON*Math.max(Math.abs(a),Math.abs(b));
+const equal=(a,b)=>typeof a==='number'&&typeof b==='number'?Math.abs(a-b)<=epsilon(a,b):a===b;
 
 export function desirability(value,goal){
  const {mode,lower,upper,target,targetHigh,weight}=goal;
@@ -52,10 +53,12 @@ export function optimizerDomains(fields,rules){
   }
   const lo=low??field.min,hi=high??field.max;
   if(lo<field.min||hi>field.max||lo>hi||fixed!==null&&(typeof fixed!=='number'||fixed<lo||fixed>hi)||
-     step!==null&&(step>hi-lo||!Number.isSafeInteger(Math.floor((hi-lo)/step))))
+     step!==null&&(step>hi-lo||lo+step===lo||hi-step===hi||!Number.isSafeInteger(Math.ceil((hi-lo)/step)+1)))
    throw new DataError('INVALID_STATISTICAL_REQUEST','Check the fixed value, range or step for '+field.name+'.');
-  const count=step===null?0:Math.floor((hi-lo)/step+1e-10)+1;
-  if(fixed!==null&&step!==null&&!equal(fixed,lo+Math.round((fixed-lo)/step)*step))
+  const last=step===null?0:Math.round((hi-lo)/step);
+  const tolerance=epsilon(lo,hi);
+  const count=step===null?0:(Math.abs(lo+last*step-hi)<=tolerance?last:Math.floor((hi-lo)/step))+1;
+  if(fixed!==null&&step!==null&&Math.abs(fixed-(lo+Math.round((fixed-lo)/step)*step))>tolerance)
    throw new DataError('INVALID_STATISTICAL_REQUEST','The fixed value must align to the step for '+field.name+'.');
   return {...field,min:lo,max:hi,fixed,step,count,
    values:fixed!==null?[fixed]:lo===hi?[lo]:count&&count<=60?Array.from({length:count},(_,j)=>clamp(lo+j*step,lo,hi)):null};
@@ -63,10 +66,11 @@ export function optimizerDomains(fields,rules){
 }
 
 export function inOptimizerDomain(value,domain){
- if(domain.values)return domain.values.some(level=>equal(value,level));
- return typeof value==='number'&&value>=domain.min-1e-10*Math.max(1,Math.abs(domain.min))&&
-  value<=domain.max+1e-10*Math.max(1,Math.abs(domain.max))&&
-  (!domain.step||equal(value,domain.min+Math.round((value-domain.min)/domain.step)*domain.step));
+ if(domain.levels)return domain.values.includes(value);
+ const tolerance=epsilon(domain.min,domain.max);
+ if(domain.values)return typeof value==='number'&&domain.values.some(level=>Math.abs(value-level)<=tolerance);
+ return typeof value==='number'&&value>=domain.min-tolerance&&value<=domain.max+tolerance&&
+  (!domain.step||Math.abs(value-(domain.min+Math.round((value-domain.min)/domain.step)*domain.step))<=tolerance);
 }
 
 function atFraction(domain,fraction){
@@ -102,7 +106,7 @@ export async function optimizeResponses({domains,mixture,region,evaluate,observe
  let tried=0,feasible=0,acceptable=0;
  function search(settings){
   if(tried>=limit)return null;
-  const key=JSON.stringify(settings.map(value=>typeof value==='number'?Number(value.toPrecision(13)):value));
+  const key=JSON.stringify(settings);
   if(seen.has(key))return null;
   seen.add(key);tried++;
   const point=evaluate(settings);

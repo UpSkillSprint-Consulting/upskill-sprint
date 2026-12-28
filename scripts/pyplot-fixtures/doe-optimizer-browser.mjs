@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 
 export async function checkDoeOptimizer(browser,origin){
- const page=await browser.newPage({viewport:{width:1440,height:1000}});
+ const page=await browser.newPage({viewport:{width:1440,height:1000},hasTouch:true});
  page.setDefaultTimeout(24000);
  try{
   const original=await readFile(new URL('../../pyplot/core/workspace-navigation.mjs',import.meta.url),'utf8');
@@ -19,6 +19,16 @@ export async function checkDoeOptimizer(browser,origin){
     getClient:()=>({rpc:async()=>({data:'administrator'})})};
   });
   await page.goto(origin+'/pyplot/');
+  const axeScript=process.env.PYPLOT_AXE_SCRIPT;
+  if(axeScript)await page.addScriptTag({path:axeScript});
+  async function scan(scope){
+   if(!axeScript)return;
+   const findings=await scope.evaluate(async node=>{
+    const {violations}=await window.axe.run(node,{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21a','wcag21aa','wcag22aa']}});
+    return violations.map(({id,nodes})=>({id,targets:nodes.map(node=>node.target)}));
+   });
+   assert.deepEqual(findings,[]);
+  }
   const ui=page.locator('#pyplot-member'),menu=ui.locator('.pp-shell-menubar'),
    toolbar=ui.locator('.pp-shell-toolbar'),result=ui.locator('#pp-result-document');
   const button=(scope,name)=>scope.getByRole('button',{name,exact:true});
@@ -56,7 +66,8 @@ export async function checkDoeOptimizer(browser,origin){
   await fits.selectOption(ids);
   await field(setup,'Search seed').fill('167');
   await field(setup,'Confirmation runs').fill('2');
-  await button(setup,'Create Response Optimizer').click();
+  await scan(setup);
+  await button(setup,'Create Response Optimizer').tap();
   const candidates=result.getByRole('table',{name:'Candidate solutions',exact:true}),
    profile=result.getByRole('table',{name:'Sensitivity profile',exact:true});
   await candidates.waitFor().catch(async error=>{
@@ -75,7 +86,7 @@ export async function checkDoeOptimizer(browser,origin){
   await ui.locator('.pp-cell-box').fill('10.5');
   await ui.locator('.pp-cell-box').press('Enter');
   await page.waitForFunction(()=>document.querySelector('#pe-body [data-pe-position="0"][data-pe-column="3"]')?.textContent==='10.5');
-  await button(result,'Find confirmation worksheets').click();
+  await button(result,'Find confirmation worksheets').press('Enter');
   await field(result,'Confirmation worksheet').waitFor().catch(async error=>{
    throw new Error('Confirmation picker did not open: '+(await result.getByRole('status').allTextContents()).join(' '),{cause:error});
   });
@@ -83,7 +94,7 @@ export async function checkDoeOptimizer(browser,origin){
   await ui.getByRole('tab',{name:'Sample process measurements',exact:true}).click();
   await page.waitForFunction(()=>document.querySelector('#pe-pin').textContent.includes('Sample process measurements'));
   await field(result,'Confirmation worksheet').waitFor();
-  await button(result,'Compare confirmation').click();
+  await button(result,'Compare confirmation').press('Enter');
   const comparison=result.getByRole('table',{name:'Independent confirmation',exact:true});
   await comparison.getByText('10.50',{exact:true}).waitFor();
   const savedCandidates=await candidates.textContent(),savedComparison=await comparison.textContent();
@@ -110,9 +121,18 @@ export async function checkDoeOptimizer(browser,origin){
   assert.equal(await comparison.textContent(),savedComparison);
   await button(result,'Edit analysis').click();
   const editor=result.getByRole('complementary',{name:'Edit Response Optimizer',exact:true});
+  await scan(editor);
   assert.equal(await field(editor,'Search seed').inputValue(),'167');
   assert.equal(await field(editor,'Confirmation runs').inputValue(),'2');
   assert.deepEqual(await field(editor,'Saved response fits').evaluate(node=>[...node.selectedOptions].map(option=>option.value)),ids);
-  await button(editor,'Discard changes').click();
+  await button(editor,'Discard changes').press('Enter');
+  await page.setViewportSize({width:390,height:844});
+  await button(result,'Edit analysis').tap();
+  await editor.waitFor();
+  await scan(editor);
+  await field(editor,'Search seed').scrollIntoViewIfNeeded();
+  assert.equal(await field(editor,'Search seed').inputValue(),'167');
+  await button(editor,'Discard changes').tap();
+  await editor.waitFor({state:'hidden'});
  }finally{await page.close();}
 }
