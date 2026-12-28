@@ -177,7 +177,7 @@ export async function checkAnalysisDataProvider(browser,address,errors,{capture}
   assert.deepEqual(rangeRows,['2','3','4']);
   await keyboardTo(page,f.adp('page').getByRole('region',{name:'Bounded prepared observations'}));
   assert.equal(await f.adp('page').getByRole('region').evaluate(node=>document.activeElement===node),true);
-  await keyboardTo(page,f.adp('scope'),'ArrowUp');
+  await keyboardTo(page,f.adp('scope'),'ArrowUp','Shift+Tab');
   await f.exact();
   await f.adp('next').press('Enter');await f.has('adp-page-status','13–16 of 16');
   const editableHandle=await page.evaluate(()=>window.adpBrowser.outcomes.findLast(item=>item.action==='prepare').result.handle);
