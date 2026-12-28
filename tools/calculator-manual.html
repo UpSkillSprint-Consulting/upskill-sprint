@@ -139,6 +139,58 @@ html[data-theme="light"] :where(#calculator-shell) ::selection{color:#FFFFFF}
 <script src="/theme.js"></script>
 <style>:root{--calc-muted:#afbfce;--calc-faint:#a8bbc9}html[data-theme="light"]{--calc-muted:#42556b;--calc-faint:#4b5e71}:where(#calculator-shell) pre{overflow:auto;white-space:pre-wrap;background:var(--calc-panel);padding:16px;border-radius:8px}:where(#calculator-shell) table{display:block;overflow-x:auto}:where(#calculator-shell) td,:where(#calculator-shell) th{min-width:100px}:where(#calculator-shell) p,:where(#calculator-shell) li,:where(#calculator-shell) td{overflow-wrap:anywhere}:where(#calculator-shell) a:focus-visible{outline:3px solid var(--calc-teal);outline-offset:3px}@media(max-width:600px){:where(#calculator-shell) .wrap{padding:18px 14px}:where(#calculator-shell) table{font-size:14px}}</style>
 <link rel="stylesheet" href="/tools/calculator-assets/presentation.css">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+          {
+            "@type": "ListItem",
+            "position": 1,
+            "name": "Home",
+            "item": "https://upskillsprint.com/"
+          },
+          {
+            "@type": "ListItem",
+            "position": 2,
+            "name": "Engineering Tools",
+            "item": "https://upskillsprint.com/engineering-tools"
+          },
+          {
+            "@type": "ListItem",
+            "position": 3,
+            "name": "Engineering & Statistics Calculator",
+            "item": "https://upskillsprint.com/tools/engineering-statistics-calculator"
+          },
+          {
+            "@type": "ListItem",
+            "position": 4,
+            "name": "Calculator Manual",
+            "item": "https://upskillsprint.com/tools/calculator-manual"
+          }
+        ]
+      },
+      {
+        "@type": "TechArticle",
+        "name": "Calculator Manual",
+        "description": "Read the calculator manual for Excel and CSV analysis, hypothesis tests, distributions, control charts, process capability, quality costs and worked examples.",
+        "url": "https://upskillsprint.com/tools/calculator-manual",
+        "publisher": {
+          "@type": "Organization",
+          "name": "UpSkill Sprint Consulting",
+          "url": "https://upskillsprint.com/"
+        },
+        "author": {
+          "@type": "Organization",
+          "name": "UpSkill Sprint Consulting",
+          "url": "https://upskillsprint.com/"
+        }
+      }
+    ]
+  }
+  </script>
 </head>
 <body>
 <input type="checkbox" id="mnav-check" class="mnav-check" aria-hidden="true">
