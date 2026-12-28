@@ -5,6 +5,7 @@ export const FACTORIAL='doe-factorial';
 export const FACTORIAL_NAME='Factorial Analysis';
 export const DOE_MAX_RUNS=4096;
 export const DOE_RUN_COLUMNS=Object.freeze(['Run ID','Standard order','Run order','Block','Point type','Replicate']);
+export const SPLIT_PLOT_COLUMNS=Object.freeze(['Whole plot','Subplot']);
 const invalid=message=>{throw new DataError('INVALID_DOE_DESIGN',message);};
 const integer=(value,min,max)=>Number.isInteger(value)&&value>=min&&value<=max;
 const name=value=>typeof value==='string'&&value.trim().length>0&&value.trim().length<=80;
@@ -29,6 +30,7 @@ function normalizePlanning(input){
 export function normalizeFactorialDesign(input){
  if(input?.version===2)return normalizeGeneralDesign(input);
  if(input?.version===5)return normalizeFoldover(input);
+ if(input?.version===6)return normalizeSplitPlot(input);
  const pb=input?.version===3&&input.family==='plackett-burman';
  const dsd=input?.version===4&&input.family==='definitive';
  const screening=pb||dsd;
@@ -74,6 +76,27 @@ export function normalizeFactorialDesign(input){
  return Object.freeze({version:input.version,...(screening?{family:input.family,foldover:input.foldover}:{}),...normalizePlanning(input.planning),
   name:input.name.trim(),response,factors:Object.freeze(factors),generators:Object.freeze(generators),
   replicates:input.replicates,centersPerBlock:input.centersPerBlock,blocks:input.blocks,seed:input.seed,randomize:input.randomize});
+}
+
+function normalizeSplitPlot(input){
+ const {hardFactors,subplotReplicates}=input;
+ if(input.family!=='split-plot'||!Array.isArray(hardFactors)||!hardFactors.length||
+    !integer(subplotReplicates,1,16)||input.centersPerBlock!==0)
+  invalid('Select hard-to-change factors and one to sixteen subplot replicates. Split plots use two levels without centers.');
+ const base=normalizeFactorialDesign({...input,version:1,planning:undefined});
+ const independent=base.factors.length-base.generators.length;
+ if(hardFactors.length>=independent||new Set(hardFactors).size!==hardFactors.length||
+    hardFactors.some(index=>!integer(index,0,independent-1)))
+  invalid('Use distinct base factors for whole plots and leave at least one base factor easy to change.');
+ const hardMask=hardFactors.reduce((mask,index)=>mask|(1<<index),0);
+ if(base.generators.some(({mask})=>(mask&hardMask)===mask))
+  invalid('Each generated subplot factor must depend on at least one easy-to-change base factor.');
+ if([base.response,...base.factors.map(factor=>factor.name)].some(label=>
+    SPLIT_PLOT_COLUMNS.some(column=>column.toLowerCase()===label.toLowerCase())))
+  invalid('Reserve Whole plot and Subplot for the run identifiers.');
+ if((1<<independent)*base.replicates*subplotReplicates>DOE_MAX_RUNS)
+  invalid('The split-plot design exceeds the '+DOE_MAX_RUNS+' run limit.');
+ return Object.freeze({...base,version:6,family:'split-plot',hardFactors:Object.freeze([...hardFactors].sort((a,b)=>a-b)),subplotReplicates});
 }
 
 function normalizeGeneralDesign(input){
@@ -150,6 +173,7 @@ function reorder(rows,random){
 export function factorialSchedule(input){
  const recipe=normalizeFactorialDesign(input),{factors,generators=[],replicates,blocks,centersPerBlock=0}=recipe;
  if(recipe.family==='foldover')return {recipe,runs:foldoverSchedule(recipe)};
+ if(recipe.family==='split-plot')return {recipe,runs:splitPlotSchedule(recipe)};
  const general=recipe.family==='general',dsd=recipe.family==='definitive',base=factors.length-generators.length;
  const screening=dsd?definitiveScreening(factors):recipe.family==='plackett-burman'?plackettBurman12(factors.length):null;
  const count=screening?screening.length:general?factors.reduce((total,factor)=>total*factor.levels.length,1):1<<base;
@@ -197,6 +221,33 @@ export function factorialSchedule(input){
  return {recipe,runs:groups.flat().map((row,i)=>({...row,order:i+1}))};
 }
 
+function splitPlotSchedule(recipe){
+ const base=factorialSchedule({...recipe,version:1,replicates:1,blocks:'one',randomize:false}).runs;
+ const bySetting=Map.groupBy(base,run=>recipe.hardFactors.map(index=>run.codes[index]).join(','));
+ const blocks=Array.from({length:recipe.blocks==='one'?1:recipe.replicates},()=>[]);
+ let wholePlot=0,standard=0;
+ for(let replicate=1;replicate<=recipe.replicates;replicate++){
+  const block=recipe.blocks==='one'?1:replicate;
+  for(const settings of bySetting.values()){
+   wholePlot++;
+   const rows=[];
+   for(let repeat=0;repeat<recipe.subplotReplicates;repeat++)for(const run of settings){
+    standard++;
+    rows.push({...run,id:'R'+standard,standard,block,replicate,wholePlot,subplot:rows.length+1});
+   }
+   blocks[block-1].push(rows);
+  }
+ }
+ if(recipe.randomize){
+  const random=seeded(recipe.seed);
+  for(const plots of blocks){
+   reorder(plots,random);
+   for(const rows of plots)reorder(rows,random);
+  }
+ }
+ return blocks.flat(2).map((row,i)=>({...row,order:i+1}));
+}
+
 function foldoverSchedule(recipe){
  const initial=factorialSchedule(recipe.base).runs,flipped=new Set(recipe.flip);
  const blocks=new Map(),random=seeded(recipe.seed);
@@ -215,14 +266,15 @@ function foldoverSchedule(recipe){
 }
 
 export function factorialWorksheet(input){
- const {recipe,runs}=factorialSchedule(input);
+ const {recipe,runs}=factorialSchedule(input),split=recipe.family==='split-plot';
  return {name:recipe.name,source:{kind:'manual',doe:recipe},
   columns:[
    {name:DOE_RUN_COLUMNS[0],type:'text',roles:['identifier']},
    ...DOE_RUN_COLUMNS.slice(1).map((name,index)=>({name,type:index===3?'text':'integer'})),
+   ...(split?SPLIT_PLOT_COLUMNS.map(name=>({name,type:'integer',roles:['identifier']})):[]),
    ...recipe.factors.map(({name,type})=>({name,type:type==='continuous'?'number':'text',roles:['predictor']})),
    {name:recipe.response,type:'number',roles:['response']},
   ],
-  rows:runs.map(run=>[run.id,run.standard,run.order,run.block,run.point,run.replicate,...run.settings,null]),
+  rows:runs.map(run=>[run.id,run.standard,run.order,run.block,run.point,run.replicate,...(split?[run.wholePlot,run.subplot]:[]),...run.settings,null]),
  };
 }

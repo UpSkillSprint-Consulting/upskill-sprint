@@ -1,5 +1,5 @@
 import {createTestForm} from './t-test-form.mjs';
-import {DOE_RUN_COLUMNS,FACTORIAL,FACTORIAL_NAME,designFamily,factorialAliases,factorialLevels,factorialSchedule,factorialWorksheet,normalizeFactorialDesign} from './doe-design.mjs';
+import {DOE_RUN_COLUMNS,SPLIT_PLOT_COLUMNS,FACTORIAL,FACTORIAL_NAME,designFamily,factorialAliases,factorialLevels,factorialSchedule,factorialWorksheet,normalizeFactorialDesign} from './doe-design.mjs';
 import {FACTORIAL_DIAGNOSTICS,factorialTerms,normalizeFactorialOptions} from './doe-factorial.mjs';
 import {DOE_RESPONSES} from './doe-response.mjs';
 import {isTMeasurement} from './two-sample-t.mjs';
@@ -50,6 +50,11 @@ function showField(input,visible,busy=false){
  input.parentElement.hidden=!visible;
  input.disabled=busy||!visible;
 }
+function fillHardFactors(select,entries,selected){
+ const current=selected??[...select.selectedOptions].map(option=>Number(option.value));
+ const Option=select.ownerDocument.defaultView.Option;
+ select.replaceChildren(...entries.map(([index,name])=>new Option('Factor '+letter(index)+' · '+(name||letter(index)),String(index),false,current.includes(index))));
+}
 function defineInteger(input,min,max,value){
  Object.assign(input,{min,max,step:1,value,required:true});
 }
@@ -79,12 +84,20 @@ export function createDoeDesignView(config){
   return factor;
  });
  const design=section('Design and run order');
- const family=field('Design','',[['full','Full factorial'],['fraction','Regular fraction'],['general','General full factorial'],['plackett-burman','Plackett–Burman (12 base runs)'],['definitive','Definitive screening']],design);
+ const family=field('Design','',[['full','Full factorial'],['fraction','Regular fraction'],['general','General full factorial'],['plackett-burman','Plackett–Burman (12 base runs)'],['definitive','Definitive screening'],['split-plot','Two-level split-plot']],design);
  const generators=field('Signed generators','text',null,design);
  const foldover=field('Include full foldover','checkbox',null,design);
  generators.placeholder='For example D=ABC or D=-AB, E=AC';
  const replicates=field('Replicates','number',null,design),centers=field('Centers per block','number',null,design);
  defineInteger(replicates,1,32,2);defineInteger(centers,0,64,4);
+ const splitSettings=section('Split-plot randomization');
+ const wholeReplicates=field('Whole-plot replicates','number',null,splitSettings);
+ const subplotReplicates=field('Subplot replicates per whole plot','number',null,splitSettings);
+ const hard=field('Hard-to-change factors','',[],splitSettings);
+ splitSettings.append(textNode(document,'p','Whole plots are randomized within each block. Subplots are randomized separately inside each whole plot.'));
+ const splitKind=field('Split-plot design','',[['full','Full factorial'],['fraction','Regular fraction']],splitSettings);
+ defineInteger(wholeReplicates,1,32,2);defineInteger(subplotReplicates,1,16,1);
+ hard.multiple=true;hard.size=4;
  const blocks=field('Block assignment','',[['one','One block'],['replicate','One block per replicate']],design);
  const randomized=field('Randomize within blocks','checkbox',null,design);randomized.checked=true;
  const seed=field('Random seed','number',null,design);defineInteger(seed,0,0xffffffff,42);
@@ -108,13 +121,14 @@ export function createDoeDesignView(config){
  const preview=document.createElement('details'),summary=document.createElement('summary'),previewBody=document.createElement('div');
  summary.textContent='Preview run schedule';preview.append(summary,previewBody);
  status.setAttribute('role','status');create.type='submit';create.textContent='Create design worksheet';
- const roots=[planning,levels,design,planningTools,note()];
+ const roots=[planning,levels,design,splitSettings,planningTools,note()];
  roots.at(-1).textContent='Centers apply when all factors are continuous. Use zero centers for categorical factors.';
  footer.append(create,status);form.append(...roots,preview,footer);root.append(form);
- let ready=false,session=null,prepared=null,registration=null,saved=null;
+ let ready=false,session=null,prepared=null,registration=null,saved=null,hardInitialized=false;
  const planningValues=()=>({...Object.fromEntries(Object.entries(planningFields).map(([key,input])=>[key,input.valueAsNumber])),objective:objective.value});
  function recipe(){
-  const common={name:title.value,response:response.value,replicates:replicates.valueAsNumber,
+  const split=family.value==='split-plot';
+  const common={name:title.value,response:response.value,replicates:(split?wholeReplicates:replicates).valueAsNumber,
    blocks:blocks.value,seed:seed.valueAsNumber,randomize:randomized.checked};
   if(family.value==='general')return normalizeFactorialDesign({...common,version:2,family:'general',
    factors:factors.slice(0,Number(count.value)).map(({name,type,levels})=>({name:name.value,
@@ -125,7 +139,7 @@ export function createDoeDesignView(config){
   if(family.value==='plackett-burman'||family.value==='definitive')return normalizeFactorialDesign({...common,
    version:family.value==='definitive'?4:3,family:family.value,factors:selected,planning:plan,
    generators:[],centersPerBlock:0,foldover:family.value==='plackett-burman'&&foldover.checked});
-  const equations=family.value==='full'?[]:generators.value.toUpperCase().replaceAll(/\s/g,'').split(',');
+  const equations=family.value==='full'||split&&splitKind.value==='full'?[]:generators.value.toUpperCase().replaceAll(/\s/g,'').split(',');
   const base=selected.length-equations.length;
   const terms=equations.map((equation,i)=>{
    const match=/^([A-H])=(-?)([A-H]{2,8})$/.exec(equation);
@@ -134,11 +148,14 @@ export function createDoeDesignView(config){
     throw new Error('Specify generated factors in order using distinct base factors, such as D=ABC.');
    return {mask:[...match[3]].reduce((mask,factor)=>mask|(1<<(factor.charCodeAt(0)-65)),0),sign:match[2]?-1:1};
   });
+  if(split)return normalizeFactorialDesign({...common,version:6,family:'split-plot',factors:selected,generators:terms,
+   centersPerBlock:0,hardFactors:[...hard.selectedOptions].map(option=>Number(option.value)),subplotReplicates:subplotReplicates.valueAsNumber});
   return normalizeFactorialDesign({...common,version:1,factors:selected,generators:terms,centersPerBlock:centers.valueAsNumber,planning:plan});
  }
  function refresh(){
   if(session)return;
   const general=family.value==='general',pb=family.value==='plackett-burman',screening=pb||family.value==='definitive';
+  const split=family.value==='split-plot';
   limitFactors(count,screening);
   for(const [i,factor] of factors.entries()){
    factor.section.hidden=i>=Number(count.value);
@@ -150,16 +167,23 @@ export function createDoeDesignView(config){
     factor.low.value=next==='text'?'Low':'-1';factor.high.value=next==='text'?'High':'1';
    }
   }
-  showField(generators,family.value==='fraction');
-  showField(centers,!general&&!screening);showField(foldover,pb);
-  planningTools.hidden=general;objective.disabled=general;for(const input of Object.values(planningFields))input.disabled=general;
+  splitSettings.hidden=!split;
+  for(const input of [wholeReplicates,subplotReplicates,hard,splitKind])showField(input,split);
+  fillHardFactors(hard,factors.slice(0,Number(count.value)).map(({name},i)=>[i,name.value]));
+  if(split&&!hardInitialized){hard.options[0].selected=true;hardInitialized=true;}
+  showField(generators,family.value==='fraction'||split&&splitKind.value==='fraction');
+  showField(replicates,!split);
+  showField(centers,!split&&!general&&!screening);showField(foldover,pb);
+  planningTools.hidden=general||split;objective.disabled=general||split;
+  for(const input of Object.values(planningFields))input.disabled=general||split;
   loadPlan.hidden=!saved;
-  roots.at(-1).hidden=general||screening;
+  roots.at(-1).hidden=general||screening||split;
   previewBody.replaceChildren();
   try{
    prepared=recipe();
    const {runs}=factorialSchedule(prepared),alias=factorialAliases(prepared),corners=runs.filter(row=>row.point==='Corner').length;
-   status.textContent=runs.length+' planned runs · '+(general?runs.length/prepared.replicates+' treatment combinations':
+   const plotCount=split?new Set(runs.map(row=>row.wholePlot)).size:null;
+   status.textContent=runs.length+' planned runs · '+(split?plotCount+' whole plots · '+runs.length/plotCount+' subplots per whole plot':general?runs.length/prepared.replicates+' treatment combinations':
     pb?PB12_RUNS+' screening runs per replicate'+(prepared.foldover?' plus '+PB12_RUNS+' foldover runs':''):
     screening?runs.length/prepared.replicates+' runs per replicate · definitive screening':
     corners+' corners · '+(runs.length-corners)+' centers')+
@@ -167,11 +191,11 @@ export function createDoeDesignView(config){
      (sign<0?'−':'')+Array.from({length:prepared.factors.length},(_,i)=>mask&(1<<i)?letter(i):'').join('')).join(', '):'');
    if(preview.open){
     const table=document.createElement('table'),head=table.createTHead().insertRow(),body=table.createTBody();
-    for(const name of ['Run order','Run ID','Block','Point',...prepared.factors.map(factor=>factor.name)]){
+    for(const name of ['Run order','Run ID','Block','Point',...(split?SPLIT_PLOT_COLUMNS:[]),...prepared.factors.map(factor=>factor.name)]){
      const cell=document.createElement('th');cell.scope='col';cell.textContent=name;head.append(cell);
     }
     for(const run of runs.slice(0,20)){
-     const row=body.insertRow();for(const value of [run.order,run.id,run.block,run.point,...run.settings])row.insertCell().textContent=value;
+     const row=body.insertRow();for(const value of [run.order,run.id,run.block,run.point,...(split?[run.wholePlot,run.subplot]:[]),...run.settings])row.insertCell().textContent=value;
     }
     const note=document.createElement('p');note.textContent='Showing '+Math.min(20,runs.length)+' of '+runs.length+' planned runs.';
     previewBody.append(note,table);
@@ -187,11 +211,11 @@ export function createDoeDesignView(config){
     }
    }
   }catch(error){prepared=null;status.textContent=error.message;}
-  create.disabled=!ready||!prepared;compare.disabled=power.disabled=!ready||!prepared||general;
+  create.disabled=!ready||!prepared;compare.disabled=power.disabled=!ready||!prepared||general||split;
  }
  function applyPlan(plan){
   const kind=designFamily(plan);
-  family.value=kind==='general'?'general':kind==='plackett-burman'||kind==='definitive'?kind:plan.generators?.length?'fraction':'full';
+  family.value=kind==='split-plot'?'split-plot':kind==='general'?'general':kind==='plackett-burman'||kind==='definitive'?kind:plan.generators?.length?'fraction':'full';
   count.value=String(plan.factors.length);title.value=plan.name;response.value=plan.response;
   replicates.value=plan.replicates;centers.value=plan.centersPerBlock??0;blocks.value=plan.blocks;
   seed.value=plan.seed;randomized.checked=plan.randomize;foldover.checked=Boolean(plan.foldover);
@@ -202,6 +226,12 @@ export function createDoeDesignView(config){
    entry.name.value=factor.name;entry.type.value=factor.type;
    entry.low.type=entry.high.type=factor.type==='continuous'?'number':'text';
    [entry.low.value,entry.high.value]=values;entry.levels.value=showLevels(values);
+  }
+  if(kind==='split-plot'){
+   wholeReplicates.value=plan.replicates;subplotReplicates.value=plan.subplotReplicates;
+   splitKind.value=plan.generators.length?'fraction':'full';
+   fillHardFactors(hard,plan.factors.map(({name},i)=>[i,name]),plan.hardFactors);
+   hardInitialized=true;
   }
   for(const [key,input] of Object.entries(planningFields))input.value=(plan.planning??DEFAULT_DOE_PLANNING)[key];
   objective.value=plan.planning?.objective??'screen';
@@ -264,13 +294,18 @@ export function createFactorialSetup(config){
  const trials=field('Trial count column','',[],responseSection),measurements=field('Additional measurement columns','',[],responseSection);
  const sampleCount=field('Measurement count column','',[],responseSection),sampleMean=field('Sample mean column','',[],responseSection);
  measurements.multiple=true;measurements.size=5;
- const family=field('Factorial model','',[['two-level','Two-level factorial'],['general','General factorial'],['screening','Plackett–Burman screening'],['definitive','Definitive screening']]);
+ const family=field('Factorial model','',[['two-level','Two-level factorial'],['general','General factorial'],['screening','Plackett–Burman screening'],['definitive','Definitive screening'],['split-plot','Two-level split-plot']]);
  const factorFields=section('Factors and levels');
  const factors=labeledFactors(config.document,field,factorFields,(_,input)=>({
   column:input('column','',[]),low:input('low level','text'),high:input('high level','text'),
   levels:input('levels (separate with |)','text'),
  }));
  const execution=section('Run information'),block=field('Block column','',[],execution),run=field('Run ID column','',[],execution);
+ const assignment=section('Whole-plot assignments'),whole=field('Whole plot column','',[],assignment),
+  subplot=field('Subplot column','',[],assignment),hardAssignment=field('Hard-to-change factors','',[],assignment);
+ hardAssignment.multiple=true;hardAssignment.size=4;
+ const assignmentHint=textNode(config.document,'p','A whole plot is one experimental unit that shares its hard-to-change settings. Whole plot IDs are interpreted within blocks.');
+ assignment.append(assignmentHint);
  const terms=section('Model'),degree=field('Highest interaction order','',[
   ['1','Main effects'],['2','Through two-factor interactions'],['3','Through three-factor interactions'],
   ...Array.from({length:5},(_,i)=>[String(i+4),'Through '+(i+4)+'-factor interactions']),['custom','Select model terms'],
@@ -311,15 +346,18 @@ export function createFactorialSetup(config){
   return {id,levels:numeric&&raw.every(Boolean)?raw.map(Number):raw};
  }
  function query(selection){
-  const entries=selected().map(readings),mode=responseMode.value;
+  const entries=selected().map(readings),mode=family.value==='split-plot'?'continuous':responseMode.value;
+  const splitPlot=family.value==='split-plot'?{wholePlotColumnId:whole.value,subplotColumnId:subplot.value||null,
+   hardFactors:[...hardAssignment.selectedOptions].map(option=>Number(option.value))}:null;
   const additional=mode==='readings'?[...measurements.selectedOptions].map(option=>option.value):
    mode==='events'?[trials.value]:mode==='sd'?[sampleCount.value,...(sampleMean.value?[sampleMean.value]:[])]:[];
   const responseOptions=mode==='binary'?{event:outcome(event.value),nonEvent:outcome(nonEvent.value)}:
    mode==='events'?{trials:trials.value}:mode==='readings'?{readings:additional}:
    mode==='sd'?{count:sampleCount.value,...(sampleMean.value?{mean:sampleMean.value}:{})}:{};
-  const columnIds=[response.value,...entries.map(entry=>entry.id),...[block.value,run.value].filter(Boolean),...additional];
+  const columnIds=[response.value,...entries.map(entry=>entry.id),
+   ...[block.value,run.value,splitPlot?.wholePlotColumnId,splitPlot?.subplotColumnId].filter(Boolean),...additional];
   return {columnIds,selection,options:{factors:entries,blockColumnId:block.value||null,runColumnId:run.value||null,
-   ...(mode==='continuous'?{}:{responseMode:mode,responseOptions}),
+   ...(mode==='continuous'?{}:{responseMode:mode,responseOptions}),...(splitPlot?{splitPlot}:{}),
    family:family.value,order:degree.value==='custom'?1:Math.min(Number(degree.value),Number(count.value)),
    ...(degree.value==='custom'?{terms:[...manual.selectedOptions].map(option=>Number(option.value))}:{}),
    ...(family.value==='definitive'?{squares:[...squares.selectedOptions].map(option=>Number(option.value))}:{}),
@@ -338,14 +376,21 @@ export function createFactorialSetup(config){
    fill(trials,numeric,'Choose a count column');fill(sampleCount,numeric,'Choose a count column');
    fill(sampleMean,numeric,'None');fill(measurements,numeric);
    fill(block,columns,'None');fill(run,columns,'Use worksheet row');
+   fill(whole,columns,'Choose a whole plot column');fill(subplot,columns,'Use worksheet row');
    for(const entry of factors)fill(entry.column,columns,'Choose a factor');
    const recipe=next?.source.doe;fixedFamily=Boolean(recipe);custom=false;
    const kind=designFamily(recipe);
-   family.value=kind==='general'?'general':kind==='definitive'?'definitive':kind==='plackett-burman'?'screening':'two-level';
+   family.value=kind==='split-plot'?'split-plot':kind==='general'?'general':kind==='definitive'?'definitive':kind==='plackett-burman'?'screening':'two-level';
+   fillHardFactors(hardAssignment,[],[]);
    if(!recipe)return;
    const byName=name=>columns.find(column=>column.name===name)?.id??'';
    count.value=String(recipe.factors.length);response.value=byName(recipe.response);
    block.value=byName(DOE_RUN_COLUMNS[3]);run.value=byName(DOE_RUN_COLUMNS[0]);
+   if(kind==='split-plot'){
+    [whole.value,subplot.value]=SPLIT_PLOT_COLUMNS.map(byName);
+    fillHardFactors(hardAssignment,recipe.factors.map(({name},i)=>[i,name]),recipe.hardFactors);
+    [...plots.options].find(option=>option.value==='whole-plots').selected=true;
+   }
    degree.value=recipe.generators?.length||recipe.base?.generators?.length||kind==='plackett-burman'||kind==='definitive'?'1':'2';
    if(kind==='definitive')fill(squares,recipe.factors.flatMap((factor,i)=>factor.type==='continuous'?[{id:String(i),name:factor.name}]:[]));
    if(kind==='definitive')for(const option of squares.options)option.selected=true;
@@ -355,10 +400,12 @@ export function createFactorialSetup(config){
    });
   },
   sync(busy){
+   const split=family.value==='split-plot';
+   if(split)responseMode.value='continuous';
    const mode=responseMode.value;
    showResponseList();
-   for(const option of plots.options)option.hidden=option.disabled=mode!=='continuous'&&
-    !['fits','order','factor','histogram'].includes(option.value);
+   for(const option of plots.options)option.hidden=option.disabled=mode!=='continuous'?
+    !['fits','order','factor','histogram'].includes(option.value):split?['qq','leverage','cooks'].includes(option.value):option.value==='whole-plots';
    for(const input of [event,nonEvent])showField(input,mode==='binary',busy);
    showField(trials,mode==='events',busy);showField(measurements,mode==='readings',busy);
    showField(sampleCount,mode==='sd',busy);showField(sampleMean,mode==='sd',busy);
@@ -367,6 +414,9 @@ export function createFactorialSetup(config){
    for(const option of degree.options)option.hidden=option.disabled=screening&&Number(option.value)>2;
    if(screening&&Number(degree.value)>2)degree.value='1';
    const entries=selected().map(readings);
+   assignment.hidden=!split;
+   fillHardFactors(hardAssignment,entries.map(({id},i)=>[i,dataset?.columns.find(column=>column.id===id)?.name]));
+   for(const input of [whole,subplot,hardAssignment])showField(input,split,busy||fixedFamily);
    const termOptions=factorialTerms(entries.length,screening?2:entries.length).map(mask=>({id:String(mask),
     name:entries.flatMap(({id},i)=>mask&(1<<i)?[dataset?.columns.find(column=>column.id===id)?.name??letter(i)]:[]).join(' × ')}));
    const desired=degree.value==='custom';
@@ -382,7 +432,7 @@ export function createFactorialSetup(config){
    showField(inspect,[...plots.selectedOptions].some(option=>option.value==='factor'),busy);
    for(const [i,input] of predictionFields.entries()){
     const levels=entries[i]?.levels??[],settings=levels.map((level,j)=>({id:String(j),name:String(level)}));
-    if(!general&&family.value!=='screening'&&levels.length===2&&levels.every(Number.isFinite))
+    if(!general&&!split&&family.value!=='screening'&&levels.length===2&&levels.every(Number.isFinite))
      settings.push({id:'center',name:String(levels[0]/2+levels[1]/2)+' (center)'});
     fill(input,settings,'Choose a level');
     showField(input,predictEnabled.checked&&i<entries.length,busy);
@@ -393,8 +443,9 @@ export function createFactorialSetup(config){
     for(const input of [entry.low,entry.high])showField(input,!general&&!entry.section.hidden,busy);
     showField(entry.levels,general&&!entry.section.hidden,busy);
    });
-   for(const control of [responseMode,response,count,block,run,degree,confidence,plots,predictEnabled])control.disabled=busy;
-   family.disabled=busy||fixedFamily;showField(curvature,!general&&!screening,busy);
+   for(const control of [response,count,block,run,degree,confidence,plots,predictEnabled])control.disabled=busy;
+   showField(responseMode,!split,busy);
+   family.disabled=busy||fixedFamily;showField(curvature,!split&&!general&&!screening,busy);
    response.required=true;
   },
   problem(){
@@ -405,7 +456,7 @@ export function createFactorialSetup(config){
    }catch(error){return error.message;}
   },
   query:(_,selection)=>query(selection),
-  title:({result})=>result.mode?(DOE_RESPONSES.find(([key])=>key===result.mode)[1]+' · '+result.response):result.response,
+  title:({result})=>result.splitPlot?'Split-plot · '+result.response:result.mode?(DOE_RESPONSES.find(([key])=>key===result.mode)[1]+' · '+result.response):result.response,
   restore(options){
    responseMode.value=options.responseMode??'continuous';showResponseList();
    const output=options.responseOptions??{};
@@ -424,6 +475,10 @@ export function createFactorialSetup(config){
    frame.sync();
    for(const option of manual.options)option.selected=Boolean(options.terms?.includes(Number(option.value)));
    for(const option of squares.options)option.selected=Boolean(options.squares?.includes(Number(option.value)));
+   if(options.splitPlot){
+    whole.value=options.splitPlot.wholePlotColumnId;subplot.value=options.splitPlot.subplotColumnId??'';
+    for(const option of hardAssignment.options)option.selected=options.splitPlot.hardFactors.includes(Number(option.value));
+   }
    if(options.diagnosticFactor)inspect.value=options.diagnosticFactor;
    options.prediction?.forEach((value,i)=>{
     const index=options.factors[i].levels.indexOf(value);predictionFields[i].value=index<0?'center':String(index);

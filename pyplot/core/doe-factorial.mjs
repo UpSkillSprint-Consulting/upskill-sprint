@@ -5,6 +5,7 @@ import {checkFields} from './validation-policy.mjs';
 import {yieldToEventLoop} from './ingest/yield-to-event-loop.mjs';
 import {PB12_MAX_FACTORS,screeningAliasCorrelations} from './doe-screening.mjs';
 import {computeDoeLikelihood,dispersionMode,doeResponseColumns,normalizeDoeResponse,readDoeResponse,summarizeDoeDispersion} from './doe-response.mjs';
+import {computeSplitPlot} from './doe-split-plot.mjs';
 import {leastSquares} from './two-way-anova-model.mjs';
 import {fTail} from './anova-distributions.mjs';
 import {studentCritical,studentTail} from './scatter-fit-intervals.mjs';
@@ -14,7 +15,7 @@ export const FACTORIAL_DIAGNOSTICS=[
  ['fits','Residuals versus fits'],['order','Residuals versus run order'],['qq','Normal Q–Q'],
  ['histogram','Residual histogram'],['leverage','Residuals versus leverage'],['cooks','Cook’s distance'],
  ['factor','Residuals versus factor'],['observed','Observed versus fitted'],['pareto','Standardized effects Pareto'],
- ['normal-effects','Normal effects'],['half-normal','Half-normal effects'],
+ ['normal-effects','Normal effects'],['half-normal','Half-normal effects'],['whole-plots','Whole-plot residuals'],
 ];
 const MAX_MODEL_COLUMNS=96;
 
@@ -36,14 +37,14 @@ export function factorialTerms(count,order){
 
 export function normalizeFactorialOptions(input,response){
  checkFields(input,['columnIds','factors','blockColumnId','runColumnId','order','confidence','curvature',
-  'family','terms','squares','diagnostics','diagnosticFactor','prediction','responseMode','responseOptions'],'INVALID_STATISTICAL_REQUEST');
+  'family','terms','squares','diagnostics','diagnosticFactor','prediction','responseMode','responseOptions','splitPlot'],'INVALID_STATISTICAL_REQUEST');
  const {factors,order=2,confidence=95,curvature=true,blockColumnId=null,runColumnId=null,
-  family='two-level',terms,squares,diagnostics,diagnosticFactor,prediction,responseMode='continuous'}=input;
+  family='two-level',terms,squares,diagnostics,diagnosticFactor,prediction,responseMode='continuous',splitPlot}=input;
  const responseOptions=normalizeDoeResponse(responseMode,input.responseOptions);
  if(dispersionMode(responseMode)&&family!=='two-level'&&family!=='screening')
   invalid('Variability analysis supports two-level factorial and Plackett–Burman designs.');
- if(!['general','two-level','screening','definitive'].includes(family))invalid('Choose an available factorial design family.');
- const definitive=family==='definitive',screening=definitive||family==='screening';
+ if(!['general','two-level','screening','definitive','split-plot'].includes(family))invalid('Choose an available factorial design family.');
+ const definitive=family==='definitive',screening=definitive||family==='screening',split=family==='split-plot';
  if(!Array.isArray(factors)||factors.length<2||factors.length>(screening?PB12_MAX_FACTORS:8)||
     !Number.isInteger(order)||order<1||order>Math.min(factors.length,screening?2:factors.length)||
     !Number.isFinite(confidence)||confidence<=50||confidence>=100||typeof curvature!=='boolean')
@@ -52,7 +53,18 @@ export function normalizeFactorialOptions(input,response){
   checkFields(factor,['id','levels'],'INVALID_STATISTICAL_REQUEST');
   if(!id(factor.id)||!validLevels(factor.levels,family==='general'))invalid('Specify distinct levels of one type for each factor. Two-level numeric settings must be in increasing order.');
  }
- const columnIds=[response,...factors.map(factor=>factor.id),...[blockColumnId,runColumnId].filter(value=>value!==null),...doeResponseColumns(responseMode,responseOptions)];
+ if(split){
+  if(responseMode!=='continuous')invalid('Split plots currently support continuous responses.');
+  checkFields(splitPlot,['wholePlotColumnId','subplotColumnId','hardFactors'],'INVALID_STATISTICAL_REQUEST');
+  const {wholePlotColumnId,subplotColumnId,hardFactors}=splitPlot;
+  if(!id(wholePlotColumnId)||subplotColumnId!==null&&!id(subplotColumnId)||
+     !Array.isArray(hardFactors)||!hardFactors.length||hardFactors.length>=factors.length||
+     new Set(hardFactors).size!==hardFactors.length||
+     hardFactors.some(index=>!Number.isInteger(index)||index<0||index>=factors.length))
+   invalid('Select a whole-plot column and at least one hard-to-change and one easy-to-change factor.');
+ }else if(splitPlot!==undefined)invalid('Whole-plot assignments require the split-plot model.');
+ const columnIds=[response,...factors.map(factor=>factor.id),...[blockColumnId,runColumnId,
+  splitPlot?.wholePlotColumnId??null,splitPlot?.subplotColumnId??null].filter(value=>value!==null),...doeResponseColumns(responseMode,responseOptions)];
  if(!columnIds.every(id)||new Set(columnIds).size!==columnIds.length||
     !Array.isArray(input.columnIds)||input.columnIds.length!==columnIds.length||
     columnIds.some((value,index)=>input.columnIds[index]!==value))
@@ -70,7 +82,8 @@ export function normalizeFactorialOptions(input,response){
     squares.some(i=>!Number.isInteger(i)||!factors[i]?.levels.every(number)||terms&&!terms.includes(1<<i))))
   invalid('Select squared terms only for continuous factors whose linear terms are in the model.');
  if(diagnostics!==undefined&&(!Array.isArray(diagnostics)||diagnostics.length>FACTORIAL_DIAGNOSTICS.length||
-   new Set(diagnostics).size!==diagnostics.length||diagnostics.some(key=>!FACTORIAL_DIAGNOSTICS.some(([id])=>id===key))))
+   new Set(diagnostics).size!==diagnostics.length||diagnostics.some(key=>!FACTORIAL_DIAGNOSTICS.some(([id])=>id===key)||
+    (key==='whole-plots'&&!split)||(split&&['qq','leverage','cooks'].includes(key)))))
   invalid('Choose valid diagnostic plots.');
  if(diagnosticFactor!==undefined&&!factors.some(factor=>factor.id===diagnosticFactor))
   invalid('Choose a model factor for the diagnostic.');
@@ -80,6 +93,7 @@ export function normalizeFactorialOptions(input,response){
         value===(factors[i].levels[0]/2+factors[i].levels[1]/2)))))
   invalid('Choose a recorded factor level or the exact numeric center for prediction.');
  return {columnIds,factors:factors.map(({id,levels})=>({id,levels:[...levels]})),blockColumnId,runColumnId,order,confidence,
+  ...(split?{splitPlot:{...splitPlot,hardFactors:[...splitPlot.hardFactors].sort((a,b)=>a-b)}}:{}),
   ...(responseOptions?{responseMode,responseOptions}:{}),curvature:family==='two-level'&&curvature,...(input.family?{family}:{}),...(terms===undefined?{}:{terms:[...terms].sort((a,b)=>bits(a)-bits(b)||a-b)}),
   ...(squares===undefined?{}:{squares:[...squares].sort((a,b)=>a-b)}),...(diagnostics===undefined?{}:{diagnostics:[...diagnostics]}),...(diagnosticFactor===undefined?{}:{diagnosticFactor}),
   ...(prediction===undefined?{}:{prediction:[...prediction]})};
@@ -96,6 +110,8 @@ export function factorialColumns(dataset,request){
  return {response:items[0],factors:items.slice(1,1+request.options.factors.length),
   block:items.find(item=>item.column.id===request.options.blockColumnId),
   run:items.find(item=>item.column.id===request.options.runColumnId),
+  whole:items.find(item=>item.column.id===request.options.splitPlot?.wholePlotColumnId),
+  subplot:items.find(item=>item.column.id===request.options.splitPlot?.subplotColumnId),
   additional:doeResponseColumns(request.options.responseMode,request.options.responseOptions).map(id=>items.find(item=>item.column.id===id))};
 }
 
@@ -138,6 +154,7 @@ export async function computeFactorial(dataset,request,{signal,onProgress,origin
   invalid('Analyze a complete worksheet of at most '+DOE_MAX_RUNS+' runs. Worksheet filters may be applied to custom designs.');
  const {options}=request,columns=factorialColumns(dataset,request),reader=datasetReader(dataset);
  const general=options.family==='general',screening=options.family==='screening',definitive=options.family==='definitive';
+ const split=options.family==='split-plot',hardFactors=options.splitPlot?.hardFactors??[];
  const mode=options.responseMode??'continuous',likelihood=mode!=='continuous',dispersion=dispersionMode(mode);
  const responseChecks=[columns.response,...columns.additional].map(({column,index})=>
   createObservationValidator(column,column.validationPolicy??dataset.validationPolicy,reader.storedType(index)));
@@ -148,14 +165,16 @@ export async function computeFactorial(dataset,request,{signal,onProgress,origin
  const plannedIndex=schedule&&new Map(schedule.runs.map((run,index)=>[expectedRows.rowId(index),run.id]));
  if(schedule&&(
     dataset.rowCount!==known.size||general!==(designFamily(recipe)==='general')||screening!==(designFamily(recipe)==='plackett-burman')||definitive!==(designFamily(recipe)==='definitive')||
-    columns.factors.length!==recipe.factors.length||
+    split!==(designFamily(recipe)==='split-plot')||columns.factors.length!==recipe.factors.length||
+    split&&(columns.whole?.column.id!==original.columns[6]?.id||columns.subplot?.column.id!==original.columns[7]?.id||
+     recipe.hardFactors.length!==hardFactors.length||recipe.hardFactors.some((index,i)=>index!==hardFactors[i]))||
     columns.run?.column.id!==original.columns[0]?.id||columns.block?.column.id!==original.columns[3]?.id||
-    columns.factors.some((item,i)=>item.column.id!==original.columns[i+6]?.id||
+    columns.factors.some((item,i)=>item.column.id!==original.columns[i+(split?8:6)]?.id||
      options.factors[i].levels.length!==factorialLevels(recipe.factors[i]).length||
      options.factors[i].levels.some((level,j)=>level!==factorialLevels(recipe.factors[i])[j]))))
   invalid('Use the original run ID, block, and factor columns and planned levels for a generated experiment.');
  const excluded={missing:0,invalid:0,filtered:0};
- const inputRows=[],runIds=new Set();
+ const inputRows=[],runIds=new Set(),plotSettings=new Map(),subplotIds=new Set();
  for(let row=0;row<dataset.rowCount;row++){
   if(row%512===0){
    await yieldToEventLoop();
@@ -165,8 +184,11 @@ export async function computeFactorial(dataset,request,{signal,onProgress,origin
   const settings=columns.factors.map(item=>reader.value(row,item.index));
   const run=columns.run?reader.value(row,columns.run.index):row+1;
   const block=columns.block?reader.value(row,columns.block.index):1;
+  const wholePlot=columns.whole?reader.value(row,columns.whole.index):null;
+  const subplot=columns.subplot?reader.value(row,columns.subplot.index):row+1;
   const planned=known?.get(run);
   if(schedule&&(!planned||plannedIndex.get(reader.rowId(row))!==run||runIds.has(run)||block!==planned.block||
+    split&&(wholePlot!==planned.wholePlot||subplot!==planned.subplot)||
     settings.some((value,i)=>!exactLevel(value,planned.settings[i]))||reader.hidden(row)))
    invalid('Run '+(row+1)+' changes or hides the recorded schedule. Restore its planned identity, block, and settings before analysis.');
   if(reader.hidden(row)){excluded.filtered++;continue;}
@@ -175,11 +197,21 @@ export async function computeFactorial(dataset,request,{signal,onProgress,origin
   runIds.add(run);
   const codes=coding(settings,options.factors,general);
   const center=!general&&codes.every(code=>code===0);
-  if(codes.some(code=>code===null)||!general&&!definitive&&(!center||screening)&&codes.includes(0))
+  if(codes.some(code=>code===null)||!general&&!definitive&&(!center||screening||split)&&codes.includes(0))
    invalid(general?'Run '+(row+1)+' contains an undeclared factor level.':
     'Run '+(row+1)+' is neither a two-level corner nor an all-factor center point.');
+  if(split){
+   const validId=value=>number(value)||text(value);
+   if(!validId(wholePlot)||!validId(subplot)||!validId(block))invalid('Run '+(row+1)+' needs valid block, whole-plot and subplot identifiers.');
+   const key=JSON.stringify([block,wholePlot]),subKey=JSON.stringify([key,subplot]);
+   const assignment=hardFactors.map(index=>codes[index]).join(',');
+   if(plotSettings.has(key)&&plotSettings.get(key)!==assignment)
+    invalid('Run '+(row+1)+' changes a hard-to-change setting inside its whole plot.');
+   if(subplotIds.has(subKey))invalid('Run '+(row+1)+' repeats a subplot ID inside its whole plot.');
+   plotSettings.set(key,assignment);subplotIds.add(subKey);
+  }
   const value=reader.value(row,columns.response.index);
-  const provenance={row:row+1,run,order:planned?.order??row+1,block,center,codes,settings};
+  const provenance={row:row+1,run,order:planned?.order??row+1,block,center,codes,settings,...(split?{wholePlot,subplot}:{})};
   if(likelihood){
    const extras=columns.additional.map(item=>reader.value(row,item.index));
    const valid=[value,...extras].map((cell,i)=>responseChecks[i](cell).state==='valid');
@@ -214,6 +246,17 @@ export async function computeFactorial(dataset,request,{signal,onProgress,origin
  ];
  const parameters=terms.reduce((total,term)=>total+term.width,0);
  if(parameters>MAX_MODEL_COLUMNS)invalid('The model exceeds '+MAX_MODEL_COLUMNS+' estimable columns. Reduce the model terms or factor levels.');
+ if(split){
+  const hardMask=hardFactors.reduce((mask,index)=>mask|(1<<index),0);
+  const settings=options.prediction;
+  const scenario=settings?{settings,line:terms.flatMap(term=>term.key==='block'?Array(term.width).fill(0):
+   term.values({codes:coding(settings,options.factors,false)}))}:null;
+  const fitted=await computeSplitPlot(rows,terms,hardMask,options.confidence,scenario,signal);
+  return {schemaVersion:1,request,result:{...fitted,splitPlot:true,used:rows.length,plannedRuns:dataset.rowCount,
+   plannedWholePlots:plotSettings.size,excluded,response:columns.response.column.name,
+   factors:columns.factors.map(({column},i)=>({name:column.name,levels:options.factors[i].levels})),
+   aliases:recipe?.generators.length?factorialAliases(recipe):null}};
+ }
  const matrix=rows.map(row=>terms.flatMap(term=>term.values(row)));
  if(likelihood){
   let scenario=null;

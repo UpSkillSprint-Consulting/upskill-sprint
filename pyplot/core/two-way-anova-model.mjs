@@ -24,7 +24,7 @@ export function leastSquares(rows,response){
  }
  const beta=Array(p).fill(0);
  for(let k=p-1;k>=0;k--){let sum=y[k];for(let j=k+1;j<p;j++)sum-=a[k][j]*beta[j];beta[k]=sum/a[k][k];}
- return {beta,projected:y.slice(0,p),
+ return {beta,projected:y.slice(0,p),logDetInformation:2*beta.reduce((total,_,i)=>total+Math.log(Math.abs(a[i][i])),0),
   // Length of the part of `row` that the data pin down: the variance of an estimate divided by the error variance.
   leverage(row){
    const z=[];

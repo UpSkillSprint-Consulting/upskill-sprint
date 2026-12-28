@@ -2,6 +2,7 @@ import {barCsvCell} from './bar-chart-render.mjs';
 import {createPlotlyThemeTemplate} from './plotly-theme-adapter.mjs';
 import {escape,numberText,renderTTest} from './t-test-report.mjs';
 import {FACTORIAL_NAME} from './doe-design.mjs';
+import {SPLIT_PLOT_METHODS} from './doe-split-plot.mjs';
 import {dispersionMode} from './doe-response.mjs';
 import {FACTORIAL_DIAGNOSTICS} from './doe-factorial.mjs';
 import {createProbabilityModel,probabilityQuantile} from './probability-distributions.mjs';
@@ -27,6 +28,10 @@ function diagnosticPanels(data,colors){
  return (request.options.diagnostics??['fits']).map(key=>{
   const name=FACTORIAL_DIAGNOSTICS.find(([id])=>id===key)[1];
   let axes,traces,settings={};
+  if(key==='whole-plots'){
+   axes=['Whole plot','Mean residual'];traces=[scatter(row=>String(row.block)+' / '+String(row.plot),row=>row.residual,result.wholePlots)];
+   settings={...guide(),categories:result.wholePlots.map(row=>String(row.block)+' / '+String(row.plot))};
+  }
   if(key==='fits'){axes=['Fitted '+result.response,'Residual'];traces=[scatter(row=>row.fit,row=>row.residual)];settings=guide();}
   if(key==='order'){axes=['Run order','Residual'];traces=[scatter(row=>row.order,row=>row.residual,rows,'lines+markers')];settings=guide();}
   if(key==='factor'){axes=[factor.name,'Residual'];traces=[scatter(row=>String(row.settings[factorIndex]),row=>row.residual)];
@@ -67,10 +72,11 @@ function figure(data,graph,width,height){
  const [color]=theme.layout.colorway,terms=result.coefficients.filter(item=>Number.isFinite(item.effect))
   .sort((a,b)=>Math.abs(a.effect)-Math.abs(b.effect));
  const hasIntervals=terms.every(item=>item.high!==null);
- const omnibus=result.anova.filter(item=>!['block','curvature'].includes(item.key)&&item.f!==null).sort((a,b)=>a.f-b.f);
+ const omnibus=(result.anova??[]).filter(item=>!['block','curvature'].includes(item.key)&&item.f!==null).sort((a,b)=>a.f-b.f);
  const main=terms.length?{name:'Factorial effects',axes:[graph.horizontalLabel||'Effect','Model term'],traces:[{
    type:'bar',orientation:'h',x:terms.map(item=>item.effect),y:terms.map(item=>item.term),
-   text:terms.map(item=>escape(item.name)),hovertemplate:'%{text}<br>Effect %{x:.2f}<extra></extra>',marker:{color},
+   text:terms.map(item=>escape(item.name+(result.splitPlot?' · '+item.stratum:''))),hovertemplate:'%{text}<br>Effect %{x:.2f}<extra></extra>',marker:{color:result.splitPlot?
+     terms.map(item=>item.stratum==='Whole plot'?color:theme.layout.colorway[1]):color},
    ...(hasIntervals?{error_x:{type:'data',array:terms.map(item=>2*(item.high-item.estimate)),visible:true}}:{}),
   }]}:{name:'Factorial term tests'+(omnibus.length?'':' · unavailable for this model'),axes:['Adjusted F statistic','Model term'],
    traces:[{type:'bar',orientation:'h',x:omnibus.map(item=>item.f),y:omnibus.map(item=>item.key),
@@ -79,7 +85,7 @@ function figure(data,graph,width,height){
  const columns=width<640||panels.length===1?1:2,rows=Math.ceil(panels.length/columns);
  const layout={template:theme,width,height:height??Math.max(420,rows*285),showlegend:false,
   paper_bgcolor:theme.layout.paper_bgcolor,plot_bgcolor:theme.layout.plot_bgcolor,
-  title:{text:escape(graph.title||(result.mode?'Factorial response diagnostics':'Factorial effects and diagnostics'))},margin:{l:64,r:28,t:72,b:58},
+  title:{text:escape(graph.title||(result.splitPlot?'Split-plot effects and diagnostics':result.mode?'Factorial response diagnostics':'Factorial effects and diagnostics'))},margin:{l:64,r:28,t:72,b:58},
   annotations:[],shapes:[]};
  const traces=[];
  panels.forEach(({name,axes,traces:parts,guide,categories},i)=>{
@@ -105,7 +111,7 @@ function figure(data,graph,width,height){
 }
 
 export function factorialCsv({result,request}){
- if(result.mode)return likelihoodTables(result,request).flatMap(table=>[
+ if(result.mode||result.splitPlot)return (result.splitPlot?splitPlotTables(result):likelihoodTables(result,request)).flatMap(table=>[
   [table.caption],table.headers,...table.rows,[],
  ]).map(row=>row.map(barCsvCell).join(',')+'\\r\\n');
  const line=row=>row.map(value=>barCsvCell(value)).join(',')+'\r\n';
@@ -133,6 +139,7 @@ const predictionHeaders=result=>[...result.factors.map(({name})=>name),'Fitted r
 const predictionValues=scenario=>[...scenario.settings,scenario.estimate,...scenario.confidence,...scenario.prediction,scenario.observed];
 
 export function renderFactorial(document,host,data,graph,onReady,onError,onRow){
+ if(data.result.splitPlot)return renderSplitPlot(document,host,data,graph,{onReady,onError,onRow});
  if(data.result.mode)return renderLikelihood(document,host,data,graph,{onReady,onError,onRow});
  const {result,request}=data,analysis=[
   {key:'model',name:'Model',...result.model},...result.anova,
@@ -172,6 +179,55 @@ export function renderFactorial(document,host,data,graph,onReady,onError,onRow){
   advice:'Inspect the residuals for structure and unequal variation before interpreting the effects.',
   columnOf:()=>request.source.columnId,
  },{onReady,onError,onRow});
+}
+
+function splitPlotTables(result){
+ const tables=[
+  {caption:'Split-plot coefficients',headers:['Term','Error stratum','Effect','Coefficient','SE','DF','T','P','CI lower','CI upper'],
+   rows:result.coefficients.map(row=>[row.name,row.stratum,row.effect,row.estimate,row.se,row.df,row.t,row.p,row.low,row.high])},
+  {caption:'Split-plot error strata',headers:['Stratum','Residual DF','Residual SS','Residual MS','Variance component'],
+   rows:[['Whole plot',result.wholeDF,result.method==='balanced'?result.wholeDF*result.wholeMS:null,result.wholeMS,result.wholeVariance],
+    ['Subplot',result.subplotDF,result.method==='balanced'?result.subplotDF*result.subplotMS:null,
+     result.method==='balanced'?result.subplotMS:null,result.subplotMS]]},
+  {caption:'Whole plots',headers:['Worksheet row','Block','Whole plot','Subplots used','Observed mean','Fitted mean','Mean residual'],
+   rows:result.wholePlots.map(row=>[row.row,row.block,row.plot,row.count,row.mean,row.fit,row.residual])},
+  {caption:'Observed and fitted runs',headers:['Worksheet row','Run ID','Run order','Block','Whole plot','Subplot',
+   ...result.factors.map(({name})=>name),'Observed','Fitted','Residual'],
+   rows:[...result.residuals].sort((a,b)=>a.order-b.order).map(row=>[row.row,row.run,row.order,row.block,row.wholePlot,row.subplot,
+    ...row.settings,row.value,row.fit,row.residual])},
+ ];
+ if(result.method==='balanced')tables.splice(1,0,{caption:'Adjusted split-plot term tests',
+  headers:['Term','Error stratum','Term DF','Adjusted SS','Denominator DF','F','P'],
+  rows:result.coefficients.filter(row=>row.effect!==null).map(row=>[row.name,row.stratum,1,row.adjustedSS,row.df,row.t===null?null:row.t**2,row.p])});
+ if(result.scenario)tables.splice(2,0,{caption:'Prediction from this fit',
+  headers:[...result.factors.map(({name})=>name),'Fitted response','Mean CI lower','Mean CI upper','New whole plot PI lower','New whole plot PI upper'],
+  rows:[[...result.scenario.settings,result.scenario.estimate,...result.scenario.confidence,...result.scenario.prediction]]});
+ if(result.aliases?.resolution)tables.push({caption:'Defining aliases',headers:['Term','Aliases'],
+  rows:result.aliases.terms.map(item=>[item.term,item.aliases.map(alias=>(alias.sign<0?'−':'+')+alias.term).join(' ')])});
+ return tables;
+}
+
+function renderSplitPlot(document,host,data,graph,callbacks){
+ const {result,request}=data;
+ const exact=new Set(['Worksheet row','Run ID','Run order','Block','Whole plot','Subplot','Subplots used','DF','Residual DF','Term DF','Denominator DF']);
+ const tables=splitPlotTables(result).map(table=>({...table,rows:table.rows.map(row=>row.map((value,i)=>
+  value===null?'—':typeof value!=='number'||exact.has(table.headers[i])?value:table.headers[i]==='P'?probability(value):shown(value)))}));
+ const report={...data,observations:{excluded:result.excluded},result:{...result,
+  conclusion:{significant:false,text:result.used+' of '+result.plannedRuns+' runs analyzed · '+result.wholePlots.length+' of '+
+   result.plannedWholePlots+' whole plots · '+result.response},
+  checks:result.warning?[{ok:false,name:'Variance components',message:result.warning}]:[]}};
+ return renderTTest(document,host,report,graph,{
+  name:'Split-plot Analysis',figure:(width,height)=>figure(data,graph,width,height),tables:{tables,method:[
+   ['Model',SPLIT_PLOT_METHODS[result.method]],['Confidence level',request.options.confidence+'%'],
+   ['Worksheet version',request.source.version],
+   ['Hard-to-change factors',request.options.splitPlot.hardFactors.map(index=>result.factors[index].name).join(', ')],
+   ['Inference',result.method==='balanced'?'Whole-plot and subplot effects use their own residual mean square and degrees of freedom.':
+    'Approximate Wald tests use whole-plot residual degrees of freedom for hard-only terms and the smaller stratum degrees of freedom for subplot terms.'],
+   ['Prediction','Averages fixed block contrasts. Prediction intervals are approximate for one future observation in a new whole plot.'],
+  ]},
+  advice:'Whole-plot diagnostics show mean residuals by experimental unit. Select a plotted value to locate its source run.',
+  columnOf:()=>request.source.columnId,
+ },callbacks);
 }
 
 function likelihoodPanel(result,color){
