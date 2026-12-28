@@ -70,8 +70,14 @@ export async function checkCellEditing(browser,origin){
   await cell(299,1).click();await page.keyboard.type('7');await page.keyboard.press('Enter');
   await page.waitForFunction(()=>document.activeElement.getAttribute('aria-label')?.startsWith('Row 301, C2'));await text(299,1,'7');
   await page.keyboard.press('Escape');
+  await page.evaluate(()=>document.activeElement.blur());
   await page.setViewportSize({width:390,height:844});
-  await page.locator('#pe-scroll').evaluate(item=>{item.scrollTop=0;});await cell(3,0).waitFor();await saved();
+  // Safari brings the active cell back into view after a resize, so the scroll is asked for until its rows are there.
+  await page.waitForFunction(()=>{
+   const scroll=document.querySelector('#pe-scroll');
+   if(scroll.scrollTop)scroll.scrollTop=0;
+   return scroll.getAttribute('aria-busy')==='false'&&document.querySelector('#pe-body [data-pe-row="3"]');
+  },null,{polling:200});
   await cell(3,0).dblclick();await box.waitFor();await page.keyboard.type('x');await shot('narrow');await page.keyboard.press('Enter');await text(3,0,'H4x');
   assert.deepEqual(errors,[]);
  }finally{await page.close();}
