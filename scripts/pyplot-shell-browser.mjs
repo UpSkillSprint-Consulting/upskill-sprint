@@ -201,10 +201,10 @@ try {
       const size=page.viewportSize();
       await page.setViewportSize({width:1440,height:size.height});
       await page.waitForFunction(()=>!document.querySelector('.pp-shell-toolbar').matches('.pp-toolbar-compact'));
-      assert.deepEqual(await toolbarLabels(),['New','Open','Save','Undo','Redo','Import','Graph','Stat','Capability']);
+      assert.deepEqual(await toolbarLabels(),['New','Open','Save','Undo','Redo','Import','Graph','Stat','DOE','Capability']);
       await page.setViewportSize({width:800,height:size.height});
       await page.waitForFunction(()=>document.querySelector('.pp-shell-toolbar').matches('.pp-toolbar-compact'));
-      assert.deepEqual(await toolbarLabels(),['Import','Graph','Stat','Capability']);
+      assert.deepEqual(await toolbarLabels(),['Import','Graph','Stat','DOE','Capability']);
       assert.equal(await ui.locator('.pp-toolbar-more').isVisible(),false);
       await page.setViewportSize(size);
       const flatGraph=ui.locator('.pp-shell-toolbar .pp-flat-chart-menu');
