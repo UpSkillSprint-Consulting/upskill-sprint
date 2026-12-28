@@ -1029,7 +1029,8 @@ export function createApplicationShell(document) {
     if (analysisDialog.isOpen() && !selector.contains(target)) analysisDialog.dismiss({cancel: true, restoreFocus: false});
     if (worksheet.contains(target)) {
       toggle(worksheet, worksheetToggle, true);
-      if (target===explorer||worksheetTools.contains(target)||sheetFilters.contains(target)) setWorksheetToolsExpanded(true);
+      // Undo and Redo work without their buttons in view, so the sheet keeps its size.
+      if (!target.matches('#pe-undo, #pe-redo') && (target===explorer||worksheetTools.contains(target)||sheetFilters.contains(target))) setWorksheetToolsExpanded(true);
       if (advancedSheetTools.contains(target)) advancedSheetTools.open = true;
       return;
     }
