@@ -3,6 +3,7 @@ import {TYPES} from './dataset.mjs';
 import {EXPLORER_PAGE_ROWS,EXPLORER_PAGE_COLUMNS} from './explorer-data.mjs';
 import {SHEET_COLUMNS,saveBeforeClicks} from './sheet-size.mjs';
 import {createSheetExtension} from './sheet-extension.mjs';
+import {createCellEditor} from './cell-editor.mjs';
 import {EMPTY_HEADING,createSheetPanels,menuKeys,placeMenu,sheetCommands,CLEAN_COMMANDS} from './sheet-menu.mjs';
 import {cleanMessage} from './column-clean.mjs';
 import {MARK_KINDS} from './column-marks.mjs';
@@ -29,7 +30,7 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
  let ready=false,generation=0,active=null,wanted=null,datasets=[],current=null,view={},tile=null,columnOffset=0,selected=null,draft=null,readOnly=false,restored=null;
  let range=null,anchor=null;
  // What is highlighted, by ID, so it survives scrolling, a rename or an edit: {mode:'cell'|'column'|'row',rowId,columnId}.
- let highlight=null,scrollAfterLoad=null,focusHeader=null,afterLoad=null,columnNote='';
+ let highlight=null,scrollAfterLoad=null,focusHeader=null,afterLoad=null,resume=false,longCell=null,columnNote='';
  const settings=worksheetSettings(document);
  let visibleHeader=null;
  let requestedRow=null,runCommand=async()=>{};
@@ -145,7 +146,7 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
   });
  }
  function choose(dataset,columnId){
-  if(dataset?.id===current?.id)extension?.clear();else extension?.forget();
+  if(dataset?.id===current?.id)extension?.clear();else{extension?.forget();cells?.close();}
   // A sort stays through edits of the same worksheet.
   const sort=worksheet&&dataset?.id===current?.id&&dataset?.columns.some(column=>column.id===view.sort?.columnId)?view.sort:null;
   clearRange(dataset?.id!==undefined&&dataset.id===current?.id);current=dataset??null;view=sort?{sort}:{};columnOffset=0;tile=null;selected=null;draft=null;wanted=null;requestedRow=null;cache.clear();
@@ -349,6 +350,11 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
   if(!tile||!ready||active)return false;
   selectRange(point,extend);
   if(extend||readOnly||!canLeave())return false;
+  follow(point);
+  return true;
+ }
+ // The tools and the form below the grid belong to the selected cell.
+ function follow(point){
   const row=tile.rows[point.row],column=tile.columns[point.column];
   selected=row;
   if(el.column.value===column.id)showEditor();
@@ -357,7 +363,6 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
    el.column.dispatchEvent(new document.defaultView.Event('change'));
   }
   for(const pick of el.body.querySelectorAll('[data-pe-row]'))pick.setAttribute('aria-pressed',String(Number(pick.dataset.peRow)===row.index));
-  return true;
  }
  function updateWorksheetControls(){
   if(!worksheet)return;
@@ -647,7 +652,12 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
    if(button.disabled||!canLeave())return;
    run(async(signal,isCurrent)=>{
     const next=await api.explorerReplayEdit({...currentKey(),direction},{signal});
-    if(isCurrent())edited(next,chooseColumn()?.id);
+    if(!isCurrent())return;
+    // The change is most likely in view, so stay there unless rows or columns came or went.
+    const same=tile&&!viewingRows()&&next.rowCount===current.rowCount&&next.columnCount===current.columnCount;
+    const place=same&&{offset:tile.offset,columnOffset,top:el.scroll.scrollTop,left:el.scroll.scrollLeft};
+    edited(next,chooseColumn()?.id);
+    if(place){columnOffset=place.columnOffset;wanted=place.offset;scrollAfterLoad=place;}
    });
   });
  }
@@ -696,7 +706,7 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
   index.append(marks);
  }
  function showTile(page){
-  const changed=tile!==page;
+  const changed=tile!==page,held=resume||Boolean(document.activeElement?.matches?.('#pe-body [data-pe-column]'));resume=false;
   if(changed)clearRange(true);
   tile=page;
   const activeElement=document.activeElement;
@@ -791,7 +801,17 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
   status(page.rows.length?'Showing rows '+(page.offset+1)+' to '+(page.offset+page.rows.length)+' of '+page.total+' matching.':'No rows match. Change the search or filter.');
   if(changed)describeSelection();
   if(said){status(said);notice={view,text:said};}
-  extension?.refresh();
+  extension?.refresh();cells?.refresh();
+  if(worksheet)paint();
+  // The selected cell keeps the keyboard when the grid is drawn again, unless something else has taken it.
+  if(worksheet&&held&&highlight?.mode==='cell'){
+   const point={row:page.rows.findIndex(row=>row.id===highlight.rowId),column:page.columns.findIndex(column=>column.id===highlight.columnId)};
+   if(point.row>=0&&point.column>=0){
+    selectRange(point,false);
+    if(!readOnly&&!dirty())follow(point);
+    if(!cells.open&&[null,document.body].includes(document.activeElement))cellOf(point).focus({preventScroll:true});
+   }
+  }
   // Keep the same column control focused if refreshing the grid replaced its heading.
   const target=focusHeader??(!activeElement?.isConnected&&document.activeElement===document.body?restoreHeading:null);
   focusHeader=null;
@@ -807,21 +827,34 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
   cell.dataset.pePosition=String(row);
   cell.setAttribute('aria-selected',String(inRange(row,column)));
   cell.addEventListener('click',event=>{
-   cell.focus();
+   // A click that waited for a save can arrive after its double-click has opened the cell.
+   if(isOpen(point))return;
+   cells.tabbing=null;cell.focus();
    selectCell(point,event.shiftKey);
   });
   cell.addEventListener('dblclick',()=>editCell(point));
   cell.addEventListener('keydown',event=>{
-   const primary=event.ctrlKey||event.metaKey;
+   const primary=event.ctrlKey||event.metaKey,plain=!primary&&!event.altKey||Boolean(event.getModifierState?.('AltGraph'));
+   if(event.key==='Tab'&&cells.tabbing&&!primary){
+    const from=cells.tabbing;event.preventDefault();moveFrom({rowId:page.rows[row].id,column:page.columns[column]},0,event.shiftKey?-1:1);cells.tabbing=from;return;
+   }
+   if(!['Shift','F2','Enter'].includes(event.key)&&!(event.key.length===1&&plain))cells.tabbing=null;
    if(primary&&event.key.toLowerCase()==='a'){
     event.preventDefault();selectRange(point,false,'page');return;
    }
    if(event.key===' '&&(primary||event.shiftKey)){
     event.preventDefault();selectRange(point,false,primary?'column':'row');return;
    }
-   if(event.key==='Enter'||event.key===' '){
+   if(event.key==='Enter'||event.key===' '||event.key==='F2'){
     event.preventDefault();
     editCell(point);
+    return;
+   }
+   if((event.key==='Delete'||event.key==='Backspace')&&plain){event.preventDefault();clearCells(point);return;}
+   // Typing replaces the value. The box has the keyboard before the browser enters the character.
+   if(event.key.length===1&&plain&&!event.isComposing){
+    event.stopPropagation();
+    if(!editCell(point,true))event.preventDefault();
     return;
    }
    const move={ArrowRight:[0,1],ArrowLeft:[0,-1],ArrowUp:[-1,0],ArrowDown:[1,0]};
@@ -885,7 +918,96 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
    if(done)await idle();
    return done;
   }}):null;
- if(extension)saveBeforeClicks(document,{waiting:()=>extension.waiting,save:extension.commit,
+ // Changes to cells are stored one after another, each as one step to undo. The grid shows them at once.
+ const changes=[];let saving=null;
+ const cellOf=({row,column})=>el.body.querySelector('[data-pe-position="'+row+'"][data-pe-column="'+column+'"]');
+ const pointOf=place=>({row:tile?.rows.findIndex(row=>row.id===place.rowId)??-1,column:tile?.columns.findIndex(column=>column.id===(place.column?.id??place.columnId))??-1});
+ const isOpen=point=>{const place=cells?.open;return Boolean(place)&&place.rowId===tile?.rows[point.row]?.id&&place.column.id===tile?.columns[point.column]?.id;};
+ const cells=worksheet?createCellEditor(document,{scroll:el.scroll,find:place=>cellOf(pointOf(place)),policy:()=>current?.validationPolicy,move:moveFrom,
+  save(place,value){
+   const old=tile?.rows.find(row=>row.id===place.rowId)?.values[pointOf(place).column]?.value,type=place.column.storedType??place.column.type;
+   store([{rowIndex:place.rowIndex,rowId:place.rowId,columnId:place.column.id,value}],
+    'Row '+(place.rowIndex+1)+', '+place.column.name.slice(0,60)+(old===undefined?' was changed':': '+[old,value].map(item=>formatExplorerValue(item,type).slice(0,40)).join(' → '))+'. Undo takes this back.');
+  }}):null;
+ function store(edits,said){
+  changes.push({id:current.id,edits,said});
+  paint();
+  saving??=drain().finally(()=>{saving=null;});
+ }
+ // A change that still waits stays visible while the one before it is stored.
+ function paint(){
+  for(const {edits} of changes)for(const edit of edits){
+   const td=cellOf(pointOf(edit)),column=current?.columns.find(({id})=>id===edit.columnId);
+   if(td&&column){td.textContent=td.title=formatExplorerValue(edit.value,column.type);td.classList.toggle('pe-empty-value',edit.value===null);}
+  }
+ }
+ async function drain(){
+  let kept=true;
+  while(changes.length){
+   const {id,edits,said}=changes[0];let done=false,left=false;
+   await idle();
+   if(!ready||readOnly||current?.id!==id){changes.length=0;return false;}
+   await run(async(signal,isCurrent)=>{
+    const next=edits.length===1?await api.explorerEdit({...currentKey(),...edits[0]},{signal}):await api.explorerEditBatch({...currentKey(),cells:edits},{signal});
+    left=!isCurrent();
+    if(!left){done=true;showEdit(next,edits,said);}
+   },{cancellable:false});
+   changes.shift();
+   // The message says why. The grid goes back to what is stored.
+   if(!done){kept=false;if(!left&&tile){const {textContent}=el.status;showTile(tile);status(textContent);}}
+  }
+  return kept;
+ }
+ // The new version in the same place, with the same search and sort. The rows are read again right after, because a
+ // search or a sort can put them elsewhere.
+ function showEdit(next,edits,said){
+  const before=tile,query=view,offset=wanted??tile?.offset??0,columns=columnOffset,place={top:el.scroll.scrollTop,left:el.scroll.scrollLeft};
+  if(next.editHistory)editHistory.set(next.id,{version:next.version,...next.editHistory});
+  choose(next,el.column.value);
+  view=query;columnOffset=columns;
+  el.search.value=view.search??'';el.filter.value=view.filter?.state??'';el.sort.value=view.sort?.direction??'';showAppliedView();
+  if(before){
+   const values=new Map(edits.map(edit=>[edit.rowId+' '+edit.columnId,edit.value]));
+   resume=true;scrollAfterLoad=place;afterLoad=said;
+   showTile({...before,columns:before.columns.map(column=>({...column,type:next.columns.find(({id})=>id===column.id)?.type??column.type})),
+    rows:before.rows.map(row=>({...row,values:row.values.map((cell,index)=>{
+     const key=row.id+' '+before.columns[index].id;
+     return values.has(key)?{...cell,value:values.get(key),truncated:false}:cell;
+    })}))});
+  }
+  wanted=offset;
+  onChanged();
+ }
+ // From one cell to the one beside it. Past the last row or column that is an empty cell, once the change is stored.
+ function moveFrom(place,down,right,columnId=null){
+  if(!tile)return;
+  const at=pointOf(place);
+  if(at.row<0||at.column<0){el.scroll.focus({preventScroll:true});return;}
+  const back=columnId?tile.columns.findIndex(({id})=>id===columnId):-1,next={row:at.row+down,column:back>=0?back:at.column+right};
+  const below=down===1&&!tile.rows[next.row]&&tile.offset+tile.rows.length>=tile.total&&!viewingRows(),column=tile.columnOffset+next.column;
+  const point=tile.rows[next.row]&&tile.columns[next.column]?next:at;
+  selectRange(point,false);if(!dirty())follow(point);
+  cellOf(point).focus();
+  if(extension&&(below||column>=current.columnCount)){
+   const row=below?current.rowCount:tile.rows[at.row].index,from=cellOf(point);
+   void settled().then(()=>{if(tile&&(document.activeElement===from||document.activeElement?.matches('#pe-body [data-pe-column]')))extension.select(row,column);});
+  }
+ }
+ // Waits for the changes that are being stored, and for the grid that shows them.
+ async function settled(){const kept=await(saving??true);await idle();return kept;}
+ function clearCells(point){
+  if(readOnly){status(EARLIER);return;}
+  if(!canLeave())return;
+  if(!range||!inRange(point.row,point.column))selectRange(point,false);
+  try{
+   const edits=worksheetClearCells(tile,range).filter((_,index)=>{
+    const width=range.right-range.left+1;return tile.rows[range.top+Math.floor(index/width)].values[range.left+index%width].value!==null;
+   });
+   if(edits.length)store(edits,'Cleared '+edits.length+(edits.length===1?' cell':' cells')+'. Undo takes this back.');
+  }catch(error){status(error.message.replace('to cut','to clear'));}
+ }
+ if(extension)saveBeforeClicks(document,{waiting:()=>extension.waiting||Boolean(cells.open||saving),
+  async save(){return cells.commit()&&await settled()&&(!extension.waiting||await extension.commit());},
   within:'button, summary, a[href], td[data-pe-column], th[data-pe-column-id]',skip:control=>extension.bar.contains(control)||Boolean(control.closest('.pp-sheet-more')),
   async find(control){
    if(control.isConnected)return control;
@@ -929,15 +1051,38 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
    el.scroll.scrollTop=offset*ROW_HEIGHT;wanted=offset;
   });
  }
- function editCell(point){
-  if(!selectCell(point,false))return;
+ const EARLIER='This is an earlier version. Open the current one to change a value.';
+ function editCell(point,typed=false){
+  if(worksheet){
+   const row=tile?.rows[point.row],column=tile?.columns[point.column],cell=row?.values[point.column];
+   if(!cell||!ready)return false;
+   if(readOnly){status(EARLIER);return false;}
+   if(!canLeave())return false;
+   // Long text and text with line breaks need the larger box below the grid.
+   if(!cell.truncated&&!(typeof cell.value==='string'&&/[\r\n]/.test(cell.value))){
+    if(isOpen(point))return true;
+    if(!cells.commit())return false;
+    const meta=current.columns.find(({id})=>id===column.id),stored=column.storedType??column.type;
+    selectRange(point,false);follow(point);
+    cells.start({rowId:row.id,rowIndex:row.index,column:{...meta,storedType:stored}},editText(cell.value,column),typed);
+    return true;
+   }
+  }
+  if(worksheet)longCell={rowId:tile.rows[point.row].id,columnId:tile.columns[point.column].id};
+  if(!selectCell(point,false))return false;
   if(!el.edit.hidden){el.value.focus();el.edit.scrollIntoView?.({block:'nearest'});}
   else if(!el.cell.hidden)el.cell.focus();
+  return false;
  }
+ // A stored value as it is typed.
+ const editText=(value,column)=>value===null?'':typeof value==='number'&&(column.storedType??column.type)===column.type&&['date','time','datetime'].includes(column.type)
+  ?formatExplorerValue(value,column.type):asText(value);
  function showEditor(){
   if(readOnly){el.edit.hidden=el.cell.hidden=true;return;}
   const column=chooseColumn(),index=tile?.columns.findIndex(c=>c.id===column?.id)??-1;
   if(draft&&draft.rowId===selected?.id&&draft.columnId===column?.id)return;
+  // Values are changed in their cells. The form is for long text, and opens only then, so that a click moves nothing.
+  if(worksheet&&(longCell?.rowId!==selected?.id||longCell?.columnId!==column?.id)){longCell=draft=null;el.edit.hidden=el.cell.hidden=true;return;}
   draft=null;
   const row=tile?.rows.find(r=>r.id===selected?.id);
   const cell=index<0?null:row?.values[index];
@@ -947,12 +1092,10 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
   showValue(cell.value,column);
  }
  function showValue(value,column){
-  const storedType=tile?.columns.find(c=>c.id===column.id)?.storedType??column.type;
   el.edit.hidden=false;el.cell.hidden=true;
   el['edit-label'].textContent='Source row '+(selected.index+1)+' · '+column.name+'. Earlier versions keep their original data.';
   el.kind.value=value===null?'missing':typeof value==='string'?'text':typeof value;
-  el.value.value=value===null?'':typeof value==='number'&&storedType===column.type&&['date','time','datetime'].includes(storedType)
-   ?formatExplorerValue(value,column.type):asText(value);
+  el.value.value=editText(value,{type:column.type,storedType:tile?.columns.find(c=>c.id===column.id)?.storedType});
   draft={rowId:selected.id,columnId:column.id,original:value,initial:el.value.value,kind:el.kind.value};
  }
  el.refresh.addEventListener('click',()=>{if(canLeave())run(list,{cancellable:false});});
@@ -1059,7 +1202,7 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
   });
  });
  el.discard.addEventListener('click',()=>{
-  selected=null;draft=null;el.edit.hidden=el.cell.hidden=true;el.value.value='';
+  selected=null;draft=null;longCell=null;el.edit.hidden=el.cell.hidden=true;el.value.value='';
   for(const pick of el.body.querySelectorAll('button'))pick.setAttribute('aria-pressed','false');
   el.scroll.focus({preventScroll:true});status('Cell edit discarded.');
   onChanged();
@@ -1068,6 +1211,7 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
  return Object.freeze({
   command:command=>runCommand(command),
   canSwitch(){
+   if(cells?.open||saving){status('Finish the cell edit first.');return false;}
    if(extension?.waiting){status('Add or discard the new cells first.');return false;}
    return canLeave();
   },

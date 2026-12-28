@@ -372,8 +372,23 @@ export function createExplorerData(registry){
   },
   async edit(request,signal){
    const reader=open(request,['rowIndex','rowId','columnId','value']);
-   const {rowIndex,rowId,columnId,value}=request;
-   return apply(reader,[{rowIndex,rowId,columnId,value}],signal);
+   const {rowIndex,rowId,columnId,value}=request,{metadata:m}=reader,column=m.columns[columnIndex(m,columnId)],edit={rowIndex,rowId,columnId,value};
+   if(column.type!=='integer'||typeof value!=='number'||!Number.isFinite(value)||Number.isInteger(value))return apply(reader,[edit],signal);
+   // Whole numbers no longer describe a column that gets 9.74. Both changes are one step to undo.
+   if(m.version+3>registry.limits.versions)fail('WORKSPACE_LIMIT','Dataset version limit reached');
+   if(rowId!==reader.rowId(integer(rowIndex,0,m.rowCount-1)))fail('VERSION_CONFLICT','The source row changed');
+   abort(signal);
+   if(createObservationValidator({...column,type:'number'},column.validationPolicy??m.validationPolicy,reader.storedType(columnIndex(m,columnId)))(value).state==='invalid')fail('INVALID_CELL','Value does not match the declared column type');
+   const state=editState(m.id,m.version),wider=registry.revise(m.id,m.version,{columns:[{id:columnId,type:'number'}]});
+   try{
+    const next=await apply(store.open(m.id,wider.version),[edit]);
+    history.set(m.id,{version:next.version,undo:[...state.undo,{before:m.version,after:next.version}],redo:[]});
+    return next;
+   }catch(error){
+    const back=await registry.reviseStructure(m.id,wider.version,{restore:m.version},{});
+    history.set(m.id,{...state,version:back.version});
+    throw error;
+   }
   },
   async editBatch(request,signal){
    const reader=open(request,['cells']);
