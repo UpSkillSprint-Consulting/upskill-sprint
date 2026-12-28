@@ -64,6 +64,8 @@ const commands = [
   { id: 'stat.doe', category: 'Stat', label: 'Create Factorial Design', icon: 'doe', target: 'pp-doe-design', fragment: 'doe-design' },
   { id: 'stat.doe-mixture-design', category: 'Stat', label: 'Create Mixture Design', icon: 'doe', target: 'pp-doe-mixture-design', fragment: 'doe-mixture-design' },
   { id: 'stat.doe-mixture', category: 'Stat', label: 'Analyze Mixture Design', icon: 'doe', target: 'pp-doe-mixture', plotType: 'doe-mixture', fragment: 'doe-mixture' },
+  { id: 'stat.doe-taguchi-design', category: 'Stat', label: 'Create Taguchi Design', icon: 'doe', target: 'pp-doe-taguchi-design', fragment: 'doe-taguchi-design' },
+  { id: 'stat.doe-taguchi', category: 'Stat', label: 'Analyze Taguchi Design', icon: 'doe', target: 'pp-doe-taguchi', plotType: 'doe-taguchi', fragment: 'doe-taguchi' },
   { id: 'stat.doe-axial', category: 'Stat', label: 'Add Axial Points', icon: 'doe', target: 'pp-doe-axial', fragment: 'doe-axial' },
   { id: 'stat.doe-foldover', category: 'Stat', label: 'Fold Over Worksheet', icon: 'doe', target: 'pp-doe-foldover', fragment: 'doe-foldover' },
   { id: 'stat.doe-factorial', category: 'Stat', label: 'Analyze Factorial Design', icon: 'doe', target: 'pp-doe-factorial', plotType: 'doe-factorial', fragment: 'doe-factorial' },

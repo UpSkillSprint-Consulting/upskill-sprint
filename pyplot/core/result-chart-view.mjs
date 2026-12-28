@@ -35,6 +35,8 @@ import {TWO_WAY_ANOVA} from './two-way-anova.mjs';
 import {FACTORIAL} from './doe-design.mjs';
 import {MIXTURE} from './doe-mixture-design.mjs';
 import {renderMixture} from './doe-mixture-render.mjs';
+import {TAGUCHI} from './doe-taguchi-design.mjs';
+import {renderTaguchi} from './doe-taguchi-render.mjs';
 import {renderFactorial} from './doe-render.mjs';
 import {renderTwoWayAnova} from './two-way-anova-render.mjs';
 import {ONE_WAY_ANOVA} from './one-way-anova.mjs';
@@ -81,6 +83,7 @@ export function resultSeries(data){
   if(data?.request?.method===TIME_SERIES)return data.result.traces.length?[{timeSeries:data}]:[];
   if(data?.request?.method===TWO_WAY_ANOVA)return [{twoWayAnova:data}];
   if(data?.request?.method===MIXTURE)return [{mixture:data}];
+  if(data?.request?.method===TAGUCHI)return [{taguchi:data}];
   if(data?.request?.method===FACTORIAL)return [{factorial:data}];
   if(data?.request?.method===ONE_WAY_ANOVA)return [{oneWayAnova:data}];
   if(data?.request?.method===ONE_SAMPLE_T)return [{oneSampleT:data}];
@@ -302,8 +305,9 @@ export function createResultChartView({document,host,loadRenderer=options=>loadP
         imageSource=chart.image;dispose=()=>{imageSource=null;paretoCsv=null;chart.dispose();};
         return;
       }
-      if(series[0].mixture||series[0].factorial){
-        const chart=(series[0].mixture?renderMixture:renderFactorial)(document,host,series[0].mixture??series[0].factorial,options,onReady,onError,ranges.jumpToWorksheetRow);
+      if(series[0].mixture||series[0].factorial||series[0].taguchi){
+        const draw=series[0].taguchi?renderTaguchi:series[0].mixture?renderMixture:renderFactorial;
+        const chart=draw(document,host,series[0].taguchi??series[0].mixture??series[0].factorial,options,onReady,onError,ranges.jumpToWorksheetRow,ranges.storeTaguchi);
         imageSource=chart.image;dispose=()=>{imageSource=null;chart.dispose();};
         return;
       }

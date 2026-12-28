@@ -17,6 +17,8 @@ import {TIME_SERIES,timeSeriesColumns} from './time-series.mjs';
 import {TWO_WAY_ANOVA,twoWayAnovaColumns} from './two-way-anova.mjs';
 import {MIXTURE} from './doe-mixture-design.mjs';
 import {mixtureColumns} from './doe-mixture.mjs';
+import {TAGUCHI} from './doe-taguchi-design.mjs';
+import {taguchiColumns} from './doe-taguchi.mjs';
 import {FACTORIAL} from './doe-design.mjs';
 import {factorialColumns} from './doe-factorial.mjs';
 import {ONE_WAY_ANOVA,oneWayAnovaColumns} from './one-way-anova.mjs';
@@ -126,6 +128,7 @@ function validateConfiguration(input,registry){
     if(request.method===MULTIVARIABLE_QUANTILE_METHOD)return validateQuantileModelSource(registry,request);
     const dataset=registry.get(request.source.datasetId,request.source.version);
     if(request.method===MIXTURE)return mixtureColumns(dataset,request);
+    if(request.method===TAGUCHI)return taguchiColumns(dataset,request);
     if(request.method===FACTORIAL)return factorialColumns(dataset,request);
     if(request.method===RAINCLOUD)raincloudSubjectColumn(dataset,request);
     return isSubgroupChart(request.method)?xbarColumns(dataset,request):request.method===IMR?imrColumns(dataset,request):

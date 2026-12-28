@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {checkDoeMixture} from './pyplot-fixtures/doe-mixture-browser.mjs';
+import {checkDoeTaguchi} from './pyplot-fixtures/doe-taguchi-browser.mjs';
 import {checkDoeSurface} from './pyplot-fixtures/doe-surface-browser.mjs';
 import {checkDoeSplitPlot} from './pyplot-fixtures/doe-split-plot-browser.mjs';
 import {checkDoeFactorial,checkDoeResponse} from './pyplot-fixtures/doe-factorial-browser.mjs';
@@ -97,6 +98,7 @@ const featureChecks=[
   {flag:'PYPLOT_DOE_SPLIT_ONLY',message:'DOE split-plot worksheet, separate error strata, and save/reopen',run:checkDoeSplitPlot},
   {flag:'PYPLOT_DOE_SURFACE_ONLY',message:'DOE response surface, axial-stage preview, and save/reopen',run:checkDoeSurface},
   {flag:'PYPLOT_DOE_MIXTURE_ONLY',message:'DOE mixture designs, ternary and trace views, and save/reopen',run:checkDoeMixture},
+  {flag:'PYPLOT_DOE_TAGUCHI_ONLY',message:'DOE Taguchi design, dynamic fits, confirmation, and save/reopen',run:checkDoeTaguchi},
   // The Bar Chart group already runs these two.
   {flag:'PYPLOT_PARETO_ONLY',onlyWhenNamed:true,message:'Pareto Chart setup, styling, row lookup and docked editing',run:checkPareto},
   {flag:'PYPLOT_SPATIAL_ONLY',onlyWhenNamed:true,message:'Scatter & Bubble linked views, row lookup, settings and CSV',

@@ -3,6 +3,7 @@ import {suggestSteps,suggestionColumns} from './suggested-steps.mjs';
 import {createWorkspaceApi} from './workspace-api.mjs';
 import {createExplorerView} from './explorer-view.mjs';
 import {createMixtureDesignView} from './doe-mixture-setup.mjs';
+import {createTaguchiDesignView} from './doe-taguchi-setup.mjs';
 import {createDoeDesignView,createDoeFoldoverView} from './doe-setup.mjs';
 import {createDatasetManagerView} from './dataset-manager-view.mjs';
 import {createWorkspaceOperationManager} from './workspace-operation-manager.mjs';
@@ -212,12 +213,16 @@ export function createManagedDatasetViews({document,request,cloud,onOperationCha
   resultSurface?.closeSetup(document.getElementById('pp-doe-mixture-design'));
   manager.select({id:dataset.id,version:dataset.version},'explorer');
  }});
- const datasetViews=[profile,transform,selector,analysis,explorer,manager,scatterplot,probabilityWorkspace,doeDesign,doeFoldover,doeAxial,mixtureDesign,...plotSetups.values()];
+ const taguchiDesign=createTaguchiDesignView({document,api,canCreate:explorer.canSwitch,onCreated(dataset){
+  resultSurface?.closeSetup(document.getElementById('pp-doe-taguchi-design'));
+  manager.select({id:dataset.id,version:dataset.version},'explorer');
+ }});
+ const datasetViews=[profile,transform,selector,analysis,explorer,manager,scatterplot,probabilityWorkspace,doeDesign,doeFoldover,doeAxial,mixtureDesign,taguchiDesign,...plotSetups.values()];
  const persistence=createWorkspacePersistenceView({
   document,api,cloud,onNameChange:onWorkspaceName,onSaveState,canReplace:explorer.canSwitch,
   setReplacing(replacing){
    for(const id of ['pp-statistical-profile','pp-transformation','pp-variable-selector','pp-analysis-data',
-    'pp-explorer','pp-dataset-manager','pyplot-import-wizard','pp-scatterplot','pp-doe-design','pp-doe-foldover','pp-doe-axial','pp-doe-mixture-design',probabilityWorkspace.root.id,...Array.from(plotSetups.values(),view=>view.root.id)]){
+    'pp-explorer','pp-dataset-manager','pyplot-import-wizard','pp-scatterplot','pp-doe-design','pp-doe-foldover','pp-doe-axial','pp-doe-mixture-design','pp-doe-taguchi-design',probabilityWorkspace.root.id,...Array.from(plotSetups.values(),view=>view.root.id)]){
     const view=document.getElementById(id);
     if(view)view.inert=replacing;
    }
@@ -255,6 +260,7 @@ export function createManagedDatasetViews({document,request,cloud,onOperationCha
    if(plotType||id==='stat.profile')resultView?.dismissPlotSetup();
    if(id==='stat.doe')doeDesign.open(activeDataset);
    else if(id==='stat.doe-mixture-design')mixtureDesign.open(activeDataset);
+   else if(id==='stat.doe-taguchi-design')taguchiDesign.open(activeDataset);
    else if(id==='stat.doe-axial')doeAxial.open(activeDataset);
    else if(id==='stat.doe-foldover')doeFoldover.open(activeDataset);
    else if(id==='graph.probability-distributions'||id==='calc.probability-distributions')probabilityWorkspace.open(activeDataset);
