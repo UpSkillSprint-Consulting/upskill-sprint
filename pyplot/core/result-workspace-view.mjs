@@ -1830,42 +1830,43 @@ export function createResultWorkspaceView({document,api,root,tabHost,removedHost
     const request=result.request;
     const picker=optimizerPickers.get(data)??{worksheets:null,selected:null};
     optimizerPickers.set(data,picker);
-    const shown=()=>ready&&visible&&documents.get(active)===result&&cached.get(active)===data&&!previewGraph;
-    async function allowed(){
-      const token=await authorize();
-      const current=()=>shown()&&token();
-      if(!current())throw new Error('Open the current Response Optimizer result.');
-      return current;
+    async function requireActive(){
+      // A worksheet edit or focus change can start a same-user role recheck while
+      // a worker request is in flight. Reauthorize before publishing its result.
+      const authorized=await authorize();
+      if(!authorized()||!ready||!visible||documents.get(active)!==result||cached.get(active)!==data||previewGraph)
+        throw new Error('Open the current Response Optimizer result.');
     }
-    async function update(patch,current){
+    async function update(patch){
+      await requireActive();
       const resultData=await api.statisticalComputation({...request,options:{...request.options,...patch}});
-      if(!current())throw new Error('The optimizer changed before applying the settings.');
+      await requireActive();
       documents.set(result.id,{...result,request:resultData.request});
       cached.set(result.id,resultData);changed();render();
       chartHost.querySelector('button')?.focus({preventScroll:true});
     }
     return {
       picker,
-      choose(key){picker.selected=key;},
-      async use(scenario){const current=await allowed();await update({scenario},current);},
+      async use(scenario){await update({scenario});},
       async create(){
-        const current=await allowed(),worksheet=optimizerConfirmationWorksheet(data);
-        if(!current())throw new Error('The optimizer changed before creating the worksheet.');
+        await requireActive();
+        const worksheet=optimizerConfirmationWorksheet(data);
         await api.register(worksheet,{registrationKey:document.defaultView.crypto.randomUUID()});
         return 'Confirmation worksheet created.';
       },
       async list(){
-        const current=await allowed(),workspace=await api.list();
-        if(!current())throw new Error('The optimizer changed while looking for worksheets.');
+        await requireActive();
+        const workspace=await api.list();
+        await requireActive();
         picker.worksheets=workspace.datasets.filter(worksheet=>isOptimizerConfirmation(data,worksheet));
         if(!picker.worksheets.some(({id,version})=>picker.selected===id+':'+version))picker.selected=null;
         picker.update?.(true);
         return picker.worksheets.length?'Choose a worksheet and compare its measurements.':'Create a confirmation worksheet for this experiment first.';
       },
       async compare(confirmationPin){
-        const current=await allowed(),confirmation=await readOptimizerConfirmation(api,data,confirmationPin);
-        if(!current())throw new Error('The optimizer changed before comparing the observations.');
-        await update({confirmation},current);
+        await requireActive();
+        const confirmation=await readOptimizerConfirmation(api,data,confirmationPin);
+        await update({confirmation});
       },
     };
   }

@@ -76,7 +76,9 @@ export async function checkDoeOptimizer(browser,origin){
   await ui.locator('.pp-cell-box').press('Enter');
   await page.waitForFunction(()=>document.querySelector('#pe-body [data-pe-position="0"][data-pe-column="3"]')?.textContent==='10.5');
   await button(result,'Find confirmation worksheets').click();
-  await field(result,'Confirmation worksheet').waitFor();
+  await field(result,'Confirmation worksheet').waitFor().catch(async error=>{
+   throw new Error('Confirmation picker did not open: '+(await result.getByRole('status').allTextContents()).join(' '),{cause:error});
+  });
   // A worksheet switch refreshes Results and replaces the chart and picker DOM.
   await ui.getByRole('tab',{name:'Sample process measurements',exact:true}).click();
   await page.waitForFunction(()=>document.querySelector('#pe-pin').textContent.includes('Sample process measurements'));
