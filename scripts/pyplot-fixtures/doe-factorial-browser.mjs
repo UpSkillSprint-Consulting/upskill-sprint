@@ -25,7 +25,9 @@ export async function checkDoeFactorial(browser,origin){
   await setup.getByRole('checkbox',{name:'Randomize within blocks'}).uncheck();
   await setup.getByText('Preview run schedule',{exact:true}).click();
   await setup.getByText('20 planned runs · 16 corners · 4 centers',{exact:true}).waitFor();
-  assert.equal(await setup.locator('tbody tr').count(),20);
+  const previewRows=setup.locator('tbody tr');
+  await previewRows.nth(19).waitFor();
+  assert.equal(await previewRows.count(),20);
   const sidebar=page.getByRole('dialog',{name:'Create Factorial Design'}).getByRole('navigation',{name:'Analysis settings'});
   await sidebar.getByRole('button',{name:'Factors and levels',exact:true}).press('Enter');
   await sidebar.getByRole('button',{name:'All settings',exact:true}).press('Enter');
