@@ -1,3 +1,4 @@
+import {surfaceAlpha,surfaceFamily,surfacePoints,surfaceValue} from './doe-surface.mjs';
 import {DataError} from './data-error.mjs';
 import {DSD_MAX_FACTORS,PB12_MAX_FACTORS,PB12_RUNS,definitiveScreening,plackettBurman12} from './doe-screening.mjs';
 
@@ -31,6 +32,8 @@ export function normalizeFactorialDesign(input){
  if(input?.version===2)return normalizeGeneralDesign(input);
  if(input?.version===5)return normalizeFoldover(input);
  if(input?.version===6)return normalizeSplitPlot(input);
+ if(input?.version===7)return normalizeSurfaceDesign(input);
+ if(input?.version===8)return normalizeAxialAugmentation(input);
  const pb=input?.version===3&&input.family==='plackett-burman';
  const dsd=input?.version===4&&input.family==='definitive';
  const screening=pb||dsd;
@@ -76,6 +79,60 @@ export function normalizeFactorialDesign(input){
  return Object.freeze({version:input.version,...(screening?{family:input.family,foldover:input.foldover}:{}),...normalizePlanning(input.planning),
   name:input.name.trim(),response,factors:Object.freeze(factors),generators:Object.freeze(generators),
   replicates:input.replicates,centersPerBlock:input.centersPerBlock,blocks:input.blocks,seed:input.seed,randomize:input.randomize});
+}
+
+function normalizeSurfaceDesign(input){
+ const {family,alphaMode,inscribed,axialBlock,axialCenters}=input;
+ const box=family==='box-behnken';
+ if(!box&&family!=='central-composite'||typeof inscribed!=='boolean'||typeof axialBlock!=='boolean'||
+    !integer(axialCenters,0,32)||!integer(input.centersPerBlock,1,32)||
+    box&&(inscribed||axialBlock||axialCenters))
+  invalid('Check the response-surface design, center runs and block settings.');
+ const base=normalizeFactorialDesign({...input,version:1,planning:undefined,centersPerBlock:0,generators:[]});
+ if([base.response,...base.factors.map(factor=>factor.name)].some(label=>label.toLowerCase()==='stage'))
+  invalid('Reserve Stage for the run schedule.');
+ const numeric=base.factors.filter(factor=>factor.type==='continuous');
+ if(box?(numeric.length<3||numeric.length>5||numeric.length!==base.factors.length):
+    numeric.length<2||numeric.length>6||base.factors.length-numeric.length>1)
+  invalid(box?'Box–Behnken supports three through five continuous factors.':
+   'Central composite supports two through six continuous factors and at most one crossed categorical factor.');
+ const corners=2**numeric.length;
+ if(!box&&alphaMode==='orthogonal'&&!axialBlock)invalid('Orthogonal alpha requires separate axial blocks.');
+ const alpha=box?null:alphaMode==='orthogonal'?
+  Math.sqrt(corners*(2*numeric.length+axialCenters)/(2*(corners+input.centersPerBlock))):surfaceAlpha(alphaMode,input.alpha,corners);
+ if(inscribed&&alpha<1)invalid('Inscribed designs need alpha of at least 1 to keep corner runs within the entered bounds.');
+ const recipe={...base,version:7,family,centersPerBlock:input.centersPerBlock,axialCenters,alpha,
+  alphaMode:box?null:alphaMode,inscribed,axialBlock};
+ const points=surfacePoints(recipe);
+ if(points.length*base.replicates>DOE_MAX_RUNS)invalid('The design exceeds the '+DOE_MAX_RUNS+' run limit.');
+ validateSurfaceSettings(recipe,points);
+ return Object.freeze(recipe);
+}
+
+function validateSurfaceSettings(recipe,points){
+ for(const [i,factor] of recipe.factors.entries()){
+  const codes=[...new Set(points.map(row=>row.codes[i]))];
+  const settings=codes.map(code=>surfaceValue(factorialLevels(factor),code));
+  if(new Set(settings).size!==codes.length||settings.some(value=>typeof value==='number'&&!numeric(value)))
+   invalid('The generated settings for '+factor.name+' must be distinct, finite and in the supported numeric range.');
+ }
+}
+
+function normalizeAxialAugmentation(input){
+ if(input.family!=='axial-augmentation'||input.base?.version!==1||!name(input.name)||
+    !integer(input.seed,0,0xffffffff)||typeof input.randomize!=='boolean'||!integer(input.axialCenters,1,32))
+  invalid('Select a two-level factorial worksheet and at least one center run in the axial stage.');
+ const base=normalizeFactorialDesign(input.base);
+ if(base.factors.length>6||base.factors.some(factor=>factor.type!=='continuous')||
+    base.generators.length&&factorialAliases(base).resolution<5)
+  invalid('Axial augmentation requires two through six continuous factors and a full or resolution V factorial.');
+ const alpha=surfaceAlpha(input.alphaMode,input.alpha,(1<<(base.factors.length-base.generators.length))*base.replicates);
+ const recipe={version:8,family:'axial-augmentation',base,name:input.name.trim(),response:base.response,factors:base.factors,
+  alpha,alphaMode:input.alphaMode,axialCenters:input.axialCenters,randomize:input.randomize,seed:input.seed};
+ const original=factorialSchedule(base).runs,points=surfacePoints(recipe,{axialOnly:true});
+ if(original.length+points.length>DOE_MAX_RUNS)invalid('The augmented design exceeds the '+DOE_MAX_RUNS+' run limit.');
+ validateSurfaceSettings(recipe,[...original,...points]);
+ return Object.freeze(recipe);
 }
 
 function normalizeSplitPlot(input){
@@ -174,6 +231,7 @@ export function factorialSchedule(input){
  const recipe=normalizeFactorialDesign(input),{factors,generators=[],replicates,blocks,centersPerBlock=0}=recipe;
  if(recipe.family==='foldover')return {recipe,runs:foldoverSchedule(recipe)};
  if(recipe.family==='split-plot')return {recipe,runs:splitPlotSchedule(recipe)};
+ if(surfaceFamily(recipe.family))return {recipe,runs:surfaceSchedule(recipe)};
  const general=recipe.family==='general',dsd=recipe.family==='definitive',base=factors.length-generators.length;
  const screening=dsd?definitiveScreening(factors):recipe.family==='plackett-burman'?plackettBurman12(factors.length):null;
  const count=screening?screening.length:general?factors.reduce((total,factor)=>total*factor.levels.length,1):1<<base;
@@ -221,6 +279,30 @@ export function factorialSchedule(input){
  return {recipe,runs:groups.flat().map((row,i)=>({...row,order:i+1}))};
 }
 
+function surfaceSchedule(recipe){
+ const augmented=recipe.family==='axial-augmentation';
+ const initial=augmented?factorialSchedule(recipe.base).runs.map(row=>({...row,stage:'Factorial'})):[];
+ const points=surfacePoints(recipe,{axialOnly:augmented}),blockCount=recipe.blocks==='replicate'?recipe.replicates:1;
+ const blocks=new Map(),random=seeded(recipe.seed);
+ let standard=initial.length;
+ const nextBlock=augmented?Math.max(...initial.map(row=>row.block))+1:0;
+ for(let replicate=1;replicate<=(recipe.replicates??1);replicate++){
+  for(const point of points){
+   const block=augmented?nextBlock:(recipe.blocks==='replicate'?replicate:1)+(point.axial&&recipe.axialBlock?blockCount:0);
+   if(!blocks.has(block))blocks.set(block,[]);
+   const settings=recipe.factors.map((factor,i)=>surfaceValue(factorialLevels(factor),point.codes[i]));
+   standard++;
+   blocks.get(block).push({id:'R'+standard,standard,block,replicate,point:point.kind,codes:point.codes,settings,
+    stage:point.axial?'Axial':'Surface'});
+  }
+ }
+ const planned=[...blocks].sort(([a],[b])=>a-b).flatMap(([,rows])=>{
+  if(recipe.randomize)reorder(rows,random);
+  return rows;
+ });
+ return [...initial,...planned.map((row,i)=>({...row,order:initial.length+i+1}))];
+}
+
 function splitPlotSchedule(recipe){
  const base=factorialSchedule({...recipe,version:1,replicates:1,blocks:'one',randomize:false}).runs;
  const bySetting=Map.groupBy(base,run=>recipe.hardFactors.map(index=>run.codes[index]).join(','));
@@ -266,7 +348,7 @@ function foldoverSchedule(recipe){
 }
 
 export function factorialWorksheet(input){
- const {recipe,runs}=factorialSchedule(input),split=recipe.family==='split-plot';
+ const {recipe,runs}=factorialSchedule(input),split=recipe.family==='split-plot',surface=surfaceFamily(recipe.family);
  return {name:recipe.name,source:{kind:'manual',doe:recipe},
   columns:[
    {name:DOE_RUN_COLUMNS[0],type:'text',roles:['identifier']},
@@ -274,7 +356,8 @@ export function factorialWorksheet(input){
    ...(split?SPLIT_PLOT_COLUMNS.map(name=>({name,type:'integer',roles:['identifier']})):[]),
    ...recipe.factors.map(({name,type})=>({name,type:type==='continuous'?'number':'text',roles:['predictor']})),
    {name:recipe.response,type:'number',roles:['response']},
+   ...(surface?[{name:'Stage',type:'text'}]:[]),
   ],
-  rows:runs.map(run=>[run.id,run.standard,run.order,run.block,run.point,run.replicate,...(split?[run.wholePlot,run.subplot]:[]),...run.settings,null]),
+  rows:runs.map(run=>[run.id,run.standard,run.order,run.block,run.point,run.replicate,...(split?[run.wholePlot,run.subplot]:[]),...run.settings,null,...(surface?[run.stage]:[])]),
  };
 }

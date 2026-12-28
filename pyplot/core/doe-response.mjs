@@ -204,11 +204,19 @@ export async function computeDoeLikelihood(rows,matrix,terms,options,scenario,si
  const deviance=dispersion?total(diagnostics.map(row=>row.residual**2)):total(grouped.map(row=>
   2*Math.max(0,row.events*softplus(-row.eta)+(row.trials-row.events)*softplus(row.eta)-observedLogLoss(row.events,row.trials))));
  const sufficient=dispersion?rows.every(row=>row.n>=5):grouped.every(row=>Math.min(row.expected,row.expectedFailures)>=5);
+ const squareColumns=terms.flatMap((term,i)=>term.quadratic===undefined?[]:[terms.slice(0,i).reduce((total,item)=>total+item.width,0)]);
+ let curvature=null;
+ if(options.family==='response-surface'&&squareColumns.length){
+  const reduced=await fitLikelihood(matrix.map(line=>line.filter((_,i)=>!squareColumns.includes(i))),rows,false,signal);
+  const deviance=2*Math.max(0,reduced.objective-fit.objective),df=squareColumns.length;
+  curvature={df,deviance,p:likelihoodTail(deviance,df)};
+ }
  const fittedScenario=scenario?(()=>{
   const eta=dot(scenario.line,fit.coefficients);
-  return {settings:scenario.settings,estimate:transform(eta),confidence:interval(eta,Math.sqrt(fit.leverage(scenario.line)))};
+  return {settings:scenario.settings,estimate:transform(eta),confidence:interval(eta,Math.sqrt(fit.leverage(scenario.line))),
+   ...(scenario.outside===undefined?{}:{outside:scenario.outside})};
  })():null;
- return {coefficients,diagnostics,scenario:fittedScenario,fitSummary:{df,groups:dispersion?rows.length:patterns.length,
+ return {coefficients,diagnostics,scenario:fittedScenario,...(curvature?{curvature}:{}),fitSummary:{df,groups:dispersion?rows.length:patterns.length,
   deviance,chiSquare,dispersionRatio:df>0?chiSquare/df:null,approximateP:sufficient?likelihoodTail(deviance,df):null,
   events:dispersion?null:total(rows.map(row=>row.value)),trials:dispersion?null:total(rows.map(row=>row.n))},
   warning:df<=0?'The goodness-of-fit test has no residual degrees of freedom.':

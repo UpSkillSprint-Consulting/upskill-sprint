@@ -203,12 +203,16 @@ export function createManagedDatasetViews({document,request,cloud,onOperationCha
   resultSurface?.closeSetup(document.getElementById('pp-doe-foldover'));
   manager.select({id:dataset.id,version:dataset.version},'explorer');
  }});
- const datasetViews=[profile,transform,selector,analysis,explorer,manager,scatterplot,probabilityWorkspace,doeDesign,doeFoldover,...plotSetups.values()];
+ const doeAxial=createDoeFoldoverView({document,api,canCreate:explorer.canSwitch,onCreated(dataset){
+  resultSurface?.closeSetup(document.getElementById('pp-doe-axial'));
+  manager.select({id:dataset.id,version:dataset.version},'explorer');
+ }},true);
+ const datasetViews=[profile,transform,selector,analysis,explorer,manager,scatterplot,probabilityWorkspace,doeDesign,doeFoldover,doeAxial,...plotSetups.values()];
  const persistence=createWorkspacePersistenceView({
   document,api,cloud,onNameChange:onWorkspaceName,onSaveState,canReplace:explorer.canSwitch,
   setReplacing(replacing){
    for(const id of ['pp-statistical-profile','pp-transformation','pp-variable-selector','pp-analysis-data',
-    'pp-explorer','pp-dataset-manager','pyplot-import-wizard','pp-scatterplot','pp-doe-design','pp-doe-foldover',probabilityWorkspace.root.id,...Array.from(plotSetups.values(),view=>view.root.id)]){
+    'pp-explorer','pp-dataset-manager','pyplot-import-wizard','pp-scatterplot','pp-doe-design','pp-doe-foldover','pp-doe-axial',probabilityWorkspace.root.id,...Array.from(plotSetups.values(),view=>view.root.id)]){
     const view=document.getElementById(id);
     if(view)view.inert=replacing;
    }
@@ -245,6 +249,7 @@ export function createManagedDatasetViews({document,request,cloud,onOperationCha
    const {id,plotType}=command;
    if(plotType||id==='stat.profile')resultView?.dismissPlotSetup();
    if(id==='stat.doe')doeDesign.open(activeDataset);
+   else if(id==='stat.doe-axial')doeAxial.open(activeDataset);
    else if(id==='stat.doe-foldover')doeFoldover.open(activeDataset);
    else if(id==='graph.probability-distributions'||id==='calc.probability-distributions')probabilityWorkspace.open(activeDataset);
    else if(plotType==='histogram')profile.openGraph(command);

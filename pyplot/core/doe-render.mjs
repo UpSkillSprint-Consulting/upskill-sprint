@@ -2,6 +2,8 @@ import {barCsvCell} from './bar-chart-render.mjs';
 import {createPlotlyThemeTemplate} from './plotly-theme-adapter.mjs';
 import {escape,numberText,renderTTest} from './t-test-report.mjs';
 import {FACTORIAL_NAME} from './doe-design.mjs';
+import {surfaceFigure} from './doe-surface-render.mjs';
+import {supportsWebGL} from './plotly-renderer.mjs';
 import {SPLIT_PLOT_METHODS} from './doe-split-plot.mjs';
 import {dispersionMode} from './doe-response.mjs';
 import {FACTORIAL_DIAGNOSTICS} from './doe-factorial.mjs';
@@ -111,9 +113,11 @@ function figure(data,graph,width,height){
 }
 
 export function factorialCsv({result,request}){
+ const surfaceRows=surfaceTable({result,request});
+ const surfaceCsv=surfaceRows?[ [surfaceRows.caption],surfaceRows.headers,...surfaceRows.rows,[] ].map(row=>row.map(barCsvCell).join(',')+'\r\n'):[];
  if(result.mode||result.splitPlot)return (result.splitPlot?splitPlotTables(result):likelihoodTables(result,request)).flatMap(table=>[
   [table.caption],table.headers,...table.rows,[],
- ]).map(row=>row.map(barCsvCell).join(',')+'\\r\\n');
+ ]).map(row=>row.map(barCsvCell).join(',')+'\r\n').concat(surfaceCsv);
  const line=row=>row.map(value=>barCsvCell(value)).join(',')+'\r\n';
  return [
   line(['Worksheet row','Run ID','Run order','Block','Observed','Fitted','Residual','Leverage','Standardized residual','Cook’s distance',
@@ -129,14 +133,37 @@ export function factorialCsv({result,request}){
   '\r\n',line(['Factor','Level','Fitted mean','CI lower','CI upper']),
   ...result.means.map(item=>line([item.factor,item.level,item.estimate,item.lower,item.upper])),
   ...(result.scenario?['\r\n',line(predictionHeaders(result)),line(predictionValues(result.scenario))]:[]),
+  ...(result.responseSurface&&result.curvature?[line(['Joint curvature F','P']),line([result.curvature.f,result.curvature.p])]:[]),
+  ...surfaceCsv,
   ...(result.screeningAliases?.length?['\r\n',line(['Term','Compared term','Correlation']),
    ...result.screeningAliases.map(({first,second,correlation})=>line([first,second,correlation]))]:[]),
  ];
 }
 
 const predictionHeaders=result=>[...result.factors.map(({name})=>name),'Fitted response',
- 'Mean CI lower','Mean CI upper','Prediction interval lower','Prediction interval upper','Observed runs at settings'];
-const predictionValues=scenario=>[...scenario.settings,scenario.estimate,...scenario.confidence,...scenario.prediction,scenario.observed];
+ 'Mean CI lower','Mean CI upper','Prediction interval lower','Prediction interval upper','Observed runs at settings',
+ ...(result.responseSurface?['Design support']:[])];
+const predictionValues=scenario=>[...scenario.settings,scenario.estimate,...scenario.confidence,...scenario.prediction,scenario.observed,...(scenario.outside===undefined?[]:[scenario.outside?'Outside supported region':'Within supported region'])];
+
+function surfaceTable({request,result}){
+ const grid=result.surfaceGrid;if(!grid)return null;
+ const names=request.options.surfaceView.axes.map(i=>result.factors[i].name);
+ return {caption:'Response-surface grid',headers:[...names,result.mode?'Event probability':'Fitted '+result.response,'Design support'],
+  rows:grid.y.flatMap((y,i)=>grid.x.map((x,j)=>[x,y,grid.z[i][j],grid.z[i][j]===null?'Outside supported region':'Within supported region']))};
+}
+
+function surfaceSlice(document,data,graph){
+ const view=data.request.options.surfaceView,grid=data.result.surfaceGrid;
+ const spatial=Boolean(view?.plot==='3d'&&grid?.range&&supportsWebGL(document));
+ const notes=view?[['Surface axes',view.axes.map(i=>data.result.factors[i].name).join(' × ')],
+  ['Held settings',view.held.flatMap((value,i)=>value===null?[]:[data.result.factors[i].name+' = '+(typeof value==='number'?shown(value):value)]).join(' · ')||'None'],
+  ...(view.plot==='3d'&&!spatial?[['View','Contour fallback for this browser or slice.']]:[])]:[];
+ const chart=view?{figure:(width,height)=>surfaceFigure(data,graph,width,height,spatial),spatial}:{};
+ const summary=grid?.range?{caption:'Fitted range of the displayed slice',
+  headers:['Grid result',...view.axes.map(i=>data.result.factors[i].name),'Fitted value'],
+  rows:grid.extrema.map(({x,y,value},i)=>[i?'Maximum':'Minimum',shown(x),shown(y),shown(value)])}:null;
+ return {notes,chart,summary};
+}
 
 export function renderFactorial(document,host,data,graph,onReady,onError,onRow){
  if(data.result.splitPlot)return renderSplitPlot(document,host,data,graph,{onReady,onError,onRow});
@@ -146,15 +173,19 @@ export function renderFactorial(document,host,data,graph,onReady,onError,onRow){
   {key:'error',name:'Error',...result.error},...(result.pure.df?[{key:'lof',name:'Lack of fit',...result.lof},{key:'pure',name:'Pure error',...result.pure}]:[]),
   {key:'total',name:'Total',...result.total},
  ];
+ const slice=surfaceSlice(document,data,graph);
  const tables=[
-  {caption:'Factorial coefficients',headers:['Term','Effect','Coefficient','SE','T','P','CI lower','CI upper'],
+  {caption:result.responseSurface?'Response-surface coefficients':'Factorial coefficients',headers:['Term','Effect','Coefficient','SE','T','P','CI lower','CI upper'],
    rows:result.coefficients.map(item=>[item.name,shown(item.effect),shown(item.estimate),shown(item.se),shown(item.t),probability(item.p),shown(item.low),shown(item.high)])},
   {caption:'Adjusted analysis of variance',headers:['Source','DF','Adj SS','Adj MS','F','P'],
    rows:analysis.map(item=>[item.name,item.df,shown(item.ss),shown(item.ms),shown(item.f),probability(item.p??null)])},
  ];
  if(result.scenario)tables.push({caption:'Prediction from this fit',headers:predictionHeaders(result),
   rows:[predictionValues(result.scenario).map((value,i)=>i>=result.factors.length&&i<result.factors.length+5?shown(value):value)]});
- tables.push({caption:'Fitted main-effect means',headers:['Factor','Level','Fitted mean','CI lower','CI upper'],
+ if(result.curvature)tables.push({caption:'Joint curvature test',headers:['DF','Adjusted SS','F','P'],
+  rows:[[result.curvature.df,shown(result.curvature.ss),shown(result.curvature.f),probability(result.curvature.p)]]});
+ if(slice.summary)tables.push(slice.summary);
+ if(result.means.length)tables.push({caption:'Fitted main-effect means',headers:['Factor','Level','Fitted mean','CI lower','CI upper'],
   rows:result.means.map(item=>[item.factor,item.level,shown(item.estimate),shown(item.lower),shown(item.upper)])});
  if(result.screeningAliases?.length)tables.push({caption:'Screening partial aliases among eligible runs',
   headers:['Term','Compared term','Correlation'],rows:result.screeningAliases.map(({first,second,correlation})=>[first,second,shown(correlation)])});
@@ -163,15 +194,17 @@ export function renderFactorial(document,host,data,graph,onReady,onError,onRow){
  const report={...data,observations:{excluded:result.excluded},result:{...result,
   conclusion:{significant:false,text:result.used+' of '+result.plannedRuns+' runs analyzed · '+result.response},
   checks:[...(result.warning?[{ok:false,name:'Inference',message:result.warning}]:[]),
-   ...(result.scenario?.observed===0?[{ok:false,name:'Prediction',message:'No eligible observation has this combination. The estimate relies on the selected model terms.'}]:[])]}};
+   ...(result.scenario?.outside?[{ok:false,name:'Prediction',message:'This scenario is outside the supported design region. It is an extrapolation.'}]:[]),
+   ...(result.scenario?.observed===0&&!result.responseSurface?[{ok:false,name:'Prediction',message:'No eligible observation has this combination. The estimate relies on the selected model terms.'}]:[])]}};
  return renderTTest(document,host,report,graph,{
-  name:FACTORIAL_NAME,figure:(width,height)=>figure(data,graph,width,height),
+  name:result.responseSurface?'Response Surface':FACTORIAL_NAME,figure:(width,height)=>figure(data,graph,width,height),...slice.chart,
   tables:{tables,method:[['Model',request.options.family==='general'?'Least squares with sum-to-zero factor contrasts':request.options.family==='screening'?
     'Plackett–Burman screening with coded two-level factors':request.options.family==='definitive'?
-    'Definitive screening with coded linear and selected quadratic terms':'Least squares with coded two-level factors'],
-   ['Source',result.response+' · worksheet version '+request.source.version],
+    'Definitive screening with coded linear and selected quadratic terms':result.responseSurface?
+    'Second-order response surface with coded continuous factors and optional categorical contrasts':'Least squares with coded two-level factors'],
+   ['Source',result.response+' · worksheet version '+request.source.version],...slice.notes,
    ['Factor coding',result.factors.map(({name,levels})=>name+' ('+levels.join(', ')+')').join(' · ')],
-   ['Fitted means','Factors and blocks are weighted equally.'],
+   ...(result.responseSurface?[]:[['Fitted means','Factors and blocks are weighted equally.']]),
    ...(result.scenario?[['Prediction','Average across fitted blocks. Intervals assume independent errors with constant variance.']]:[]),
    ['Confidence level',request.options.confidence+'%'],
    ['R²',result.rSquared===null?'—':shown(100*result.rSquared)+'%'],['Adjusted R²',result.adjustedRSquared===null?'—':shown(100*result.adjustedRSquared)+'%'],
@@ -251,8 +284,11 @@ function likelihoodTables(result,request){
  if(!dispersion)tables.push({caption:'Response totals',headers:['Events','Trials','Event definition'],
   rows:[[s.events,s.trials,result.mode==='binary'?String(request.options.responseOptions.event):'Worksheet event counts']]});
  if(result.scenario)tables.push({caption:'Prediction from this fit',
-  headers:[...result.factors.map(({name})=>name),dispersion?'Fitted SD':'Event probability','CI lower','CI upper'],
-  rows:[[...result.scenario.settings,result.scenario.estimate,...result.scenario.confidence]]});
+  headers:[...result.factors.map(({name})=>name),dispersion?'Fitted SD':'Event probability','CI lower','CI upper',...(result.responseSurface?['Design support']:[])],
+  rows:[[...result.scenario.settings,result.scenario.estimate,...result.scenario.confidence,
+   ...(result.responseSurface?[result.scenario.outside?'Outside supported region':'Within supported region']:[])]]});
+ if(result.curvature)tables.push({caption:'Joint curvature likelihood-ratio test',headers:['DF','Deviance difference','P'],
+  rows:[[result.curvature.df,result.curvature.deviance,result.curvature.p]]});
  if(dispersion)tables.push({caption:'Measurement groups',headers:['Source rows','Block','Count','Mean','Observed SD','Used'],
   rows:result.measurementGroups.map(row=>[row.sourceRows.join(', '),row.block,row.n,row.mean,row.value,row.n>=2?'Yes':'No'])});
  tables.push({caption:'Fitted values and residuals',headers:['Worksheet row','Run ID','Block','Count',
@@ -264,21 +300,24 @@ function likelihoodTables(result,request){
 
 function renderLikelihood(document,host,data,graph,callbacks){
  const {result,request}=data,dispersion=dispersionMode(result.mode);
- const name=dispersion?'Factorial Variability Analysis':'Factorial Binary Response';
+ const name=result.responseSurface?'Binary Response Surface':dispersion?'Factorial Variability Analysis':'Factorial Binary Response';
+ const slice=surfaceSlice(document,data,graph);
  const tables=likelihoodTables(result,request).map(table=>({...table,rows:table.rows.map(row=>row.map((value,i)=>{
   if(value===null)return '—';
-  if(typeof value!=='number'||['Worksheet row','Run ID','Block','Count','Events','Trials','Groups','Residual DF'].includes(table.headers[i]))return value;
+  if(typeof value!=='number'||['Worksheet row','Run ID','Block','Count','Events','Trials','Groups','Residual DF','DF'].includes(table.headers[i]))return value;
   return ['P','Approximate deviance P'].includes(table.headers[i])?probability(value):shown(value);
  }))}));
+ if(slice.summary)tables.push(slice.summary);
  const plots={...data,result:{...result,anova:[],residuals:result.diagnostics.map(row=>
   ({...row,value:row.observed,standardized:null,cook:null}))}};
  const report={...data,observations:{excluded:result.excluded},result:{...result,
   conclusion:{significant:false,text:name+' · '+result.response+' · '+result.diagnostics.length+' fitted rows or groups'},
-  checks:result.warning?[{ok:false,name:'Goodness of fit',message:result.warning}]:[]}};
+  checks:[...(result.warning?[{ok:false,name:'Goodness of fit',message:result.warning}]:[]),
+   ...(result.scenario?.outside?[{ok:false,name:'Prediction',message:'This scenario is outside the supported design region. It is an extrapolation.'}]:[])]}};
  return renderTTest(document,host,report,graph,{
-  name,figure:(width,height)=>figure(plots,graph,width,height),
+  name,figure:(width,height)=>figure(plots,graph,width,height),...slice.chart,
   tables:{tables,method:[['Model',dispersion?'Normal-theory likelihood for sample variances, with a log variance link':'Binomial likelihood with a logit link'],
-   ['Worksheet version',request.source.version],['Confidence level',request.options.confidence+'%'],
+   ['Worksheet version',request.source.version],['Confidence level',request.options.confidence+'%'],...slice.notes,
    ['Prediction',dispersion?'Fitted process SD and its confidence interval':'Estimated event probability and its confidence interval'],
    ['Block setting','Predictions use zero block contrast on the model scale.']]},
   advice:dispersion?'Measure the same response in each group under consistent conditions. Replicate mode pools rows at identical settings within a block.':

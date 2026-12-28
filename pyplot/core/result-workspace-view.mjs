@@ -79,7 +79,7 @@ import {twoSampleTCsv} from './two-sample-t-render.mjs';
 import {createTwoSampleTOptions} from './two-sample-t-style.mjs';
 import {barChartCsv,renderBarSummary} from './bar-chart-render.mjs';
 import {createBarOptions} from './bar-chart-style.mjs';
-import {SPLIT_PLOT_WORKSPACE_VERSION,FACTORIAL_RESPONSE_WORKSPACE_VERSION,FACTORIAL_EXTENDED_WORKSPACE_VERSION,TWO_WAY_ANOVA_WORKSPACE_VERSION,ONE_WAY_ANOVA_WORKSPACE_VERSION,ONE_SAMPLE_T_WORKSPACE_VERSION,PAIRED_T_WORKSPACE_VERSION,TWO_SAMPLE_T_WORKSPACE_VERSION,TORNADO_WORKSPACE_VERSION,BAR_CHART_WORKSPACE_VERSION,CHART_SIZE_WORKSPACE_VERSION,INSPECTOR_PREFERENCE_VERSION} from './result-workspace-contract.mjs';
+import {RESPONSE_SURFACE_WORKSPACE_VERSION,SPLIT_PLOT_WORKSPACE_VERSION,FACTORIAL_RESPONSE_WORKSPACE_VERSION,FACTORIAL_EXTENDED_WORKSPACE_VERSION,TWO_WAY_ANOVA_WORKSPACE_VERSION,ONE_WAY_ANOVA_WORKSPACE_VERSION,ONE_SAMPLE_T_WORKSPACE_VERSION,PAIRED_T_WORKSPACE_VERSION,TWO_SAMPLE_T_WORKSPACE_VERSION,TORNADO_WORKSPACE_VERSION,BAR_CHART_WORKSPACE_VERSION,CHART_SIZE_WORKSPACE_VERSION,INSPECTOR_PREFERENCE_VERSION} from './result-workspace-contract.mjs';
 import {createChartSizingView} from './chart-sizing-view.mjs';
 import {adjustableAxes,createChartAxisBoundsView} from './chart-axis-bounds.mjs';
 import {createAdaptiveFormatView} from './adaptive-chart-format-view.mjs';
@@ -2690,6 +2690,7 @@ export function createResultWorkspaceView({document,api,root,tabHost,removedHost
       if(saved.some(item=>item.kind===FACTORIAL))schemaVersion=FACTORIAL_EXTENDED_WORKSPACE_VERSION;
       if(saved.some(item=>item.kind===FACTORIAL&&item.request.options.responseMode))schemaVersion=FACTORIAL_RESPONSE_WORKSPACE_VERSION;
       if(saved.some(item=>item.kind===FACTORIAL&&item.request.options.splitPlot))schemaVersion=SPLIT_PLOT_WORKSPACE_VERSION;
+      if(saved.some(item=>item.kind===FACTORIAL&&item.request.options.family==='response-surface'))schemaVersion=RESPONSE_SURFACE_WORKSPACE_VERSION;
       return structuredClone({schemaVersion,layout:{...layout,inspector:Number(resize.value),
         ...(keepInspector.checked?{openInspector:true}:{}),...(quantileTemplates.length?{quantileTemplates}:{})},documents:saved,open,active});
     },

@@ -5,10 +5,14 @@ import { screeningMainAlias } from './doe-screening.mjs';
 
 const invalid=message=>{throw new DataError('INVALID_DOE_DESIGN',message);};
 
-export function prepareWorksheetFoldover(dataset,{name,flip,seed,randomize}){
+export function prepareWorksheetFoldover(dataset,{name,flip,seed,randomize,alphaMode,alpha,axialCenters},axial=false){
  const base=dataset.source.doe;
- if(!base)invalid('Select a worksheet generated as a regular fraction or unfolded Plackett–Burman design.');
- const {recipe,runs}=factorialSchedule({version:5,family:'foldover',name,base,flip,seed,randomize});
+ if(!base)invalid(axial?'Select a two-level factorial worksheet.':'Select a worksheet generated as a regular fraction or unfolded Plackett–Burman design.');
+ const plan=axial?{version:8,family:'axial-augmentation',name,base,seed,randomize,alphaMode,alpha,axialCenters}:
+  {version:5,family:'foldover',name,base,flip,seed,randomize};
+ const {recipe,runs}=factorialSchedule(plan);
+ if(axial&&dataset.columns.some(({name})=>name.toLowerCase()==='stage'))
+  invalid('Rename the existing Stage column before adding axial points.');
  const previous=factorialSchedule(base).runs;
  const names=[...DOE_RUN_COLUMNS,...base.factors.map(({name})=>name)];
  if(dataset.rowCount!==previous.length||names.some((label,i)=>dataset.columns[i]?.name!==label))
@@ -18,15 +22,17 @@ export function prepareWorksheetFoldover(dataset,{name,flip,seed,randomize}){
  const data=previous.map((run,i)=>{
   if(reader.hidden(i)||cells(run).some((value,j)=>reader.value(i,j)!==value))
    invalid('Run '+(i+1)+' differs from the recorded schedule. Restore the planned settings and order before foldover.');
-  return dataset.columns.map((_,column)=>reader.value(i,column));
+  return [...dataset.columns.map((_,column)=>reader.value(i,column)),...(axial?['Factorial']:[])];
  });
  const newRuns=runs.slice(previous.length);
- for(const run of newRuns)data.push([...cells(run),...Array(dataset.columnCount-names.length).fill(null)]);
+ for(const run of newRuns)data.push([...cells(run),...Array(dataset.columnCount-names.length).fill(null),...(axial?['Axial']:[])]);
  return {
   input:{name:recipe.name,source:{kind:'derived',parentDatasetId:dataset.id,parentVersion:dataset.version,doe:recipe},
-   columns:dataset.columns,rows:data,...(dataset.validationPolicy?{validationPolicy:dataset.validationPolicy}:{})},
+   columns:axial?[...dataset.columns,{name:'Stage',type:'text'}]:dataset.columns,rows:data,...(dataset.validationPolicy?{validationPolicy:dataset.validationPolicy}:{})},
   preview:{original:previous.length,added:newRuns.length,rows:newRuns.slice(0,20).map(cells),columns:names,
-   before:screeningMainAlias(previous.map(run=>run.codes),base.factors),
-   after:screeningMainAlias(runs.map(run=>run.codes),base.factors)},
+   ...(axial?{alpha:recipe.alpha,limits:base.factors.flatMap(({name,low,high},i)=>{
+    const values=newRuns.map(run=>run.settings[i]);
+    return Math.min(...values)<low||Math.max(...values)>high?[[name,Math.min(...values),Math.max(...values)]]:[];
+   })}:{before:screeningMainAlias(previous.map(run=>run.codes),base.factors),after:screeningMainAlias(runs.map(run=>run.codes),base.factors)})},
  };
 }

@@ -56,8 +56,8 @@ function sourceRecord(source) {
   const out = {kind: source.kind};
   if(source.doe!==undefined){
     out.doe=normalizeFactorialDesign(source.doe);
-    if(out.doe.family==='foldover'?source.kind!=='derived'||source.parentDatasetId===undefined:source.kind!=='manual')
-      fail('INVALID_SOURCE','A foldover requires its pinned source worksheet. Other generated experiments use a manual worksheet source.');
+    if(['foldover','axial-augmentation'].includes(out.doe.family)?source.kind!=='derived'||source.parentDatasetId===undefined:source.kind!=='manual')
+      fail('INVALID_SOURCE','DOE augmentation requires its pinned source worksheet. Other generated experiments use a manual worksheet source.');
   }
   for (const key of ['filename','sheet','table','range','encoding','delimiter','parentDatasetId']) {
     if (source[key] !== undefined) out[key] = key==='delimiter'&&source[key]==='\t' ? '\t' : requireText(source[key], key);

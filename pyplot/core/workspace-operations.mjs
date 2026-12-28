@@ -13,6 +13,8 @@ operations.add('statisticalComputation');
 cooperativeExplorer.add('statisticalComputation');
 operations.add('doeFoldover');
 cooperativeExplorer.add('doeFoldover');
+operations.add('doeAxial');
+cooperativeExplorer.add('doeAxial');
 operations.add('transform');
 operations.add('variableSelection');
 cooperativeExplorer.add('variableSelection');

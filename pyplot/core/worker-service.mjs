@@ -70,12 +70,13 @@ function registryDispatch(registry){
  }
  return function dispatch(operation,args={},signal,onProgress,beforeCommit) {
   switch(operation) {
+   case 'doeAxial':
    case 'doeFoldover': {
     const {action,datasetId,version,registrationKey}=args;
     if(!['preview','apply'].includes(action)||typeof datasetId!=='string'||!Number.isSafeInteger(version)||version<1)
      throw new DataError('INVALID_DOE_DESIGN','Choose an exact source worksheet version.');
     const dataset=registry.get(datasetId,version);
-    const {input,preview}=prepareWorksheetFoldover(dataset,args);
+    const {input,preview}=prepareWorksheetFoldover(dataset,args,operation==='doeAxial');
     if(action==='preview')return preview;
     return register({input,registrationKey},signal,onProgress,beforeCommit);
    }

@@ -34,7 +34,7 @@ export const hypothesisShade=ink=>/^#[0-9a-f]{6}$/i.test(ink)&&[1,3,5].reduce((s
 
 /** The report around a t-test or ANOVA chart: conclusion, chart, tables, method and data checks. `test` supplies what differs between the tests.
  * `charts` lists the parts of a report that has several charts. They stand alone unless `combined` asks for one figure. */
-export function renderTTest(document,host,data,graph,{name,figure,tables,advice,limited,columnOf,charts=null,withoutGroup='rows without a sample ID'},{onReady,onError,onRow}){
+export function renderTTest(document,host,data,graph,{name,figure,tables,advice,limited,columnOf,charts=null,spatial=false,withoutGroup='rows without a sample ID'},{onReady,onError,onRow}){
  const el=(tag,text,className)=>{const node=document.createElement(tag);if(text!==undefined)node.textContent=text;if(className)node.className=className;return node;};
  const {conclusion,checks}=data.result,shown=tables;
  const table=({caption,headers,rows})=>{
@@ -83,6 +83,7 @@ export function renderTTest(document,host,data,graph,{name,figure,tables,advice,
  jump.addEventListener('click',()=>onRow?.({...data.request.source,columnId:picked.columnId},picked.row));
  const fail=error=>{if(!disposed){note.textContent='The '+name+' chart could not render.';note.hidden=false;onError?.(error);}};
  const toolbarOf=item=>{
+  if(spatial)return {};
   if(!separate)return fusionToolbar();
   const filename=item.name.toLowerCase().replaceAll(' ','-'),picture=pictureButton(document,renderer,(width,height)=>item.figure(width,height),{filename,scale:2});
   return {...fusionToolbar(),modeBarButtons:[[picture??'toImage'],...fusionToolbar().modeBarButtons],toImageButtonOptions:{format:'png',scale:2,filename}};
@@ -113,7 +114,7 @@ export function renderTTest(document,host,data,graph,{name,figure,tables,advice,
   }catch(error){fail(error);}
   finally{item.pending=false;if(item.again){item.again=false;void draw(item);}}
  }
- loadPlotly(document).then(library=>{
+ loadPlotly(document,{spatial}).then(library=>{
   if(disposed)return;
   renderer=library;
   for(const item of plots){void draw(item);item.stop=observeChartSize(item.box,()=>void draw(item));}
