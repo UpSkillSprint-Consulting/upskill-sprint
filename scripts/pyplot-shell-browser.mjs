@@ -35,6 +35,7 @@ import {checkViolinPlot} from './pyplot-fixtures/violin-browser.mjs';
 import {checkBoxPlot} from './pyplot-fixtures/boxplot-browser.mjs';
 import {checkReferenceHistogram} from './pyplot-fixtures/reference-histogram-browser.mjs';
 import {checkBarChart,checkQuantileModel,checkQuantileRegression,checkScatterplot,checkSimpleRegression} from './pyplot-fixtures/scatterplot-browser.mjs';
+import {checkDistributionShadowing} from './pyplot-fixtures/distribution-shadowing-browser.mjs';
 import {checkCellEditing} from './pyplot-fixtures/cell-editing-browser.mjs';
 import {checkCleanColumn} from './pyplot-fixtures/clean-column-browser.mjs';
 import {benchmarkWorksheetScroll} from './pyplot-fixtures/worksheet-scroll-browser.mjs';
@@ -77,6 +78,7 @@ const featureChecks=[
   {flag:'PYPLOT_BOX_HISTOGRAM_ONLY',message:'Box Plot + Histogram shared axis, grouping, styling and restore',run:checkBoxHistogram},
   {flag:'PYPLOT_DENSITY_ONLY',message:'Density Plot layouts, smoothing, themes and workspace restore',run:checkDensityPlot},
   {flag:'PYPLOT_BOXVIOLIN_ONLY',message:'BoxViolin shared scale, independent settings, reflow and restore',run:checkBoxViolin},
+  {flag:'PYPLOT_SHADOW_ONLY',message:'Distribution Shadowing: limits, targets, choice of shift, live editing, numbers and phone',run:checkDistributionShadowing},
   {flag:'PYPLOT_CELL_ONLY',message:'Edit in the cell: double-click, typing on, reasons, place kept and undo',run:checkCellEditing},
   {flag:'PYPLOT_CLEAN_ONLY',message:'Clean a column: list, preview, new column, limits, colours and one-step undo',run:checkCleanColumn},
   {flag:'PYPLOT_TORNADO_ONLY',message:'Tornado Chart sides, options, resizing, source rows, correlation, export and restore',run:checkTornado},

@@ -103,6 +103,23 @@ test('production commands open the same admin-gated probability tool without gra
  assert.ok(PLOT_FAMILIES.find(item=>item.label==='Distribution Analysis').charts.includes(probability[0].id));
 });
 
+test('the setup window records a result, draws nothing itself and says what is wrong beside its button',async()=>{
+ const {createProbabilityWorkspace}=await import('../pyplot/core/probability-workspace.mjs');
+ const {document}=new JSDOM('<!doctype html><section id="pp-probability-distributions"></section>',{url:'https://example.test/pyplot/'}).window,window=document.defaultView;
+ const recorded=[];let full=false;
+ const view=createProbabilityWorkspace({document,api:{},authorize:async()=>()=>true,onRecord:request=>full?null:recorded.push(request)});
+ const run=async done=>{
+  view.root.querySelector('form').dispatchEvent(new window.Event('submit',{bubbles:true,cancelable:true}));
+  for(let i=0;i<100&&!done();i++)await new Promise(resolve=>setTimeout(resolve,5));assert.ok(done());
+ };
+ view.show('ready');view.open(null);
+ const input=view.root.querySelector('[aria-label="Input values"]'),status=view.root.querySelector('[role=status]'),empty=()=>assert.equal(view.root.querySelector('.pp-probability-result, [aria-label="Probability distribution chart"], table'),null);
+ empty();assert.ok(status.nextElementSibling.classList.contains('pp-plot-setup-footer'));
+ input.value='nope';await run(()=>/finite numbers/.test(status.textContent));assert.equal(recorded.length,0);
+ input.value='1.5';await run(()=>recorded.length===1);assert.equal(recorded[0].settings.argumentsInput,'1.5');assert.equal(status.textContent,'');empty();
+ assert.equal(document.querySelector('script'),null,'the chart library is not loaded for the window');
+ full=true;await run(()=>/maximum number of saved results/.test(status.textContent));
+});
 test('the observed comparison reads the pinned worksheet and renders grouped distributions',async()=>{
  const {createProbabilityWorkspace}=await import('../pyplot/core/probability-workspace.mjs');
  const dom=new JSDOM('<!doctype html><section id="pp-probability-distributions"></section>',{url:'https://example.test/pyplot/'});
@@ -126,6 +143,8 @@ test('the observed comparison reads the pinned worksheet and renders grouped dis
  };
  try{
   view.show('ready');view.adopt({id:'sheet',version:2,rowCount:4,columns:cols});
+  const settings=view.root.querySelector('form > details');
+  settings.open=false;view.open({id:'sheet',version:2,rowCount:4,columns:cols});assert.equal(settings.open,true);
   change('Analysis mode','observed');change('Measurement or calculation column','measure');change('Group by','group');
   change('Lower specification limit','-0.5');change('Upper specification limit','0.5');change('Empirical confidence level','95');
   view.root.querySelector('form').dispatchEvent(new window.Event('submit',{bubbles:true,cancelable:true}));

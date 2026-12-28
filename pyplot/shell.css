@@ -791,11 +791,22 @@
 .pp-probability-result > [role="status"]:empty { display: none; }
 .pp-probability-result .pp-chart-viewport { min-inline-size: 0; overflow: auto; }
 .pp-probability-summary { overflow: auto; }
+.pp-probability-summary .pp-shadow-table th { text-align: start; }
+.pp-probability-summary .pp-shadow-table :is(td, thead th + th) { text-align: end; font-variant-numeric: tabular-nums; }
+@container probability-workspace (max-width: 30rem) {
+  .pp-probability-summary .pp-shadow-table :is(th, td) { padding: .35rem .2rem; font-size: .8125rem; }
+}
+.pp-shadow-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: .65rem; margin: 0 0 .5rem; }
+.pp-shadow-cards > div { padding: .5rem .75rem; background: var(--pp-app-subtle); border-radius: var(--pp-app-control-radius); }
+.pp-shadow-cards dt { color: var(--pp-app-muted); }
+.pp-shadow-cards dd { margin: 0; font-size: 1.25rem; font-weight: 650; }
+.pp-shadow-pick:not([hidden]) .pp-field { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
 .pp-probability-summary table { border-collapse: collapse; min-inline-size: 100%; }
 .pp-probability-summary :is(th, td) { padding: .45rem .65rem; border-bottom: 1px solid var(--pp-app-border); }
 .pp-probability-summary caption { text-align: start; font-weight: 650; padding-block: .5rem; }
 @container probability-workspace (min-width: 54rem) {
-  .pp-probability-dashboard:not(:has(> .pp-probability-settings[hidden])) { grid-template-columns: minmax(21rem, 28%) minmax(0, 1fr); }
+  .pp-probability-dashboard:has(> .pp-probability-result):not(:has(> .pp-probability-settings[hidden])) { grid-template-columns: minmax(25rem, 32%) minmax(0, 1fr); }
+  .pp-probability-dashboard:has(> .pp-probability-result) > .pp-probability-settings { --pp-settings-nav-width: 40%; }
 }
 .pp-chart-canvas[data-pp-sized] .pp-result-plot {
   width: 100%;
@@ -1080,6 +1091,9 @@ dialog.pp-import-options.pp-settings-surface[open] {
 }
 dialog.pp-import-options.pp-settings-surface:not([open]) { display: none; }
 .pp-probability-settings { max-block-size: min(42rem, 70dvh); }
+/* In its own window the settings are never taller than the window, so their button stays in view. */
+.pp-tool-window-body:has(> #pp-probability-distributions) { container-type: size; }
+.pp-tool-window-body > #pp-probability-distributions .pp-probability-settings { max-block-size: max(16rem, calc(100cqb - 2.25rem)); }
 .pp-probability-settings[hidden] { display: none; }
 .pp-probability-settings > form { display: grid; gap: .65rem; align-content: start; }
 .pp-quantile-graph-options.pp-settings-surface { grid-template-rows: auto auto minmax(0, 1fr) auto auto; max-block-size: min(42rem, 70dvh); }
@@ -1087,6 +1101,8 @@ dialog.pp-import-options.pp-settings-surface:not([open]) { display: none; }
   .pp-settings-nav { grid-column: 1 / -1; max-block-size: 9rem; border-block-end: 1px solid var(--pp-app-border); }
   .pp-settings-divider { display: none; }
   .pp-settings-content, .pp-analysis-editor-body { grid-column: 1 / -1; }
+  /* Beside a tall form there is only a sliver left for the list. The search above it reaches every setting. */
+  .pp-tool-window-body > #pp-probability-distributions .pp-settings-nav { display: none; }
 }
 .pp-settings-stage:has(> .pp-settings-nav:not([hidden])) { grid-auto-rows: minmax(0, 1fr); }
 .pp-analysis-editor-header { border-block-end: 1px solid var(--pp-app-border); padding-block: .5rem; }

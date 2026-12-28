@@ -1,13 +1,16 @@
 import {DISTRIBUTION_CATALOG,createProbabilityModel,probabilityQuantile,probabilityRegion,empiricalDistributions,empiricalConfidenceInterval,specificationTails} from './probability-distributions.mjs';
 import {adaptiveChoices,axisTickStyle,plotlyLegendOptions,showChartLegend,panelColumns,orderPlotlyLegend} from './adaptive-chart-format.mjs';
 import {customizeChartImage,chartLegendEntries,hasImageOptions,imageDimensions} from './chart-image-export.mjs';
-import {MAX_PROBABILITY_DISPLAY_DECIMALS,normalizeProbabilityResult,probabilityFormattingKeys,PROBABILITY_AREA_COLORS} from './probability-result-contract.mjs';
+import {MAX_PROBABILITY_DISPLAY_DECIMALS,normalizeProbabilityResult,probabilityFormattingKeys,PROBABILITY_AREA_COLORS,SHADOW_DEFAULTS} from './probability-result-contract.mjs';
 import {createSavedThemeStore} from './saved-themes.mjs';
 import {loadPlotly} from './plotly-renderer.mjs';
 import {lightPicture} from './light-picture.mjs';
 import {createPlotlyThemeTemplate,markColor} from './plotly-theme-adapter.mjs';
 import {DEFAULT_THEME_ID,listThemes} from './theme-catalog.mjs';
-import {distributionDefinition,fitDistribution} from './distribution-fit.mjs';
+import {distributionDefinition,fitDistribution,prepareDistributionSample,probabilityFitModel} from './distribution-fit.mjs';
+import {fitAdditionalCandidate} from './distribution-fit-candidates.mjs';
+import {canShadow,direction,pickSolution,SHADOW_TAILS,shadowPlaces,modelMoments,solveShadow} from './distribution-shadow.mjs';
+import {amount,percentCell,shadowFigure,shadowMessage,shadowSummary,signed} from './distribution-shadow-view.mjs';
 import {createChartSizingView} from './chart-sizing-view.mjs';
 import {chartHeight as explicitChartHeight,observeChartSize} from './chart-sizing.mjs';
 
@@ -42,6 +45,8 @@ export function createProbabilityWorkspace({document,api,authorize,getOwner=()=>
  const root=host??document.getElementById('pp-probability-distributions'),browser=document.defaultView;
  const element=(tag,text='')=>{const el=document.createElement(tag);el.textContent=text;return el;};
  root.classList.add('pp-probability-workspace');
+ // A setup window only holds settings. Its charts are recorded, and drawn in the Results canvas.
+ const setup=Boolean(onRecord)&&!host;
  const controls=(tag='fieldset')=>{
   const node=element(tag);node.className='pp-probability-controls';return node;
  };
@@ -67,7 +72,7 @@ export function createProbabilityWorkspace({document,api,authorize,getOwner=()=>
   const control=element('input');control.type=type;control.value=value;return field(parent,label,control);
  };
  const mode=select(fields,'Analysis mode',[['single','Single distribution'],['vary','Vary parameters'],['compare','Compare distributions'],
-  ['region','View probability'],['empirical','Empirical probabilities'],['observed','Observed vs. theoretical']]);
+  ['region','View probability'],['empirical','Empirical probabilities'],['observed','Observed vs. theoretical'],['shadow','Distribution Shadowing']]);
  const operation=select(fields,'Calculation',[['cdf','Cumulative probability'],['pdf','Density or mass'],['quantile','Inverse cumulative probability'],
   ['left','At or below cutoff'],['right','Above cutoff'],['between','Between cutoffs'],['outside','Outside cutoffs']]);
  const curve=select(fields,'Chart scale',[['auto','Auto'],['cdf','Cumulative probability'],['pdf','Density or mass']]);
@@ -80,10 +85,16 @@ export function createProbabilityWorkspace({document,api,authorize,getOwner=()=>
  const worksheet=controls();worksheet.append(element('legend','Active worksheet'));
  const measure=select(worksheet,'Measurement or calculation column',[]);
  const group=select(worksheet,'Group by',[]);
- const spec=controls();spec.append(element('legend','Empirical estimates and specification limits'));
+ const spec=controls();const specTitle=element('legend','Empirical estimates and specification limits');spec.append(specTitle);
  const specLower=input(spec,'Lower specification limit','number');specLower.step='any';
  const specUpper=input(spec,'Upper specification limit','number');specUpper.step='any';
  const confidence=select(spec,'Empirical confidence level',[['off','Off'],['90','90%'],['95','95%'],['99','99%']]);
+ const shadowing=controls();shadowing.append(element('legend','Distribution Shadowing'));
+ const shadowTail=select(shadowing,'Target tail',SHADOW_TAILS);
+ const shadowTarget=input(shadowing,'Target nonconformance (%)','number',SHADOW_DEFAULTS.shadowTarget);shadowTarget.step='any';shadowTarget.min='0';shadowTarget.max='100';
+ const shadowSlider=input(shadowing,'Target slider','range','5');shadowSlider.min='0.5';shadowSlider.max='25';shadowSlider.step='0.5';shadowSlider.value='5';
+ const shadowNote=element('p','Slides the fitted curve until this share falls outside. Its shape and spread stay the same, and your data are not changed.');
+ shadowing.append(shadowNote);
  const formatting=disclosure('Chart formatting and export options');
  const appearance=section(formatting,'Appearance');
  const label=input(appearance,'Chart title','text');label.maxLength=120;
@@ -91,6 +102,26 @@ export function createProbabilityWorkspace({document,api,authorize,getOwner=()=>
  const savedTheme=select(appearance,'Saved custom theme',[['','Choose a saved theme']]);
  const themeStatus=element('output');themeStatus.setAttribute('aria-live','polite');appearance.append(themeStatus);
  const modelWidth=input(appearance,'Theoretical line width','number');modelWidth.min=1;modelWidth.max=8;
+ const shadowLook=section(formatting,'Distribution shadow');
+ const showShadow=input(shadowLook,'Show distribution shadow','checkbox');
+ const showOriginalFit=input(shadowLook,'Show original fitted distribution','checkbox');
+ const showHistogram=input(shadowLook,'Show histogram','checkbox');
+ showShadow.checked=showOriginalFit.checked=showHistogram.checked=true;
+ const shadowColor=input(shadowLook,'Shadow color','color',SHADOW_DEFAULTS.shadowColor);
+ const shadowStyle=select(shadowLook,'Shadow line style',[['dash','Dashed'],['solid','Solid'],['dot','Dotted'],['dashdot','Dash and dot']]);
+ const shadowWidth=input(shadowLook,'Shadow line width','number');shadowWidth.min=1;shadowWidth.max=8;shadowWidth.step='any';
+ const shadowOpacity=input(shadowLook,'Shadow fill opacity (0 to 1)','number');shadowOpacity.min=0;shadowOpacity.max=1;shadowOpacity.step='any';
+ const shadowRejectedColor=input(shadowLook,'Nonconforming color','color',SHADOW_DEFAULTS.shadowRejectedColor);
+ const shadowBins=input(shadowLook,'Histogram bins','number');shadowBins.min=1;shadowBins.max=200;shadowBins.placeholder='Auto';
+ // Which of several shifts to show. It stands above the chart, because the choices are known only after the calculation.
+ const pickShift=element('div'),shadowSolution=select(pickShift,'Shift to show',[]);pickShift.className='pp-shadow-pick';pickShift.hidden=true;
+ const solutionChoices=(labels=[])=>{
+  const kept=shadowSolution.value||SHADOW_DEFAULTS.shadowSolution;
+  shadowSolution.replaceChildren(option('nearest','Smallest shift'),...(labels.length?labels:['1','2','3','4','5','6']).map((text,i)=>option(String(i+1),text)));
+  shadowSolution.value=kept;if(!shadowSolution.value)shadowSolution.value='nearest';
+ };
+ solutionChoices();
+ const shadowControls={shadowTail,shadowTarget,shadowSolution,shadowStyle,shadowColor,shadowRejectedColor,shadowWidth,shadowOpacity,shadowBins,showShadow,showOriginalFit,showHistogram};
  const regions=section(formatting,'Probability areas');
  const showAreas=input(regions,'Show shaded probability areas','checkbox');showAreas.checked=true;
  const showAreaLabels=input(regions,'Show probability labels on chart','checkbox');
@@ -156,7 +187,7 @@ export function createProbabilityWorkspace({document,api,authorize,getOwner=()=>
    values.parentElement.hidden=weights.parentElement.hidden=!visible||origin.value!=='worksheet';
   }
   family.addEventListener('change',update);origin.addEventListener('change',show);update();
-  return {family,origin,custom,values,weights,color,update,show,parameters:()=>inputs.map(control=>control.valueAsNumber),
+  return {family,origin,custom,values,weights,color,update,show,box:parameters,parameters:()=>inputs.map(control=>control.valueAsNumber),
    capture(){return {family:family.value,origin:origin.value,custom:custom.value,values:values.value,weights:weights.value,
     color:color.value,parameters:inputs.map(control=>control.value)};},
    restore(saved){
@@ -176,7 +207,6 @@ export function createProbabilityWorkspace({document,api,authorize,getOwner=()=>
  const exportActions=disclosure('Export and worksheet');
  const simulationOptions=disclosure('Generate sample data');
  const resultTools=element('div');resultTools.className='pp-probability-actions';
- const saveActions=element('div');saveActions.className='pp-probability-actions';
  const sampleSize=input(simulation,'Sample size','number',100),seed=input(simulation,'Random seed','number',42);
  simulation.prepend(element('legend','Simulation from distribution A'));
  const makeSample=element('button','Generate sample worksheet');makeSample.type='button';simulation.append(makeSample);
@@ -202,13 +232,16 @@ export function createProbabilityWorkspace({document,api,authorize,getOwner=()=>
  summaryToggle.addEventListener('click',()=>{showSummary(summary.hidden);saveFormatting();});
  const runActions=element('div');runActions.className='pp-probability-actions';
  runActions.append(run,discard,cancel);
- analysis.append(worksheet,primary,secondary,spec);
+ analysis.append(worksheet,primary,secondary,spec,shadowing);
  runActions.classList.add('pp-plot-setup-footer');
  form.append(analysis,formatting,runActions);
  exportActions.append(actions);simulationOptions.append(simulation);
- resultTools.append(summaryToggle,saveActions,exportActions,simulationOptions,sizing.controls);
+ resultTools.append(summaryToggle,exportActions,simulationOptions,sizing.controls);
  const settingsPanel=element('div');settingsPanel.className='pp-probability-settings';settingsPanel.hidden=Boolean(host);settingsPanel.append(form);
- result.append(status,sizing.viewport,resultTools,summary);dashboard.append(settingsPanel,result);root.append(dashboard);
+ dashboard.append(settingsPanel);
+ if(setup)runActions.before(status);
+ else{result.append(status,pickShift,sizing.viewport,resultTools,summary);dashboard.append(result);}
+ root.append(dashboard);
  const settingsSidebar=addSettingsSidebar({document,container:settingsPanel,content:form});
  const groupColors=new Map(),modelColors=['#126d8a','#a04924'];
  const numeric=control=>Number.isFinite(control.valueAsNumber)?control.valueAsNumber:undefined;
@@ -255,7 +288,7 @@ export function createProbabilityWorkspace({document,api,authorize,getOwner=()=>
  const controlsByKey={mode,operation,curve,query,argumentsInput,upper,fit,measure,group,theme,xMin,xMax,width,height,label,
   specLower,specUpper,confidence,groupLayout,activeGroup,sharedAxes,legendMode,legendPosition,legendOrder,yMin,yMax,xStep,yStep,
   decimals,ratio,observedWidth,modelWidth,probe,showAreas,showAreaLabels,showAllAreas,...areaColors,shading,
-  exportWidth,exportHeight,exportScale,exportBackground,exportLegend,exportSummary,sampleSize,seed};
+  exportWidth,exportHeight,exportScale,exportBackground,exportLegend,exportSummary,sampleSize,seed,...shadowControls};
  const settings=()=>Object.fromEntries(Object.entries(controlsByKey).map(([key,control])=>
   [key,control.type==='checkbox'?control.checked:control.value]));
  function capture(){
@@ -277,7 +310,7 @@ export function createProbabilityWorkspace({document,api,authorize,getOwner=()=>
  }
  function restoreSettings(request,source){
   const saved=normalizeProbabilityResult(request);
-  adopt(source);
+  adopt(source);solutionChoices();
   for(const [key,value] of Object.entries(saved.settings)){
    if(key==='activeGroup')continue;
    const control=controlsByKey[key];
@@ -322,13 +355,23 @@ export function createProbabilityWorkspace({document,api,authorize,getOwner=()=>
  });
  const observed=()=>['empirical','observed'].includes(mode.value);
  const theoretical=()=>mode.value!=='empirical';
+ const shadowed=()=>mode.value==='shadow';
  const pair=()=>['compare','vary'].includes(mode.value);
- function hasColumnQuery(){return query.value==='column'&&!observed()&&mode.value!=='region';}
+ function hasColumnQuery(){return query.value==='column'&&!observed()&&!shadowed()&&mode.value!=='region';}
  function update(){
   for(const control of form.querySelectorAll('input,select,textarea'))control.disabled=running;
-  spec.hidden=!observed();
+  const shadow=shadowed();
+  spec.hidden=!observed()&&!shadow;confidence.parentElement.hidden=shadow;
+  specTitle.textContent=shadow?'Specification limits':'Empirical estimates and specification limits';
+  shadowing.hidden=shadowLook.hidden=!shadow;
+  for(const control of [operation,curve,probe])control.parentElement.hidden=shadow;
+  probeReadout.hidden=shadow;
+  // A discrete distribution cannot slide by any amount.
+  for(const item of first.family.options)item.disabled=item.hidden=shadow&&!canShadow(item.value);
+  if(shadow&&!canShadow(first.family.value)){first.family.value='normal';first.update();}
+  if(shadowTarget.value!==''&&Number(shadowTarget.value)>=.5&&Number(shadowTarget.value)<=25)shadowSlider.value=shadowTarget.value;
   groups.hidden=!observed();
-  regions.hidden=!theoretical()||!areaOperations.includes(operation.value);
+  regions.hidden=shadow||!theoretical()||!areaOperations.includes(operation.value);
   shading.parentElement.hidden=!showAreas.checked;
   primary.hidden=!theoretical();secondary.hidden=!pair();
   second.family.disabled=running||mode.value==='vary';
@@ -341,12 +384,16 @@ export function createProbabilityWorkspace({document,api,authorize,getOwner=()=>
   middleAreaColor.parentElement.hidden=!allRegions&&operation.value!=='between';
   upperAreaColor.parentElement.hidden=!allRegions&&!['right','outside'].includes(operation.value);
   const useQuery=hasColumnQuery();
-  const canFit=mode.value==='observed'&&Boolean(distributionDefinition(first.family.value));
+  // A column of measurements means little on a curve with typed parameters, so these modes can fit it as well.
+  const fitQuery=useQuery&&mode.value!=='vary'&&!['hypergeometric','custom-discrete'].includes(first.family.value);
+  const canFit=shadow||fitQuery||mode.value==='observed'&&Boolean(distributionDefinition(first.family.value));
   fit.parentElement.hidden=!canFit;fit.disabled=running||!canFit;
-  query.parentElement.hidden=observed()||mode.value==='region';upper.parentElement.hidden=!region;
-  worksheet.hidden=!useQuery&&!observed();group.parentElement.hidden=!observed();
-  argumentsInput.parentElement.hidden=useQuery;
-  interpretation.textContent=operation.value==='between'?'Between reports P(lower < X ≤ upper).':
+  // The numbers come from the data, so the ones typed for another chart would mislead.
+  first.box.hidden=(shadow||fitQuery)&&fit.checked;
+  query.parentElement.hidden=shadow||observed()||mode.value==='region';upper.parentElement.hidden=shadow||!region;
+  worksheet.hidden=!useQuery&&!observed()&&!shadow;group.parentElement.hidden=!observed();
+  argumentsInput.parentElement.hidden=shadow||useQuery;
+  interpretation.textContent=shadow?'A what-if simulation: where must the process mean be for a chosen percentage to fall outside the specification limits?':operation.value==='between'?'Between reports P(lower < X ≤ upper).':
    operation.value==='outside'?'Outside reports P(X ≤ lower) + P(X > upper).':
    operation.value==='quantile'?'Enter probabilities from 0 to 1. Empirical and discrete results use the first value whose cumulative probability reaches the input.':'';
   run.disabled=!ready||running;cancel.hidden=!running;
@@ -355,6 +402,8 @@ export function createProbabilityWorkspace({document,api,authorize,getOwner=()=>
  }
  form.addEventListener('change',event=>{
   if(event.target===mode&&mode.value==='region')operation.value='left';
+  if(event.target===query&&query.value==='column')fit.checked=true;
+  if(event.target===mode&&shadowed()){fit.checked=true;if(!editing)showSummary(true);}
   if(event.target===operation&&operation.value==='pdf'&&observed())curve.value='cdf';
   update();
  });
@@ -367,7 +416,7 @@ export function createProbabilityWorkspace({document,api,authorize,getOwner=()=>
   endEdit({restoreFocus:false});
   revision++;running=false;output=null;committed=null;restoring=false;restoreGroup=null;renderer?.purge(plot);plot.replaceChildren();
   sizing.load(null);
-  actions.replaceChildren();saveActions.replaceChildren();summary.replaceChildren();summaryToggle.hidden=true;probeReadout.textContent='';status.textContent='';update();
+  actions.replaceChildren();summary.replaceChildren();summaryToggle.hidden=pickShift.hidden=true;probeReadout.textContent='';status.textContent='';update();
  }
  cancel.addEventListener('click',()=>editing?discardEdit():clear());
  function adopt(next){
@@ -426,7 +475,50 @@ export function createProbabilityWorkspace({document,api,authorize,getOwner=()=>
   if(empirical.length||mixed||curve.value==='cdf')return 'cdf';
   return 'pdf';
  }
+ // Solved again for every drawing, so that a new target or limit shows at once.
+ function solve(data){
+  const lower=numeric(specLower)??null,upperLimit=numeric(specUpper)??null,[model]=data.models;
+  const {solutions,minimum}=solveShadow(model,{tail:shadowTail.value,target:(numeric(shadowTarget)??NaN)/100,lower,upper:upperLimit});
+  return {model,sample:data.sample,lower,upper:upperLimit,solutions,minimum,solution:pickSolution(solutions,shadowSolution.value),tail:shadowTail.value,target:numeric(shadowTarget)/100};
+ }
+ function shadowChart(data){
+  const plan=solve(data),overrides=pickedTheme?.overrides??{},template=createPlotlyThemeTemplate(theme.value||undefined,overrides);
+  const paper=template.layout.plot_bgcolor,mark=(control,initial)=>control.value===initial?markColor(initial,paper):control.value;
+  const bins=numeric(shadowBins);
+  if(bins!==undefined&&!(Number.isInteger(bins)&&bins>=1&&bins<=200))throw new RangeError('Enter 1 to 200 histogram bins, or leave it blank.');
+  const minY=numeric(yMin),maxY=numeric(yMax);
+  if(minY!==undefined&&maxY!==undefined&&minY>=maxY)throw new RangeError('Chart Y minimum must be less than the maximum.');
+  const places=numeric(decimals)===undefined?Math.max(0,shadowPlaces(modelMoments(plan.model).sd)):tickPlaces();
+  const {adaptive,graph,chartWidth,manualHeight,fixedWidth,...size}=frame(places);
+  // In a narrow chart the legend goes below. It gets its own room instead of the curves'.
+  const chartHeight=size.chartHeight+(chartWidth<520&&manualHeight===undefined&&numeric(height)===undefined&&ratio.value==='auto'?120:0);
+  const xaxis={},yaxis=minY!==undefined||maxY!==undefined?{range:[minY??0,maxY??null]}:{rangemode:'tozero'};
+  Object.assign(xaxis,axisTickStyle(xaxis,chartWidth,adaptive),{tickformat:'.'+places+'~f'});
+  Object.assign(yaxis,axisTickStyle(yaxis,chartHeight,adaptive,true),{tickformat:'.3~g'});
+  const base=numeric(modelWidth)??overrides.lineWidth??2.5;
+  const drawn=shadowFigure({...plan,name:data.name,width:chartWidth,range:[numeric(xMin),numeric(xMax)],xaxis,yaxis,
+   look:{showShadow:showShadow.checked,showOriginal:showOriginalFit.checked,showHistogram:showHistogram.checked,bins:bins??null,dash:shadowStyle.value,
+    width:numeric(shadowWidth)??base,originalWidth:base,opacity:Math.min(1,Math.max(0,numeric(shadowOpacity)??.12))},
+   colors:{original:mark(first.color,modelColors[0]),shadow:mark(shadowColor,SHADOW_DEFAULTS.shadowColor),rejected:shadowRejectedColor.value,
+    limit:markColor(shadowRejectedColor.value,paper),histogram:markColor('#6b7f99',paper)}});
+  const entries=drawn.traces.filter(trace=>trace.showlegend!==false);
+  const layout={template,height:chartHeight,autosize:!fixedWidth,...(fixedWidth?{width:chartWidth}:{}),
+   margin:{l:63,r:18,t:(label.value.trim()?82:58)+(chartWidth<520?16:0),b:58},title:{text:plotText(label.value.trim())},barmode:'overlay',...drawn.layout,
+   showlegend:showChartLegend(graph,entries.length),legend:plotlyLegendOptions(graph,chartWidth,entries)};
+  return {layout,traces:orderPlotlyLegend(drawn.traces,graph),plan,summary:drawn.summary,message:shadowMessage({...plan,summary:drawn.summary})};
+ }
+ function frame(places){
+  const adaptive={xStep:numeric(xStep)||undefined,yStep:numeric(yStep)||undefined,decimals:places,
+   legend:legendMode.value==='auto'?undefined:legendMode.value,
+   legendPosition:legendPosition.value==='auto'?undefined:legendPosition.value,legendOrder:legendOrder.value};
+  const manualWidth=Number.parseInt(canvas.style.getPropertyValue('--pp-chart-width'),10)||chartSize?.width;
+  const available=canvas.clientWidth||680,chartWidth=manualWidth??Math.min(available,numeric(width)??available);
+  const manualHeight=explicitChartHeight(plot)??chartSize?.height;
+  const chartHeight=manualHeight??numeric(height)??(ratio.value==='auto'?410:Math.max(260,Math.round(chartWidth/Number(ratio.value))));
+  return {adaptive,graph:{formatting:{adaptive}},manualHeight,chartWidth,chartHeight,fixedWidth:manualWidth!==undefined||numeric(width)!==undefined};
+ }
  function figure(data){
+  if(data.shadow)return shadowChart(data);
   const {models,empirical,op,args,cutoff}=data;
   const split=['between','outside'].includes(op);
   const allRegions=split&&showAllAreas.checked;
@@ -508,14 +600,7 @@ export function createProbabilityWorkspace({document,api,authorize,getOwner=()=>
   const range=Number.isFinite(lo)||Number.isFinite(hi)?[Number.isFinite(lo)?lo:null,Number.isFinite(hi)?hi:null]:null;
   const minY=numeric(yMin),maxY=numeric(yMax);
   if(minY!==undefined&&maxY!==undefined&&minY>=maxY)throw new RangeError('Chart Y minimum must be less than the maximum.');
-  const adaptive={xStep:numeric(xStep)||undefined,yStep:numeric(yStep)||undefined,decimals:places,
-   legend:legendMode.value==='auto'?undefined:legendMode.value,
-   legendPosition:legendPosition.value==='auto'?undefined:legendPosition.value,legendOrder:legendOrder.value};
-  const graph={formatting:{adaptive}};
-  const manualWidth=Number.parseInt(canvas.style.getPropertyValue('--pp-chart-width'),10)||chartSize?.width;
-  const available=canvas.clientWidth||680,chartWidth=manualWidth??Math.min(available,numeric(width)??available);
-  const manualHeight=explicitChartHeight(plot)??chartSize?.height;
-  const chartHeight=manualHeight??numeric(height)??(ratio.value==='auto'?410:Math.max(260,Math.round(chartWidth/Number(ratio.value))));
+  const {adaptive,graph,manualHeight,chartWidth,chartHeight,fixedWidth}=frame(places);
   const xaxis={title:{text:'Value'},...(range?{range}:{})};
   const yaxis={title:{text:metric==='cdf'?'Cumulative probability':'Density or probability mass'},rangemode:'tozero',
    ...(metric==='cdf'?{range:[0,1]}:{})};
@@ -535,7 +620,6 @@ export function createProbabilityWorkspace({document,api,authorize,getOwner=()=>
    type:'line',xref:x,yref:y+' domain',x0:value,x1:value,y0:0,y1:1,
    line:{dash:index===bands.length?'dash':'dot',color:template.layout.font?.color??'#555'},
   }));
-  const fixedWidth=manualWidth!==undefined||numeric(width)!==undefined;
   const layout={template,height:chartHeight,autosize:!fixedWidth,...(fixedWidth?{width:chartWidth}:{}),
    margin:{l:63,r:18,t:label.value.trim()?54:35,b:58},
    title:{text:plotText(label.value.trim())},xaxis,yaxis,barmode:'overlay',shapes:guides('x','y')};
@@ -594,6 +678,13 @@ export function createProbabilityWorkspace({document,api,authorize,getOwner=()=>
   });
  }
  function report(data,chart){
+  pickShift.hidden=!data.shadow||chart.plan.solutions.length<2;
+  if(data.shadow){
+   const {solutions}=chart.plan,{places,mean}=chart.summary;
+   solutionChoices(solutions.map(({shift})=>(Number.isFinite(mean)?'Mean '+amount(mean+shift,places)+' · ':'')+'shift '+signed(shift,places)+' '+direction(shift).toLowerCase()));
+   makeShadowTable(data,chart);status.textContent=chart.message+(data.fitted?'':' The curve uses the parameters you entered, not a fit.');
+   return;
+  }
   status.textContent=data.message+(chart.wide?' Wide discrete support uses a sampled cumulative curve. Narrow X bounds to show individual masses.':'');
  }
  for(const control of [exportWidth,exportHeight,exportScale,exportBackground,exportLegend,exportSummary,sampleSize,seed])
@@ -601,7 +692,13 @@ export function createProbabilityWorkspace({document,api,authorize,getOwner=()=>
  formatting.addEventListener('toggle',saveFormatting);
  const visual=[theme,xMin,xMax,width,height,label,first.color,second.color,groupLayout,activeGroup,sharedAxes,
   legendMode,legendPosition,legendOrder,yMin,yMax,xStep,yStep,decimals,ratio,observedWidth,modelWidth,groupColor,showAreas,showAreaLabels,
-  showAllAreas,...Object.values(areaColors),shading,probe];
+  showAllAreas,...Object.values(areaColors),shading,probe,...Object.values(shadowControls)];
+ for(const control of [specLower,specUpper])control.addEventListener('change',()=>{if(output?.shadow)redraw();});
+ let sliding;
+ shadowSlider.addEventListener('input',()=>{
+  shadowTarget.value=shadowSlider.value;browser.clearTimeout(sliding);
+  sliding=browser.setTimeout(()=>{saveFormatting();redraw();},60);
+ });
  for(const control of visual)control.addEventListener('change',()=>{
   if(control===decimals&&decimals.value!=='')decimals.value=String(tickPlaces());
   const key=output?.empirical[Number(activeGroup.value)]?.label;
@@ -615,13 +712,14 @@ export function createProbabilityWorkspace({document,api,authorize,getOwner=()=>
  });
  reset.addEventListener('click',()=>{
   for(const control of [...visual,exportWidth,exportHeight,exportScale,exportBackground,exportLegend,exportSummary]){
-   if(control===activeGroup)continue;
+   if([activeGroup,shadowTail,shadowTarget,shadowSolution].includes(control))continue;
    if(control.tagName==='SELECT')control.selectedIndex=0;
-   else if(control.type==='checkbox')control.checked=control===showAreas;
+   else if(control.type==='checkbox')control.checked=[showAreas,showShadow,showOriginalFit,showHistogram].includes(control);
    else if(control===first.color||control===second.color)control.value=modelColors[control===first.color?0:1];
    else if(control.type!=='color')control.value='';
   }
   for(const [key,control] of Object.entries(areaColors))control.value=PROBABILITY_AREA_COLORS[key];
+  shadowColor.value=SHADOW_DEFAULTS.shadowColor;shadowRejectedColor.value=SHADOW_DEFAULTS.shadowRejectedColor;
   theme.value=DEFAULT_THEME_ID;pickedTheme=null;renderThemePicker();groupColors.clear();canvas.style.width='';chartSize=null;
   sizing.load(output?'probability':null);update();saveFormatting();redraw();
  });
@@ -636,6 +734,38 @@ export function createProbabilityWorkspace({document,api,authorize,getOwner=()=>
   const next=explicitChartHeight(plot);
   if(output&&next!==null&&plot.layout?.height!==next)redraw();
  });
+ function tableOf(caption,headers,rows){
+  const table=element('table'),head=element('thead'),line=element('tr'),body=element('tbody');table.className='pp-shadow-table';
+  table.append(element('caption',caption),head,body);head.append(line);
+  for(const name of headers){const th=element('th',name);th.scope='col';line.append(th);}
+  for(const [name,...cells] of rows){
+   const tr=element('tr'),th=element('th',name);th.scope='row';tr.append(th,...cells.map(value=>element('td',value)));body.append(tr);
+  }
+  return table;
+ }
+ function makeShadowTable(data,{plan,summary:numbers}){
+  const {solutions,solution}=plan,{places,mean,shift}=numbers,cards=element('dl');cards.className='pp-shadow-cards';
+  for(const [name,value,note] of [['Original mean',amount(mean,places),''],['Required new mean',solution?amount(mean+shift,places):'Not possible',''],
+   ['Required mean shift',solution?signed(shift,places):'Not possible',solution?direction(shift):'']]){
+   const card=element('div');card.append(element('dt',name),element('dd',value+(note?' · '+note:'')));cards.append(card);
+  }
+  const headers=['Statistic','Observed data','Original fit','Shadow'],cell=(kind,value)=>value===null||value===undefined?'—':kind==='share'?percentCell(value):amount(value,places);
+  const change=['Mean shift','—','—',solution?signed(shift,places)+' · '+direction(shift):'—'];
+  const rows=numbers.rows.map(({name,kind,items})=>[name,...items.map(value=>cell(kind,value))]);rows.splice(1,0,change);
+  summary.replaceChildren(cards,tableOf('Distribution Shadowing · '+data.name+' · '+data.models[0].label+' · n = '+data.sample.n.toLocaleString(),headers,rows));
+  const several=['Solution','New mean','Shift','Below LSL (%)','Above USL (%)','Total (%)'];
+  if(solutions.length>1)summary.append(tableOf('Shifts that reach the target',several,solutions.map((item,i)=>[(i+1)+(item===solution?' (shown)':''),amount(item.mean,places),signed(item.shift,places)+' · '+direction(item.shift),
+   percentCell(item.tails.below),percentCell(item.tails.above),percentCell(item.tails.total)])));
+  const model=data.models[0],definition=catalog.get(model.id);
+  summary.append(element('p',(data.fitted?'Fitted ':'Entered ')+model.label+': '+definition.parameters.map((item,i)=>item.label+' '+Number(model.values[i].toPrecision(6))).join(', ')+'.'));
+  summaryToggle.hidden=false;
+  const exact=(kind,value)=>value===null||value===undefined||!Number.isFinite(value)?null:kind==='share'?value*100:value;
+  const precise=numbers.rows.map(({name,kind,items})=>[name,...items.map(value=>exact(kind,value))]);precise.splice(1,0,['Mean shift',null,null,shift]);
+  resultActions(data,{file:'distribution-shadowing',tables:[['Summary CSV','distribution-shadowing.csv',headers,precise],
+   ...(solutions.length>1?[['Shifts CSV','distribution-shadowing-shifts.csv',several,solutions.map((item,i)=>[i+1,item.mean,item.shift,...['below','above','total'].map(key=>100*item.tails[key])])]]:[])],
+   sheet:{name:'Distribution Shadowing',columns:headers.map((name,i)=>({name,type:i?'number':'text'})),rows:precise},
+   lines:()=>[status.textContent]});
+ }
  function makeTable(data){
   const headers=['Input',...(data.hasRowNumbers?['Source row']:[]),'Series','Estimate','Usable rows','Excluded rows','Observed − theoretical A',
    ...(data.confidence?['Empirical CI lower','Empirical CI upper']:[])];
@@ -662,23 +792,24 @@ export function createProbabilityWorkspace({document,api,authorize,getOwner=()=>
    summary.append(specs);
   }
   summaryToggle.hidden=false;
-  actions.replaceChildren();saveActions.replaceChildren();
-  const action=(name,fn,parent=actions)=>{const button=element('button',name);button.type='button';button.addEventListener('click',fn);parent.append(button);};
-  const csv=(name,headers,values)=>{
+  const estimateIndex=headers.indexOf('Estimate');
+  resultActions(data,{file:'probability-distributions',tables:[['Full data CSV','probability-distributions.csv',headers,rows],
+   ['Displayed calculations CSV','probability-distributions-displayed.csv',headers,rows.slice(0,200)],
+   ...(data.specRows.length?[['Specification limits CSV','probability-specification-limits.csv',specHeaders,data.specRows]]:[])],
+   sheet:{name:'Probability calculations',columns:[...headers.map(name=>({name,type:name==='Series'?'text':'number'})),{name:'Estimate status',type:'text'}],
+    get rows(){return rows.map(row=>[...headers.map((name,i)=>name==='Series'?String(row[i]):Number.isFinite(row[i])?row[i]:null),
+     typeof row[estimateIndex]==='string'?row[estimateIndex]:null]);}},
+   lines:()=>[data.message,...data.specRows.map(row=>row[0]+' · Observed outside '+(Number.isFinite(row[5])?format(row[5])+'%':'—')+
+    ' · Theoretical outside '+(Number.isFinite(row[6])?format(row[6])+'%':'—'))]});
+ }
+ function resultActions(data,{file,tables,sheet,lines}){
+  actions.replaceChildren();
+  const action=(name,fn)=>{const button=element('button',name);button.type='button';button.addEventListener('click',fn);actions.append(button);};
+  for(const [name,filename,headers,values] of tables)action(name,()=>{
    if(output!==data)return;
    const safe=value=>typeof value==='string'&&/^\s*[=+@-]/u.test(value)?"'"+value:value;
-   download(name,[headers,...values].map(row=>row.map(value=>csvCell(safe(value))).join(',')).join('\r\n'));
-  };
-  if(onRecord)action('Save chart to Results',async()=>{
-   await drawQueue.catch(()=>{});
-   if(output!==data||!committed)return;
-   saveFormatting();
-   const id=onRecord(committed);
-   if(!id)status.textContent='This project already has the maximum number of saved results.';
-  },saveActions);
-  action('Full data CSV',()=>csv('probability-distributions.csv',headers,rows));
-  action('Displayed calculations CSV',()=>csv('probability-distributions-displayed.csv',headers,rows.slice(0,200)));
-  if(data.specRows.length)action('Specification limits CSV',()=>csv('probability-specification-limits.csv',specHeaders,data.specRows));
+   download(filename,[headers,...values].map(row=>row.map(value=>csvCell(safe(value))).join(',')).join('\r\n'));
+  });
   action('Save results to new worksheet',async()=>{
    const token=revision;
    if(output!==data||running)return;
@@ -686,12 +817,8 @@ export function createProbabilityWorkspace({document,api,authorize,getOwner=()=>
    try{
     const allowed=await authorize();
     if(output!==data||token!==revision||!allowed())return;
-    const estimateIndex=headers.indexOf('Estimate');
-    const columns=[...headers.map(name=>({name,type:name==='Series'?'text':'number'})),{name:'Estimate status',type:'text'}];
-    const rows=data.rows.map(row=>[...headers.map((name,i)=>name==='Series'?String(row[i]):Number.isFinite(row[i])?row[i]:null),
-     typeof row[estimateIndex]==='string'?row[estimateIndex]:null]);
     const source=data.source?{kind:'derived',parentDatasetId:data.source.id,parentVersion:data.source.version}:{kind:'manual'};
-    await api.register({name:'Probability calculations',columns,rows,source},{registrationKey:browser.crypto.randomUUID()});
+    await api.register({name:sheet.name,columns:sheet.columns,rows:sheet.rows,source},{registrationKey:browser.crypto.randomUUID()});
     if(token===revision)status.textContent='Saved calculations to a new worksheet.';
    }catch(error){if(token===revision)status.textContent=error.message;}
    finally{if(token===revision){running=false;update();}}
@@ -706,13 +833,10 @@ export function createProbabilityWorkspace({document,api,authorize,getOwner=()=>
     const drawn=lightPicture(plot,()=>figure(data));
     Object.assign(drawn.layout,{width:plot.clientWidth||680,height:plot.clientHeight||410});
     const raw=await renderer.toImage(drawn,{format:styled?'svg':type});
-    const summaryLines=settings.exportSummary==='include'?[
-     data.message,...data.specRows.map(row=>row[0]+' · Observed outside '+(Number.isFinite(row[5])?format(row[5])+'%':'—')+
-      ' · Theoretical outside '+(Number.isFinite(row[6])?format(row[6])+'%':'—')),
-    ]:[];
+    const summaryLines=settings.exportSummary==='include'?lines():[];
     const href=styled?await customizeChartImage(document,raw,type,settings,summaryLines,chartLegendEntries(plot),{legendTitle:data.legendTitle}):raw;
     if(output!==data)return;
-    const link=element('a');link.href=href;link.download='probability-distributions.'+type;link.click();
+    const link=element('a');link.href=href;link.download=file+'.'+type;link.click();
    }catch(error){if(output===data)status.textContent=error.message;}
   });
  }
@@ -743,7 +867,7 @@ export function createProbabilityWorkspace({document,api,authorize,getOwner=()=>
   const lower=hasEmpirical?numeric(specLower)??null:null;
   const limit=hasEmpirical?numeric(specUpper)??null:null;
   running=true;
-  if(!editing){output=null;actions.replaceChildren();saveActions.replaceChildren();summary.replaceChildren();summaryToggle.hidden=true;}
+  if(!editing){output=null;actions.replaceChildren();summary.replaceChildren();summaryToggle.hidden=true;}
   status.textContent='Calculating…';update();
   try{
    if(lower!==null&&limit!==null&&lower>limit)throw new RangeError('Lower specification limit cannot exceed the upper limit.');
@@ -756,6 +880,12 @@ export function createProbabilityWorkspace({document,api,authorize,getOwner=()=>
     return true;
    };
    if(!await permitted())return;
+   if(scheme==='shadow'){
+    if(!measurement)throw new RangeError('Choose the measurement column under Active worksheet.');
+    const [values]=await readColumns([measurement],current)??[];
+    if(!values||!await permitted())return;
+    return await finishShadow(empiricalDistributions(values)[0],settings[0],fitWorksheet,source,measurement,permitted,current);
+   }
    const columns=hasEmpirical||useQuery?await readColumns([measurement,...(hasEmpirical&&groupBy?[groupBy]:[])],current):[];
    if(!await permitted())return;
    const empirical=hasEmpirical?empiricalDistributions(columns[0],columns[1]):[];
@@ -763,7 +893,15 @@ export function createProbabilityWorkspace({document,api,authorize,getOwner=()=>
    let fitted=false;
    for(const [modelIndex,{control,id,parameters}] of settings.entries()){
     let values=parameters;
-    if(fitWorksheet&&modelIndex===0){
+    if(fitWorksheet&&modelIndex===0&&useQuery){
+     status.textContent='Fitting distribution A to the selected column…';
+     values=await fitColumn(empiricalDistributions(columns[0])[0],id,async()=>{
+      if(!await permitted())throw new Error('Calculation cancelled.');
+      await new Promise(resolve=>browser.setTimeout(resolve,0));
+     });
+     if(!await permitted())return;
+     fitted=true;
+    }else if(fitWorksheet&&modelIndex===0){
      status.textContent='Fitting distribution A to the selected measurement column…';
      const model=await fitDistribution(empirical[0].points,id,async()=>{
       if(!await permitted())throw new Error('Calculation cancelled.');
@@ -818,26 +956,66 @@ export function createProbabilityWorkspace({document,api,authorize,getOwner=()=>
     hasRowNumbers:useQuery,source:hasEmpirical||useQuery||controls.some(control=>control.family.value==='custom-discrete'&&control.origin.value==='worksheet')?source:null,confidence:level,spec:{lower,upper:limit},specRows};
    data.message=rows.length.toLocaleString()+(rows.length===1?' calculation.':' calculations.')+
     (data.metric==='cdf'&&curve.value==='pdf'?' CDF used to keep series comparable.':'')+
-    (fitted?' Distribution A is fitted to these same observations. Differences are descriptive.':'')+
+    (fitted&&useQuery?' Distribution A is fitted to '+source.columns.find(column=>column.id===measurement).name+': '+catalog.get(models[0].id).parameters.map((item,i)=>item.label.toLowerCase()+' '+Number(models[0].values[i].toPrecision(5))).join(', ')+'.':
+     fitted?' Distribution A is fitted to these same observations. Differences are descriptive.':
+     useQuery?' The curve uses the parameters you entered. It is not fitted to the column.':'')+
     (scheme==='observed'&&op==='pdf'&&!models[0].discrete?' Observed point mass and theoretical density use different units.':'');
-   const next=capture(),chart=figure(data);
-   const engine=await loadPlotly(document);
-   if(!await permitted())return;
-   drawQueue=drawQueue.catch(()=>{}).then(async()=>{
-    if(!await permitted())return;
-    renderer=engine;
-    await renderer.react(plot,chart.traces,chart.layout,{responsive:true,displaylogo:false,modeBarButtonsToRemove:['toImage']});
-    if(!await permitted()){renderer.purge(plot);return;}
-    committed=next;
-    output=data;sizing.load('probability',chartSize);makeTable(data);
-    report(data,chart);
-    if(!restoring)onChange?.(committed);
-    endEdit();
-   });
-   await drawQueue;
-   return current()&&output!==null;
+   return await publish(data,permitted,current);
   }catch(error){if(current())status.textContent=error.message||'Could not analyze these distributions.';return false;}
   finally{if(current()){running=false;update();}}
+ }
+ // The setup window hands the result on. The Results canvas draws it.
+ async function publish(data,permitted,current){
+  const next=capture(),chart=figure(data);
+  if(setup){
+   committed=next;
+   const id=onRecord(next);
+   status.textContent=id?'':'This project already has the maximum number of saved results.';
+   return Boolean(id);
+  }
+  const engine=await loadPlotly(document);
+  if(!await permitted())return;
+  drawQueue=drawQueue.catch(()=>{}).then(async()=>{
+   if(!await permitted())return;
+   renderer=engine;
+   await renderer.react(plot,chart.traces,chart.layout,{responsive:true,displaylogo:false,modeBarButtonsToRemove:['toImage']});
+   if(!await permitted()){renderer.purge(plot);return;}
+   committed=next;
+   output=data;sizing.load('probability',chartSize);if(!data.shadow)makeTable(data);
+   report(data,chart);
+   if(!restoring)onChange?.(committed,data.name);
+   endEdit();
+  });
+  await drawQueue;
+  return current()&&output!==null;
+ }
+ async function fitColumn({points,n},id,pause){
+  const known=distributionDefinition(id);
+  let model=known?await fitDistribution(points,id,pause):await fitAdditionalCandidate(await prepareDistributionSample(points,pause),id,pause);
+  if(!model.parameters)throw new RangeError(model.reason||'The selected distribution did not fit this column.');
+  // The same standard deviation as Capability and the probability plot: n − 1 for Normal and Lognormal.
+  if(known)model=probabilityFitModel(model,n);
+  return known?known.parameters.map(key=>model.parameters[key]):model.parameters.values;
+ }
+ async function finishShadow(sample,{id,parameters},fitted,source,measurement,permitted,current){
+  if(!sample.n)throw new RangeError('The measurement column has no usable numbers.');
+  let values=parameters;
+  if(fitted){
+   status.textContent='Fitting the distribution to the measurement column…';
+   const pause=async()=>{
+    if(!await permitted())throw new Error('Calculation cancelled.');
+    await new Promise(resolve=>browser.setTimeout(resolve,0));
+   };
+   values=await fitColumn(sample,id,pause);
+   if(!await permitted())return;
+  }
+  const data={shadow:true,models:[createProbabilityModel(id,values)],sample,empirical:[],specRows:[],fitted,source,
+   name:source.columns.find(column=>column.id===measurement)?.name??'Value'};
+  const {solution,minimum,...plan}=solve(data);
+  // In the setup window a target out of reach is corrected before there is a chart. In Results the chart stays, and says so.
+  if(setup&&!solution)throw new RangeError(shadowMessage({...plan,solution,minimum,summary:shadowSummary({...plan,solution})}));
+  selectObservedGroup([]);
+  return publish(data,permitted,current);
  }
  makeSample.addEventListener('click',async()=>{
   const data=output;
@@ -867,7 +1045,7 @@ export function createProbabilityWorkspace({document,api,authorize,getOwner=()=>
  update();
  return {root,adopt,willSelect:clear,show(state){ready=state==='ready';if(!ready){themeTicket++;listedThemes=[];pickedTheme=null;renderThemePicker();clear();adopt(null);}root.hidden=!ready;update();},
   recolor(){redraw();},
-  open(next){adopt(next);update();settingsSidebar.refresh();void loadThemes();},
+  open(next){adopt(next);if(!running)analysis.open=true;update();settingsSidebar.refresh();void loadThemes();},
   edit(){openSettings(analysis,mode);},
   format(){openSettings(formatting,theme);void loadThemes();},
   capture(){saveFormatting();return committed&&structuredClone(committed);},

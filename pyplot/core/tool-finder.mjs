@@ -17,7 +17,7 @@ const WORDS={
  'stat.quantile-regression':'percentile model','stat.quantile-saved-model':'predict',
  'graph.histogram':'distribution frequency bins normal curve','graph.boxplot':'box and whisker outliers quartiles compare groups','graph.violin':'distribution shape compare groups',
  'graph.density':'kde kernel distribution shape','graph.ecdf':'cumulative distribution','graph.probability':'normality test normal qq q-q pp anderson darling',
- 'graph.probability-distributions':'normal binomial poisson weibull calculator z score p value critical value cdf pdf area',
+ 'graph.probability-distributions':'normal binomial poisson weibull calculator z score p value critical value cdf pdf area distribution shadowing shadow shift mean target nonconformance what if yield',
  'graph.distribution-fit-comparison':'individual distribution identification best fit weibull lognormal aic anderson darling',
  'graph.create':'xy x y scatter correlation relationship','graph.scatter-3d':'three dimensional xyz',
  'graph.scatter-matrix':'pairs plot splom correlation','graph.generalized-scatter-matrix':'pairs plot ggpairs correlation','graph.correlation-heatmap':'pearson correlation matrix','graph.correlation-bubble-matrix':'pearson correlation matrix',
