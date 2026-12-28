@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {checkDoeFactorial} from './pyplot-fixtures/doe-factorial-browser.mjs';
+import {checkDoeFactorial,checkDoeResponse} from './pyplot-fixtures/doe-factorial-browser.mjs';
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { chromium, firefox, webkit } from 'playwright';
@@ -46,6 +46,7 @@ const types = { html: 'text/html', css: 'text/css', js: 'text/javascript', mjs: 
 // The longest checks come first so that the two queues finish close together.
 const featureChecks=[
   {flag:'PYPLOT_DOE_ONLY',message:'DOE factorial and screening design, power, foldover, analysis and save/reopen',run:checkDoeFactorial},
+  {flag:'PYPLOT_DOE_RESPONSE_ONLY',message:'DOE binary response, variability, CSV and save/reopen',run:checkDoeResponse},
   {flag:'PYPLOT_QUANTILE_REGRESSION_ONLY',message:'quantile regression fitting, edit, export and restore',
     run:async(...args)=>{await checkQuantileRegression(...args);await checkQuantileModel(...args);}},
   {flag:'PYPLOT_SCATTER_ONLY',message:'scatterplot create, edit, save, restore, exports, authorization and accessibility',run:checkScatterplot},

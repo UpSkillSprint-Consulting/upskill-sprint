@@ -1,6 +1,7 @@
 import {createTestForm} from './t-test-form.mjs';
 import {DOE_RUN_COLUMNS,FACTORIAL,FACTORIAL_NAME,designFamily,factorialAliases,factorialLevels,factorialSchedule,factorialWorksheet,normalizeFactorialDesign} from './doe-design.mjs';
 import {FACTORIAL_DIAGNOSTICS,factorialTerms,normalizeFactorialOptions} from './doe-factorial.mjs';
+import {DOE_RESPONSES} from './doe-response.mjs';
 import {isTMeasurement} from './two-sample-t.mjs';
 import {PB12_MAX_FACTORS,PB12_RUNS,plackettBurman12,screeningAliasCorrelations} from './doe-screening.mjs';
 
@@ -256,7 +257,13 @@ export function createDoeDesignView(config){
 
 export function createFactorialSetup(config){
  const {field,section,fill,start}=createTestForm(config,{method:FACTORIAL,name:FACTORIAL_NAME});
- const response=field('Response','',[]),count=field('Number of factors','',counts);
+ const responseSection=section('Response'),responseMode=field('Response format','',DOE_RESPONSES,responseSection);
+ const response=field('Response','',[],responseSection),count=field('Number of factors','',counts);
+ const event=field('Event value','text',null,responseSection),nonEvent=field('Non-event value','text',null,responseSection);
+ event.value='1';nonEvent.value='0';
+ const trials=field('Trial count column','',[],responseSection),measurements=field('Additional measurement columns','',[],responseSection);
+ const sampleCount=field('Measurement count column','',[],responseSection),sampleMean=field('Sample mean column','',[],responseSection);
+ measurements.multiple=true;measurements.size=5;
  const family=field('Factorial model','',[['two-level','Two-level factorial'],['general','General factorial'],['screening','Plackett–Burman screening'],['definitive','Definitive screening']]);
  const factorFields=section('Factors and levels');
  const factors=labeledFactors(config.document,field,factorFields,(_,input)=>({
@@ -280,7 +287,21 @@ export function createFactorialSetup(config){
  const inspect=field('Residual factor','',[],diagnostic);
  const predict=section('Prediction'),predictEnabled=field('Predict a new run','checkbox',null,predict);
  const predictionFields=factors.map((_,i)=>field('Prediction level for factor '+letter(i),'',[],predict));
- let dataset,custom=false,fixedFamily=false;
+ let dataset,custom=false,fixedFamily=false,responseList=null;
+ function outcome(value){
+  if(!value.trim())return null;
+  const column=dataset?.columns.find(item=>item.id===response.value);
+  if(column?.type==='boolean')return ['true','false'].includes(value.trim().toLowerCase())?value.trim().toLowerCase()==='true':null;
+  return column&&isTMeasurement(column)?Number(value):value;
+ }
+ function showResponseList(){
+  const binary=responseMode.value==='binary';
+  if(responseList===binary)return;
+  responseList=binary;
+  const current=response.value;
+  fill(response,(dataset?.columns??[]).filter(column=>binary||isTMeasurement(column)),'Choose a response');
+  if([...response.options].some(option=>option.value===current))response.value=current;
+ }
  const selected=()=>factors.slice(0,Number(count.value));
  function readings(entry){
   const id=entry.column.value,column=dataset?.columns.find(column=>column.id===id);
@@ -290,12 +311,19 @@ export function createFactorialSetup(config){
   return {id,levels:numeric&&raw.every(Boolean)?raw.map(Number):raw};
  }
  function query(selection){
-  const entries=selected().map(readings),columnIds=[response.value,...entries.map(entry=>entry.id),...[block.value,run.value].filter(Boolean)];
+  const entries=selected().map(readings),mode=responseMode.value;
+  const additional=mode==='readings'?[...measurements.selectedOptions].map(option=>option.value):
+   mode==='events'?[trials.value]:mode==='sd'?[sampleCount.value,...(sampleMean.value?[sampleMean.value]:[])]:[];
+  const responseOptions=mode==='binary'?{event:outcome(event.value),nonEvent:outcome(nonEvent.value)}:
+   mode==='events'?{trials:trials.value}:mode==='readings'?{readings:additional}:
+   mode==='sd'?{count:sampleCount.value,...(sampleMean.value?{mean:sampleMean.value}:{})}:{};
+  const columnIds=[response.value,...entries.map(entry=>entry.id),...[block.value,run.value].filter(Boolean),...additional];
   return {columnIds,selection,options:{factors:entries,blockColumnId:block.value||null,runColumnId:run.value||null,
+   ...(mode==='continuous'?{}:{responseMode:mode,responseOptions}),
    family:family.value,order:degree.value==='custom'?1:Math.min(Number(degree.value),Number(count.value)),
    ...(degree.value==='custom'?{terms:[...manual.selectedOptions].map(option=>Number(option.value))}:{}),
    ...(family.value==='definitive'?{squares:[...squares.selectedOptions].map(option=>Number(option.value))}:{}),
-   diagnostics:[...plots.selectedOptions].map(option=>option.value),...(inspect.value?{diagnosticFactor:inspect.value}:{}),
+   diagnostics:[...plots.selectedOptions].filter(option=>!option.disabled).map(option=>option.value),...(inspect.value?{diagnosticFactor:inspect.value}:{}),
    ...(predictEnabled.checked?{prediction:entries.map(({levels},i)=>{
     const value=predictionFields[i].value;
     return value==='center'?levels[0]/2+levels[1]/2:value===''?null:levels[Number(value)];
@@ -305,7 +333,10 @@ export function createFactorialSetup(config){
   adopt(next){
    dataset=next;
    const columns=next?.columns??[];
-   fill(response,columns.filter(isTMeasurement),'Choose a response');
+   responseMode.value='continuous';responseList=null;showResponseList();
+   const numeric=columns.filter(isTMeasurement);
+   fill(trials,numeric,'Choose a count column');fill(sampleCount,numeric,'Choose a count column');
+   fill(sampleMean,numeric,'None');fill(measurements,numeric);
    fill(block,columns,'None');fill(run,columns,'Use worksheet row');
    for(const entry of factors)fill(entry.column,columns,'Choose a factor');
    const recipe=next?.source.doe;fixedFamily=Boolean(recipe);custom=false;
@@ -324,6 +355,13 @@ export function createFactorialSetup(config){
    });
   },
   sync(busy){
+   const mode=responseMode.value;
+   showResponseList();
+   for(const option of plots.options)option.hidden=option.disabled=mode!=='continuous'&&
+    !['fits','order','factor','histogram'].includes(option.value);
+   for(const input of [event,nonEvent])showField(input,mode==='binary',busy);
+   showField(trials,mode==='events',busy);showField(measurements,mode==='readings',busy);
+   showField(sampleCount,mode==='sd',busy);showField(sampleMean,mode==='sd',busy);
    const general=family.value==='general',definitive=family.value==='definitive',screening=definitive||family.value==='screening';
    limitFactors(count,screening);
    for(const option of degree.options)option.hidden=option.disabled=screening&&Number(option.value)>2;
@@ -355,7 +393,7 @@ export function createFactorialSetup(config){
     for(const input of [entry.low,entry.high])showField(input,!general&&!entry.section.hidden,busy);
     showField(entry.levels,general&&!entry.section.hidden,busy);
    });
-   for(const control of [response,count,block,run,degree,confidence,plots,predictEnabled])control.disabled=busy;
+   for(const control of [responseMode,response,count,block,run,degree,confidence,plots,predictEnabled])control.disabled=busy;
    family.disabled=busy||fixedFamily;showField(curvature,!general&&!screening,busy);
    response.required=true;
   },
@@ -367,8 +405,13 @@ export function createFactorialSetup(config){
    }catch(error){return error.message;}
   },
   query:(_,selection)=>query(selection),
-  title:({result})=>result.response,
+  title:({result})=>result.mode?(DOE_RESPONSES.find(([key])=>key===result.mode)[1]+' · '+result.response):result.response,
   restore(options){
+   responseMode.value=options.responseMode??'continuous';showResponseList();
+   const output=options.responseOptions??{};
+   event.value=String(output.event??1);nonEvent.value=String(output.nonEvent??0);
+   trials.value=output.trials??'';sampleCount.value=output.count??'';sampleMean.value=output.mean??'';
+   for(const option of measurements.options)option.selected=output.readings?.includes(option.value)??false;
    response.value=options.columnIds[0];count.value=String(options.factors.length);
    block.value=options.blockColumnId??'';run.value=options.runColumnId??'';
    family.value=options.family??'two-level';degree.value=options.terms?'custom':String(options.order);

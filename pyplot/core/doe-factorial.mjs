@@ -4,6 +4,7 @@ import {createObservationValidator} from './validation-values.mjs';
 import {checkFields} from './validation-policy.mjs';
 import {yieldToEventLoop} from './ingest/yield-to-event-loop.mjs';
 import {PB12_MAX_FACTORS,screeningAliasCorrelations} from './doe-screening.mjs';
+import {computeDoeLikelihood,dispersionMode,doeResponseColumns,normalizeDoeResponse,readDoeResponse,summarizeDoeDispersion} from './doe-response.mjs';
 import {leastSquares} from './two-way-anova-model.mjs';
 import {fTail} from './anova-distributions.mjs';
 import {studentCritical,studentTail} from './scatter-fit-intervals.mjs';
@@ -35,9 +36,12 @@ export function factorialTerms(count,order){
 
 export function normalizeFactorialOptions(input,response){
  checkFields(input,['columnIds','factors','blockColumnId','runColumnId','order','confidence','curvature',
-  'family','terms','squares','diagnostics','diagnosticFactor','prediction'],'INVALID_STATISTICAL_REQUEST');
+  'family','terms','squares','diagnostics','diagnosticFactor','prediction','responseMode','responseOptions'],'INVALID_STATISTICAL_REQUEST');
  const {factors,order=2,confidence=95,curvature=true,blockColumnId=null,runColumnId=null,
-  family='two-level',terms,squares,diagnostics,diagnosticFactor,prediction}=input;
+  family='two-level',terms,squares,diagnostics,diagnosticFactor,prediction,responseMode='continuous'}=input;
+ const responseOptions=normalizeDoeResponse(responseMode,input.responseOptions);
+ if(dispersionMode(responseMode)&&family!=='two-level'&&family!=='screening')
+  invalid('Variability analysis supports two-level factorial and Plackett–Burman designs.');
  if(!['general','two-level','screening','definitive'].includes(family))invalid('Choose an available factorial design family.');
  const definitive=family==='definitive',screening=definitive||family==='screening';
  if(!Array.isArray(factors)||factors.length<2||factors.length>(screening?PB12_MAX_FACTORS:8)||
@@ -48,7 +52,7 @@ export function normalizeFactorialOptions(input,response){
   checkFields(factor,['id','levels'],'INVALID_STATISTICAL_REQUEST');
   if(!id(factor.id)||!validLevels(factor.levels,family==='general'))invalid('Specify distinct levels of one type for each factor. Two-level numeric settings must be in increasing order.');
  }
- const columnIds=[response,...factors.map(factor=>factor.id),...[blockColumnId,runColumnId].filter(value=>value!==null)];
+ const columnIds=[response,...factors.map(factor=>factor.id),...[blockColumnId,runColumnId].filter(value=>value!==null),...doeResponseColumns(responseMode,responseOptions)];
  if(!columnIds.every(id)||new Set(columnIds).size!==columnIds.length||
     !Array.isArray(input.columnIds)||input.columnIds.length!==columnIds.length||
     columnIds.some((value,index)=>input.columnIds[index]!==value))
@@ -76,7 +80,7 @@ export function normalizeFactorialOptions(input,response){
         value===(factors[i].levels[0]/2+factors[i].levels[1]/2)))))
   invalid('Choose a recorded factor level or the exact numeric center for prediction.');
  return {columnIds,factors:factors.map(({id,levels})=>({id,levels:[...levels]})),blockColumnId,runColumnId,order,confidence,
-  curvature:family==='two-level'&&curvature,...(input.family?{family}:{}),...(terms===undefined?{}:{terms:[...terms].sort((a,b)=>bits(a)-bits(b)||a-b)}),
+  ...(responseOptions?{responseMode,responseOptions}:{}),curvature:family==='two-level'&&curvature,...(input.family?{family}:{}),...(terms===undefined?{}:{terms:[...terms].sort((a,b)=>bits(a)-bits(b)||a-b)}),
   ...(squares===undefined?{}:{squares:[...squares].sort((a,b)=>a-b)}),...(diagnostics===undefined?{}:{diagnostics:[...diagnostics]}),...(diagnosticFactor===undefined?{}:{diagnosticFactor}),
   ...(prediction===undefined?{}:{prediction:[...prediction]})};
 }
@@ -91,7 +95,8 @@ export function factorialColumns(dataset,request){
  });
  return {response:items[0],factors:items.slice(1,1+request.options.factors.length),
   block:items.find(item=>item.column.id===request.options.blockColumnId),
-  run:items.find(item=>item.column.id===request.options.runColumnId)};
+  run:items.find(item=>item.column.id===request.options.runColumnId),
+  additional:doeResponseColumns(request.options.responseMode,request.options.responseOptions).map(id=>items.find(item=>item.column.id===id))};
 }
 
 const sumSquares=values=>values.reduce((total,value)=>total+value*value,0);
@@ -123,7 +128,7 @@ function factorTerm(mask,columns,factors,general){
  if(width>MAX_MODEL_COLUMNS)invalid('A term exceeds '+MAX_MODEL_COLUMNS+' model columns. Reduce the interaction order or factor levels.');
  const coefficientNames=general?indices.reduce((names,i)=>names.flatMap(prefix=>factors[i].levels.slice(0,-1)
   .map(level=>(prefix?prefix+' × ':'')+columns[i].column.name+' = '+level)),['']):[name];
- return {key:termName(mask,factors.length),name,width,names:coefficientNames,
+ return {key:termName(mask,factors.length),mask,name,width,names:coefficientNames,effectContrast:!general&&indices.length===1,
   values:row=>general?indices.reduce((values,i)=>values.flatMap(a=>contrasts(factors[i],row.codes[i]).map(b=>a*b)),[1]):
    [indices.reduce((product,i)=>product*row.codes[i],1)]};
 }
@@ -133,7 +138,9 @@ export async function computeFactorial(dataset,request,{signal,onProgress,origin
   invalid('Analyze a complete worksheet of at most '+DOE_MAX_RUNS+' runs. Worksheet filters may be applied to custom designs.');
  const {options}=request,columns=factorialColumns(dataset,request),reader=datasetReader(dataset);
  const general=options.family==='general',screening=options.family==='screening',definitive=options.family==='definitive';
- const responseCheck=createObservationValidator(columns.response.column,columns.response.column.validationPolicy??dataset.validationPolicy,reader.storedType(columns.response.index));
+ const mode=options.responseMode??'continuous',likelihood=mode!=='continuous',dispersion=dispersionMode(mode);
+ const responseChecks=[columns.response,...columns.additional].map(({column,index})=>
+  createObservationValidator(column,column.validationPolicy??dataset.validationPolicy,reader.storedType(index)));
  const recipe=dataset.source.doe;
  const schedule=recipe?factorialSchedule(recipe):null;
  const known=schedule&&new Map(schedule.runs.map(run=>[run.id,run]));
@@ -148,7 +155,7 @@ export async function computeFactorial(dataset,request,{signal,onProgress,origin
      options.factors[i].levels.some((level,j)=>level!==factorialLevels(recipe.factors[i])[j]))))
   invalid('Use the original run ID, block, and factor columns and planned levels for a generated experiment.');
  const excluded={missing:0,invalid:0,filtered:0};
- const rows=[],runIds=new Set();
+ const inputRows=[],runIds=new Set();
  for(let row=0;row<dataset.rowCount;row++){
   if(row%512===0){
    await yieldToEventLoop();
@@ -172,9 +179,24 @@ export async function computeFactorial(dataset,request,{signal,onProgress,origin
    invalid(general?'Run '+(row+1)+' contains an undeclared factor level.':
     'Run '+(row+1)+' is neither a two-level corner nor an all-factor center point.');
   const value=reader.value(row,columns.response.index);
+  const provenance={row:row+1,run,order:planned?.order??row+1,block,center,codes,settings};
+  if(likelihood){
+   const extras=columns.additional.map(item=>reader.value(row,item.index));
+   const valid=[value,...extras].map((cell,i)=>responseChecks[i](cell).state==='valid');
+   const response=readDoeResponse(mode,options.responseOptions,value,extras,valid,row+1);
+   if(response)inputRows.push({...provenance,...response});else excluded.missing++;
+   continue;
+  }
   if(value==null||value===''){excluded.missing++;continue;}
-  if(!number(value)||responseCheck(value).state!=='valid'){excluded.invalid++;continue;}
-  rows.push({row:row+1,run,order:planned?.order??row+1,block,center,codes,settings,value});
+  if(!number(value)||responseChecks[0](value).state!=='valid'){excluded.invalid++;continue;}
+  inputRows.push({...provenance,value});
+ }
+ const groups=dispersion?summarizeDoeDispersion(mode,inputRows):inputRows;
+ const rows=dispersion?groups.filter(row=>row.n>=2):groups;
+ if(dispersion){
+  excluded.insufficientMeasurements=groups.length-rows.length;
+  const zero=rows.find(row=>!(row.value>0));
+  if(zero)invalid('Worksheet row '+zero.row+' starts a variability group with zero SD. The log-variance model needs positive SDs.');
  }
  if(!rows.some(row=>!row.center))invalid('Enter valid responses at the factorial corners.','STATISTICAL_INSUFFICIENT_DATA');
  const blocks=[...new Set(rows.map(row=>row.block))];
@@ -192,8 +214,22 @@ export async function computeFactorial(dataset,request,{signal,onProgress,origin
  ];
  const parameters=terms.reduce((total,term)=>total+term.width,0);
  if(parameters>MAX_MODEL_COLUMNS)invalid('The model exceeds '+MAX_MODEL_COLUMNS+' estimable columns. Reduce the model terms or factor levels.');
+ const matrix=rows.map(row=>terms.flatMap(term=>term.values(row)));
+ if(likelihood){
+  let scenario=null;
+  if(options.prediction){
+   const settings=options.prediction,codes=coding(settings,options.factors,general),center=!general&&codes.every(code=>code===0);
+   if(codes.includes(null)||!general&&!definitive&&codes.includes(0)&&(!center||!rows.some(row=>row.center)))
+    invalid('Predict at declared factor levels or a supported center from the fit.');
+   scenario={settings,line:terms.flatMap(term=>term.key==='block'?Array(term.width).fill(0):term.values({codes,center}))};
+  }
+  const result=await computeDoeLikelihood(rows,matrix,terms,options,scenario,signal);
+  return {schemaVersion:1,request,result:{...result,mode,sourceUsed:inputRows.length,plannedRuns:dataset.rowCount,excluded,
+   response:columns.response.column.name,measurementGroups:dispersion?groups:null,
+   factors:columns.factors.map(({column},i)=>({name:column.name,levels:options.factors[i].levels}))}};
+ }
  const grand=rows.reduce((total,row)=>total+row.value,0)/rows.length;
- const y=rows.map(row=>row.value-grand),matrix=rows.map(row=>terms.flatMap(term=>term.values(row)));
+ const y=rows.map(row=>row.value-grand);
  const full=leastSquares(matrix,y);
  if(!full)invalid('These terms cannot be estimated together. Review the aliases and recorded responses, then lower the interaction order or add runs.','STATISTICAL_INSUFFICIENT_DATA');
  const dot=(a,b)=>a.reduce((total,value,i)=>total+value*b[i],0);

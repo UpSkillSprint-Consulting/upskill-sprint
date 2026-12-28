@@ -211,3 +211,91 @@ export async function checkDoeFactorial(browser,origin){
   assert.equal(await setup.getByLabel('Maximum planned runs',{exact:true}).inputValue(),'40');
  }finally{await page.close();}
 }
+
+export async function checkDoeResponse(browser,origin){
+ const page=await browser.newPage({viewport:{width:1440,height:1000}});
+ page.setDefaultTimeout(20000);
+ try{
+  await page.route('**/*',route=>new URL(route.request().url()).origin===origin?route.fallback():route.abort());
+  await page.addInitScript(()=>{
+   const user={id:'synthetic-doe-response-admin'};
+   window.UpskillAuth={getUser:()=>user,isConfigured:()=>true,onChange:listener=>listener(user),
+    getClient:()=>({rpc:async()=>({data:'administrator'})})};
+  });
+  await page.goto(origin+'/pyplot/');
+  const ui=page.locator('#pyplot-member'),toolbar=ui.locator('.pp-shell-toolbar');
+  const result=ui.locator('#pp-result-document'),menu=ui.locator('.pp-shell-menubar');
+  const setup=ui.locator('#pp-doe-design'),analysis=ui.locator('#pp-doe-factorial');
+  const close=ui.getByRole('button',{name:'Close all windows',exact:true});
+  const command=async name=>{
+   await menu.getByText('Stat',{exact:true}).press('Home');
+   await menu.getByText('DOE',{exact:true}).press('ArrowDown');
+   await menu.getByRole('button',{name,exact:true}).press('Enter');
+  };
+  await command('Create Factorial Design');
+  await setup.getByLabel('Centers per block',{exact:true}).fill('0');
+  await setup.getByLabel('Block assignment',{exact:true}).selectOption('one');
+  await setup.getByRole('checkbox',{name:'Randomize within blocks'}).uncheck();
+  await setup.getByRole('button',{name:'Create design worksheet',exact:true}).press('Enter');
+  await ui.getByText('Worksheets (1)',{exact:true}).waitFor();
+  for(let index=0;index<16;index++){
+   const value=index<8?'0':'1',cell=ui.locator('#pe-body [data-pe-position="'+index+'"][data-pe-column="9"]');
+   await cell.dblclick();
+   await ui.locator('.pp-cell-box').fill(value);
+   await ui.locator('.pp-cell-box').press('Enter');
+   await page.waitForFunction(({index,value})=>document.querySelector('#pe-body [data-pe-position="'+index+'"][data-pe-column="9"]')?.textContent===value,{index,value});
+  }
+  async function analyze(mode,confidence){
+   await command('Analyze Factorial Design');
+   await analysis.getByLabel('Response format',{exact:true}).selectOption(mode);
+   await analysis.getByLabel('Highest interaction order',{exact:true}).selectOption('1');
+   await analysis.getByLabel('Confidence level (%)',{exact:true}).fill(confidence);
+   await analysis.getByRole('button',{name:'Create Factorial Analysis',exact:true}).press('Enter');
+  }
+  const rows=name=>result.getByRole('table',{name,exact:true}).locator('tbody tr');
+  await analyze('binary','90');
+  const binary=result.getByText('Factorial Binary Response · Seal strength · 16 fitted rows or groups',{exact:true});
+  await binary.waitFor();
+  assert.deepEqual(await rows('Response totals').first().getByRole('cell').allTextContents(),['8','16','1']);
+  const binaryCoefficients=await rows('Model coefficients').allTextContents();
+  await analyze('replicates','92');
+  const variability=result.getByText('Factorial Variability Analysis · Seal strength · 8 fitted rows or groups',{exact:true});
+  await variability.waitFor().catch(async error=>{
+   throw new Error((await result.innerText()).slice(0,1500)+' | '+(await analysis.textContent()).slice(-850)+' ',{cause:error});
+  });
+  assert.equal(await rows('Measurement groups').count(),8);
+  const groups=await rows('Measurement groups').allTextContents();
+  const dispersionCoefficients=await rows('Model coefficients').allTextContents();
+  await result.getByText('Export chart',{exact:true}).click();
+  await result.getByLabel('Export format',{exact:true}).selectOption('csv');
+  const [download]=await Promise.all([page.waitForEvent('download'),result.getByRole('button',{name:'Download',exact:true}).click()]);
+  assert.match(await readFile(await download.path(),'utf8'),/"Measurement groups"/);
+  const enable=async()=>{await ui.locator('#wp-consent-check').check();await ui.locator('#wp-enable').click();};
+  await toolbar.getByRole('button',{name:'Open',exact:true}).click();
+  await ui.locator('#wp-name').fill('DOE response reference');await enable();
+  await toolbar.getByRole('button',{name:'Save',exact:true}).click();
+  await page.waitForFunction(()=>document.getElementById('wp-dirty').textContent==='Saved locally');
+  await toolbar.getByRole('button',{name:'New',exact:true}).click();await enable();
+  await ui.getByText('Actions for DOE response reference',{exact:true}).click();
+  await ui.locator('#wp-rows').getByRole('button',{name:'Open',exact:true}).click();
+  await page.waitForFunction(()=>/Project restored[.]|Project operation failed[.]/.test(document.getElementById('wp-status').textContent));
+  assert.match(await ui.locator('#wp-status').textContent(),/Project restored[.]/,await ui.locator('#wp-error').textContent());
+  if(await close.isVisible())await close.press('Enter');
+  async function verifySettings(mode,confidence){
+   await result.getByRole('button',{name:'Edit analysis',exact:true}).click();
+   const editor=result.getByRole('complementary',{name:'Edit Analyze Factorial Design',exact:true});
+   assert.equal(await editor.getByLabel('Response format',{exact:true}).inputValue(),mode);
+   assert.equal(await editor.getByLabel('Confidence level (%)',{exact:true}).inputValue(),confidence);
+   if(mode==='binary')assert.equal(await editor.getByLabel('Event value',{exact:true}).inputValue(),'1');
+   await editor.getByRole('button',{name:'Discard changes',exact:true}).click();
+  }
+  await variability.waitFor();
+  assert.deepEqual(await rows('Measurement groups').allTextContents(),groups);
+  assert.deepEqual(await rows('Model coefficients').allTextContents(),dispersionCoefficients);
+  await verifySettings('replicates','92');
+  await ui.getByRole('tab',{name:/Binary response \(0\/1 or categories\).*Seal strength/}).click();
+  await binary.waitFor();
+  assert.deepEqual(await rows('Model coefficients').allTextContents(),binaryCoefficients);
+  await verifySettings('binary','90');
+ }finally{await page.close();}
+}

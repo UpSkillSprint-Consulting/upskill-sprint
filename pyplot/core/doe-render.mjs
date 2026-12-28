@@ -2,6 +2,7 @@ import {barCsvCell} from './bar-chart-render.mjs';
 import {createPlotlyThemeTemplate} from './plotly-theme-adapter.mjs';
 import {escape,numberText,renderTTest} from './t-test-report.mjs';
 import {FACTORIAL_NAME} from './doe-design.mjs';
+import {dispersionMode} from './doe-response.mjs';
 import {FACTORIAL_DIAGNOSTICS} from './doe-factorial.mjs';
 import {createProbabilityModel,probabilityQuantile} from './probability-distributions.mjs';
 import {plotlyBounds} from './chart-axis-bounds.mjs';
@@ -18,7 +19,7 @@ function diagnosticPanels(data,colors){
   x:points.map(x),y:points.map(y),customdata:points.map(row=>[row.row]),
   hovertemplate:'Worksheet row %{customdata[0]}<br>%{x}<br>%{y:.2f}<extra></extra>'});
  const valid=rows.filter(row=>row.standardized!==null);
- const signed=result.coefficients.filter(item=>item.effect!==null&&item.t!==null);
+ const signed=result.coefficients.filter(item=>Number.isFinite(item.effect)&&Number.isFinite(item.t));
  const factorIndex=Math.max(0,request.options.factors.findIndex(({id})=>id===request.options.diagnosticFactor));
  const factor=result.factors[factorIndex];
  const guide=(value=0)=>({guide:{type:'horizontal',value}});
@@ -63,7 +64,7 @@ function diagnosticPanels(data,colors){
 
 function figure(data,graph,width,height){
  const result=data.result,theme=createPlotlyThemeTemplate(graph.presetId,graph.overrides);
- const [color]=theme.layout.colorway,terms=result.coefficients.filter(item=>item.effect!==null)
+ const [color]=theme.layout.colorway,terms=result.coefficients.filter(item=>Number.isFinite(item.effect))
   .sort((a,b)=>Math.abs(a.effect)-Math.abs(b.effect));
  const hasIntervals=terms.every(item=>item.high!==null);
  const omnibus=result.anova.filter(item=>!['block','curvature'].includes(item.key)&&item.f!==null).sort((a,b)=>a.f-b.f);
@@ -74,11 +75,11 @@ function figure(data,graph,width,height){
   }]}:{name:'Factorial term tests'+(omnibus.length?'':' · unavailable for this model'),axes:['Adjusted F statistic','Model term'],
    traces:[{type:'bar',orientation:'h',x:omnibus.map(item=>item.f),y:omnibus.map(item=>item.key),
     text:omnibus.map(item=>escape(item.name)),hovertemplate:'%{text}<br>F %{x:.2f}<extra></extra>',marker:{color}}]};
- const panels=[main,...diagnosticPanels(data,theme.layout.colorway)];
+ const panels=[result.mode?likelihoodPanel(result,color):main,...diagnosticPanels(data,theme.layout.colorway)];
  const columns=width<640||panels.length===1?1:2,rows=Math.ceil(panels.length/columns);
  const layout={template:theme,width,height:height??Math.max(420,rows*285),showlegend:false,
   paper_bgcolor:theme.layout.paper_bgcolor,plot_bgcolor:theme.layout.plot_bgcolor,
-  title:{text:escape(graph.title||'Factorial effects and diagnostics')},margin:{l:64,r:28,t:72,b:58},
+  title:{text:escape(graph.title||(result.mode?'Factorial response diagnostics':'Factorial effects and diagnostics'))},margin:{l:64,r:28,t:72,b:58},
   annotations:[],shapes:[]};
  const traces=[];
  panels.forEach(({name,axes,traces:parts,guide,categories},i)=>{
@@ -103,7 +104,10 @@ function figure(data,graph,width,height){
  return {traces,layout};
 }
 
-export function factorialCsv({result}){
+export function factorialCsv({result,request}){
+ if(result.mode)return likelihoodTables(result,request).flatMap(table=>[
+  [table.caption],table.headers,...table.rows,[],
+ ]).map(row=>row.map(barCsvCell).join(',')+'\\r\\n');
  const line=row=>row.map(value=>barCsvCell(value)).join(',')+'\r\n';
  return [
   line(['Worksheet row','Run ID','Run order','Block','Observed','Fitted','Residual','Leverage','Standardized residual','Cook’s distance',
@@ -129,6 +133,7 @@ const predictionHeaders=result=>[...result.factors.map(({name})=>name),'Fitted r
 const predictionValues=scenario=>[...scenario.settings,scenario.estimate,...scenario.confidence,...scenario.prediction,scenario.observed];
 
 export function renderFactorial(document,host,data,graph,onReady,onError,onRow){
+ if(data.result.mode)return renderLikelihood(document,host,data,graph,{onReady,onError,onRow});
  const {result,request}=data,analysis=[
   {key:'model',name:'Model',...result.model},...result.anova,
   {key:'error',name:'Error',...result.error},...(result.pure.df?[{key:'lof',name:'Lack of fit',...result.lof},{key:'pure',name:'Pure error',...result.pure}]:[]),
@@ -167,4 +172,61 @@ export function renderFactorial(document,host,data,graph,onReady,onError,onRow){
   advice:'Inspect the residuals for structure and unequal variation before interpreting the effects.',
   columnOf:()=>request.source.columnId,
  },{onReady,onError,onRow});
+}
+
+function likelihoodPanel(result,color){
+ const dispersion=dispersionMode(result.mode),label=dispersion?'standard deviation':'probability';
+ return {name:'Observed versus fitted '+label,axes:['Fitted '+label,'Observed '+label],traces:[{
+  type:'scatter',mode:'markers',x:result.diagnostics.map(row=>row.fit),y:result.diagnostics.map(row=>row.observed),
+  customdata:result.diagnostics.map(row=>[row.row]),marker:{color},
+  hovertemplate:'Worksheet row %{customdata[0]}<br>Fitted %{x:.4g}<br>Observed %{y:.4g}<extra></extra>',
+ }]};
+}
+
+function likelihoodTables(result,request){
+ const dispersion=dispersionMode(result.mode),s=result.fitSummary;
+ const tables=[
+  {caption:'Model coefficients',headers:['Term','Coefficient','SE','Z','P','CI lower','CI upper',dispersion?'SD ratio':'Odds ratio'],
+   rows:result.coefficients.map(row=>[row.name,row.estimate,row.se,row.z,row.p,row.low,row.high,
+    Number.isFinite(row.ratio)?row.ratio:null])},
+  {caption:'Goodness of fit',headers:['Groups','Residual DF','Deviance','Pearson chi-square','Pearson / DF','Approximate deviance P'],
+   rows:[[s.groups,s.df,s.deviance,s.chiSquare,s.dispersionRatio,s.approximateP]]},
+ ];
+ if(!dispersion)tables.push({caption:'Response totals',headers:['Events','Trials','Event definition'],
+  rows:[[s.events,s.trials,result.mode==='binary'?String(request.options.responseOptions.event):'Worksheet event counts']]});
+ if(result.scenario)tables.push({caption:'Prediction from this fit',
+  headers:[...result.factors.map(({name})=>name),dispersion?'Fitted SD':'Event probability','CI lower','CI upper'],
+  rows:[[...result.scenario.settings,result.scenario.estimate,...result.scenario.confidence]]});
+ if(dispersion)tables.push({caption:'Measurement groups',headers:['Source rows','Block','Count','Mean','Observed SD','Used'],
+  rows:result.measurementGroups.map(row=>[row.sourceRows.join(', '),row.block,row.n,row.mean,row.value,row.n>=2?'Yes':'No'])});
+ tables.push({caption:'Fitted values and residuals',headers:['Worksheet row','Run ID','Block','Count',
+  ...(!dispersion?['Events']:[]),'Observed','Fitted','CI lower','CI upper','Deviance residual','Pearson residual','Leverage'],
+  rows:result.diagnostics.map(row=>[row.row,row.run,row.block,row.n,...(!dispersion?[row.value]:[]),row.observed,row.fit,
+   ...row.interval,row.residual,row.pearson,row.leverage])});
+ return tables;
+}
+
+function renderLikelihood(document,host,data,graph,callbacks){
+ const {result,request}=data,dispersion=dispersionMode(result.mode);
+ const name=dispersion?'Factorial Variability Analysis':'Factorial Binary Response';
+ const tables=likelihoodTables(result,request).map(table=>({...table,rows:table.rows.map(row=>row.map((value,i)=>{
+  if(value===null)return '—';
+  if(typeof value!=='number'||['Worksheet row','Run ID','Block','Count','Events','Trials','Groups','Residual DF'].includes(table.headers[i]))return value;
+  return ['P','Approximate deviance P'].includes(table.headers[i])?probability(value):shown(value);
+ }))}));
+ const plots={...data,result:{...result,anova:[],residuals:result.diagnostics.map(row=>
+  ({...row,value:row.observed,standardized:null,cook:null}))}};
+ const report={...data,observations:{excluded:result.excluded},result:{...result,
+  conclusion:{significant:false,text:name+' · '+result.response+' · '+result.diagnostics.length+' fitted rows or groups'},
+  checks:result.warning?[{ok:false,name:'Goodness of fit',message:result.warning}]:[]}};
+ return renderTTest(document,host,report,graph,{
+  name,figure:(width,height)=>figure(plots,graph,width,height),
+  tables:{tables,method:[['Model',dispersion?'Normal-theory likelihood for sample variances, with a log variance link':'Binomial likelihood with a logit link'],
+   ['Worksheet version',request.source.version],['Confidence level',request.options.confidence+'%'],
+   ['Prediction',dispersion?'Fitted process SD and its confidence interval':'Estimated event probability and its confidence interval'],
+   ['Block setting','Predictions use zero block contrast on the model scale.']]},
+  advice:dispersion?'Measure the same response in each group under consistent conditions. Replicate mode pools rows at identical settings within a block.':
+   'Goodness of fit combines identical model predictor patterns, including blocks. Confidence intervals refer to event probabilities.',
+  columnOf:()=>request.source.columnId,
+ },callbacks);
 }
