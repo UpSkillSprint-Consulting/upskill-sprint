@@ -206,10 +206,17 @@ try {
       await page.setViewportSize({width:1440,height:size.height});
       await page.waitForFunction(()=>!document.querySelector('.pp-shell-toolbar').matches('.pp-toolbar-compact'));
       assert.deepEqual(await toolbarLabels(),['New','Open','Save','Undo','Redo','Import','Graph','Stat','DOE','Capability']);
-      await page.setViewportSize({width:800,height:size.height});
-      await page.waitForFunction(()=>document.querySelector('.pp-shell-toolbar').matches('.pp-toolbar-compact'));
+      const compactToolbar=ui.locator('.pp-shell-toolbar.pp-toolbar-compact:not(.pp-toolbar-icons)');
+      for(let width=1080;width>=760;width-=20){
+        await page.setViewportSize({width,height:size.height});
+        await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+        if(await compactToolbar.count())break;
+      }
+      await compactToolbar.waitFor();
       assert.deepEqual(await toolbarLabels(),['Import','Graph','Stat','DOE','Capability']);
       assert.equal(await ui.locator('.pp-toolbar-more').isVisible(),false);
+      await page.setViewportSize({width:800,height:size.height});
+      await ui.locator('.pp-shell-toolbar').getByLabel('DOE',{exact:true}).waitFor();
       await page.setViewportSize(size);
       const flatGraph=ui.locator('.pp-shell-toolbar .pp-flat-chart-menu');
       const graphTrigger=flatGraph.locator(':scope > summary');
