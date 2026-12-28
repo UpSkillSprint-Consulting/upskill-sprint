@@ -231,7 +231,7 @@ async function sheet(t){
 }
 test('right-click, Clean, the list, Back and the window fill a new column and colour it',async t=>{
  const x=await sheet(t);x.open(1);
- const first=x.shown();assert.deepEqual(first.slice(first.indexOf('Filter…'),first.indexOf('Filter…')+3),['Filter…','Clean ▸','Duplicate column']);
+ const first=x.shown();assert.deepEqual(first.slice(first.indexOf('Filter…'),first.indexOf('Filter…')+4),['Filter…','Quick stats ▸','Clean ▸','Duplicate column']);
  x.press('Clean ▸');assert.equal(x.menu.hidden,false,'the menu stays open');
  assert.deepEqual(x.shown(),['‹ Back','Replace missing / NA…','Winsorize…','Truncate…']);assert.equal(x.document.activeElement.textContent,'Replace missing / NA…');
  x.press('‹ Back');assert.deepEqual(x.shown(),first);assert.equal(x.document.activeElement.textContent,'Clean ▸');
@@ -259,4 +259,39 @@ test('Truncate in place, Clear highlights, and Clean is off for several columns'
  x.menu.hidden=true;const heads=x.document.querySelectorAll('#pe-head [data-pe-column-id]');
  heads[0].dispatchEvent(new x.window.MouseEvent('click',{bubbles:true}));heads[1].dispatchEvent(new x.window.MouseEvent('click',{bubbles:true,shiftKey:true}));x.open(1);
  const off=[...x.menu.querySelectorAll('button')].find(item=>item.textContent==='Clean ▸');assert.equal(off.disabled,true);assert.match(off.title,/one column/);
+});
+
+test('Quick stats gives the numbers of Descriptive Statistics, for the rows shown',async()=>{
+ const x=await fixture({rows:WALL.map((value,index)=>['H'+(index+1),value]).concat([['H11',50]])}),stats=()=>x.call('explorerStats',{...x.pin(),columnId:x.ids()[1]});
+ // The same rows through Descriptive Statistics.
+ const usual=async()=>{
+  const {descriptive}=await x.call('statisticalProfile',{...x.pin(),kind:'descriptive',columnIds:[x.ids()[1]],groupIds:[],metrics:['mean','median','sampleStdDev','q1','q3','min','max','missing','eligible'],graphs:[]}),{metrics}=descriptive.rows[0];
+  return Object.fromEntries(Object.entries({n:'eligible',mean:'mean',median:'median',sd:'sampleStdDev',q1:'q1',q3:'q3',min:'min',max:'max',missing:'missing'}).map(([to,from])=>[to,metrics[from]?.value??metrics[from]]));
+ };
+ const same=async found=>{const {other,shown,rows,...own}=found;assert.deepEqual(own,await usual());};
+ const all=await stats();assert.deepEqual([all.n,all.missing,all.other,all.shown,all.rows],[9,1,1,11,11]);
+ const numbers=[...WALL.filter(value=>typeof value==='number'),50].sort((a,b)=>a-b),mean=numbers.reduce((sum,value)=>sum+value,0)/9;
+ near(all.mean,mean);near(all.sd,Math.sqrt(numbers.reduce((sum,value)=>sum+(value-mean)**2,0)/8));assert.deepEqual([all.q1,all.median,all.q3,all.min,all.max],[numbers[2],numbers[4],numbers[6],8.1,50]);await same(all);
+ await x.act('explorerFilter',{columnId:x.ids()[1],condition:{operator:'at-most',value:'20'}});
+ const some=await stats();assert.ok(some.shown<11&&some.max<50);assert.equal(some.rows,11);await same(some);
+ const text=await fixture({rows:[['a','1'],['b','3'],['c','?'],['d',' ']],columns:[{name:'Heat',type:'text'},{name:'Load',type:'text'}]}),numbered=await text.call('explorerStats',{...text.pin(),columnId:text.ids()[1]});
+ assert.deepEqual([numbered.n,numbered.mean,numbered.missing,numbered.other],[2,2,1,1],'numbers kept as text count');
+ const none=await text.call('explorerStats',{...text.pin(),columnId:text.ids()[0]});assert.deepEqual([none.n,none.mean,none.sd],[0,null,null]);
+ const day=await fixture({rows:[['a','2026-01-02']],columns:[{name:'Heat',type:'text'},{name:'Day',type:'date'}]});await assert.rejects(day.call('explorerStats',{...day.pin(),columnId:day.ids()[1]}),/works on numbers/);
+ const {quickStatRows}=await load('column-stats');assert.deepEqual(quickStatRows({n:1,mean:1/3,median:2,sd:null,q1:1,q3:3,min:0,max:1234567.891,missing:0,other:0}),[['Mean','0.3333333'],['Median','2'],['SD','—'],['Q1','1'],['Q3','3'],['Min','0'],['Max','1234568'],['Count (N)','1'],['Missing','0']]);
+});
+test('pointing at Quick stats shows the numbers, and pointing elsewhere hides them',async t=>{
+ const x=await sheet(t);x.open(1);
+ const item=label=>[...x.menu.querySelectorAll('button')].find(button=>button.textContent===label),fly=()=>x.menu.querySelector('.pp-quick-stats'),over=button=>button.dispatchEvent(new x.window.MouseEvent('pointerover',{bubbles:true}));
+ assert.equal(fly(),null,'nothing is shown until it is asked for');
+ item('Quick stats ▸').dispatchEvent(new x.window.MouseEvent('pointerenter'));await x.until(()=>fly()?.querySelector('table'));
+ assert.match(fly().textContent,/^C2 Wall/);const rows=Object.fromEntries([...fly().querySelectorAll('tr')].map(row=>[...row.cells].map(cell=>cell.textContent)));
+ assert.deepEqual(rows,{Mean:'9.74',Median:'9.5',SD:'1.330596',Q1:'9.4775',Q3:'9.5275',Min:'8.1',Max:'12.8','Count (N)':'8',Missing:'1','Not used':'1'});
+ assert.equal(item('Quick stats ▸').getAttribute('aria-describedby'),fly().id);assert.equal(x.menu.hidden,false);
+ over(item('Duplicate column'));assert.equal(fly(),null);
+ item('Quick stats ▸').focus();assert.ok(fly());item('Clean ▸').focus();assert.equal(fly(),null,'the arrow keys do the same');
+ item('Quick stats ▸').click();assert.ok(fly());assert.equal(x.menu.hidden,false,'a tap keeps the menu open');
+ x.open(0);item('Quick stats ▸').click();await x.until(()=>/This column has no numbers/.test(fly()?.textContent));
+ x.menu.hidden=true;const heads=x.document.querySelectorAll('#pe-head [data-pe-column-id]');heads[0].dispatchEvent(new x.window.MouseEvent('click',{bubbles:true}));heads[1].dispatchEvent(new x.window.MouseEvent('click',{bubbles:true,shiftKey:true}));x.open(1);
+ assert.equal(item('Quick stats ▸').disabled,true);assert.match(item('Quick stats ▸').title,/one column/);
 });

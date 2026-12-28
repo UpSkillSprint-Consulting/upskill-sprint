@@ -1,11 +1,12 @@
 // The windows behind the column and row menus: an Excel-style filter, Replace and Clean. They sit in one floating panel.
 import {FILTER_OPERATORS,filterKey} from './row-filter.mjs';
 import {CLEAN_FILLS,cleanOptions,describeClean} from './column-clean.mjs';
+import {quickStatRows} from './column-stats.mjs';
 import {TYPED_NUMBER} from './sheet-size.mjs';
 
 // The commands of a column or row heading, in menu order. `null` is a line between groups.
 export const sheetCommands=(axis,plural=axis)=>[
- ...(axis==='column'?[['sort-asc','Sort smallest to largest (A to Z)'],['sort-desc','Sort largest to smallest (Z to A)'],['filter','Filter…'],null,['clean','Clean ▸'],null]:[]),
+ ...(axis==='column'?[['sort-asc','Sort smallest to largest (A to Z)'],['sort-desc','Sort largest to smallest (Z to A)'],['filter','Filter…'],null,['stats','Quick stats ▸'],['clean','Clean ▸'],null]:[]),
  ['duplicate','Duplicate '+plural],['replace','Replace…'],['clear','Clear contents'],['delete','Delete '+plural],
 ];
 // What Clean ▸ offers. It takes the place of the list it was opened from.
@@ -18,6 +19,42 @@ export function placeMenu(document,menu,place){
  const box=menu.getBoundingClientRect(),view=document.defaultView;
  menu.style.left=Math.max(4,Math.min(place.x,view.innerWidth-box.width-4))+'px';
  menu.style.top=Math.max(4,Math.min(place.y,view.innerHeight-box.height-4))+'px';
+}
+// The numbers of a column, beside its menu item. Pointing at the item, moving to it with the arrow keys or tapping it shows them.
+export function createStatsFlyout(document,menu){
+ let box=null,item=null,stop=null;
+ function hide(){
+  item?.removeAttribute('aria-describedby');item?.removeAttribute('data-open');box?.remove();box=item=null;
+ }
+ // To the right of the menu, or the left. Without room for either, as on a phone, it opens inside the menu.
+ function put(place){
+  box.classList.remove('pp-inline');box.style.left=box.style.top='0px';
+  const own=box.getBoundingClientRect(),list=menu.getBoundingClientRect(),at=item.getBoundingClientRect(),view=document.defaultView;
+  const left=list.right+4+own.width<=view.innerWidth-4?list.right+4:list.left-4-own.width;
+  if(left<4){box.classList.add('pp-inline');placeMenu(document,menu,place);box.scrollIntoView?.({block:'nearest'});return;}
+  box.style.left=left+'px';box.style.top=Math.max(4,Math.min(at.top,view.innerHeight-own.height-4))+'px';
+ }
+ const other=event=>{const next=event.target.closest?.('button');if(box&&next&&next!==item)hide();};
+ menu.addEventListener('pointerover',other);menu.addEventListener('focusin',other);
+ menu.addEventListener('toggle',event=>{if(event.newState==='closed'){hide();stop?.abort();stop=null;}});
+ return {async show({button,title,place,store,load}){
+  if(item===button&&box?.isConnected)return;
+  hide();
+  const mine=box=document.createElement('div'),heading=document.createElement('strong'),body=document.createElement('p');
+  item=button;box.className='pp-quick-stats';box.id='pp-quick-stats';box.setAttribute('role','status');
+  heading.textContent=title;body.textContent='Working it out…';box.append(heading,body);
+  button.setAttribute('aria-describedby',box.id);button.dataset.open='';button.after(box);put(place);
+  try{
+   stop??=new AbortController();
+   const stats=await (store.stats??=load(stop.signal));
+   if(box!==mine)return;
+   const table=document.createElement('table');
+   for(const [name,text] of quickStatRows(stats)){const row=table.insertRow(),head=document.createElement('th');head.scope='row';head.textContent=name;row.append(head);row.insertCell().textContent=text;}
+   body.textContent=[stats.n?'':'This column has no numbers.',stats.shown<stats.rows?'Filter on: '+stats.shown.toLocaleString('en')+' of '+stats.rows.toLocaleString('en')+' rows.':''].filter(Boolean).join(' ');
+   heading.after(table);
+  }catch(error){store.stats=null;if(box!==mine)return;body.textContent=error?.message??'The numbers could not be worked out.';}
+  put(place);
+ }};
 }
 export function menuKeys(document,menu,event,close){
  const items=[...menu.querySelectorAll('button')].filter(item=>!item.hidden&&!item.disabled),index=items.indexOf(document.activeElement);

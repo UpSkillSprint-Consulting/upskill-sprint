@@ -43,6 +43,15 @@ export async function checkCleanColumn(browser,origin){
    await menu.getByRole('button',{name:'Winsorize…',exact:true}).waitFor();
   };
 
+  // Quick stats: pointing at the item shows the numbers beside the menu, on top of the sheet. Another item hides them.
+  const stats=menu.locator('.pp-quick-stats'),quick=menu.getByRole('button',{name:'Quick stats ▸',exact:true});
+  await heading('Wall').click({button:'right'});await menu.waitFor();await quick.hover();
+  await stats.getByRole('row',{name:'Mean 9.74',exact:true}).waitFor();
+  assert.deepEqual(await stats.locator('td').allTextContents(),['9.74','9.5','1.330596','9.4775','9.5275','8.1','12.8','8','1','1']);
+  await fits(stats);await shot('stats');
+  assert.ok(await stats.evaluate(node=>{const box=node.getBoundingClientRect(),list=node.closest('.pp-worksheet-context').getBoundingClientRect();return (box.left>=list.right||box.right<=list.left)&&node.contains(document.elementFromPoint(box.left+box.width/2,box.top+box.height/2));}),'The numbers show beside the menu');
+  await menu.getByRole('button',{name:'Duplicate column',exact:true}).hover();await stats.waitFor({state:'detached'});
+  await page.keyboard.press('Escape');await menu.waitFor({state:'hidden'});
   // The list takes the place of the column menu, and the arrow keys move through it.
   await openClean('Wall');
   assert.deepEqual(await menu.locator('button:visible').allTextContents(),['‹ Back','Replace missing / NA…','Winsorize…','Truncate…']);

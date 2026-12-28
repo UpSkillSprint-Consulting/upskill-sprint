@@ -33,6 +33,7 @@ export function createWorkspaceApi(binding){
   explorerValues:(args,options)=>call('explorerValues',args,options),
   explorerFilter:(args,options)=>call('explorerFilter',args,options),
   explorerBulk:(args,options)=>call('explorerBulk',args,options),
+  explorerStats:(args,options)=>call('explorerStats',args,options),
   explorerCleanPreview:(args,options)=>call('explorerCleanPreview',args,options),
   explorerClean:(args,options)=>call('explorerClean',args,options),
   explorerClearMarks:(args,options)=>call('explorerClearMarks',args,options),

@@ -1671,6 +1671,15 @@ dialog.pp-import-options.pp-settings-surface:not([open]) { display: none; }
 .pp-sheet-value > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pp-sheet-value > small { margin-inline-start: auto; color: var(--pp-app-muted); }
 .pp-sheet-panel-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.pp-quick-stats { position: fixed; box-sizing: border-box; inline-size: max-content; min-inline-size: 11rem; max-inline-size: 16rem; padding: 10px 12px; color: var(--pp-app-text); background: var(--pp-app-surface); border: 1px solid var(--pp-app-border); border-radius: var(--pp-app-control-radius); box-shadow: 0 6px 20px rgb(0 0 0 / .25); }
+.pp-quick-stats.pp-inline { position: static; inline-size: auto; max-inline-size: none; margin: 2px 4px 4px; box-shadow: none; }
+.pp-quick-stats strong { display: block; margin-block-end: 6px; font-size: .9rem; overflow-wrap: anywhere; }
+.pp-quick-stats table { inline-size: 100%; border-collapse: collapse; font-size: .875rem; font-variant-numeric: tabular-nums; }
+.pp-quick-stats th { padding: 2px 16px 2px 0; font-weight: 400; text-align: start; color: var(--pp-app-muted); }
+.pp-quick-stats td { padding: 2px 0; text-align: end; }
+.pp-worksheet-context .pp-quick-stats p { margin: 6px 0 0; }
+.pp-worksheet-context .pp-quick-stats p:empty { display: none; }
+.pp-shell-worksheet .pp-worksheet-context button[data-open] { background: var(--pp-app-canvas); }
 .pp-sheet-open::before { content: "▾"; }
 
 .pp-shell-worksheet .pp-worksheet-context button:disabled { color: var(--pp-app-muted); opacity: .6; cursor: default; background: none; }

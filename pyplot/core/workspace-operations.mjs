@@ -19,7 +19,7 @@ cooperativeExplorer.add('analysisData');
 operations.add('workspacePersistence');
 cooperativeExplorer.add('workspacePersistence');
 export const isCooperativeExplorerOperation=operation=>cooperativeExplorer.has(operation);
-for(const operation of ['explorerEditStructure','explorerExtend','explorerBulk','explorerFilter','explorerValues','explorerCleanPreview','explorerClean','explorerClearMarks']){operations.add(operation);cooperativeExplorer.add(operation);}
+for(const operation of ['explorerEditStructure','explorerExtend','explorerBulk','explorerFilter','explorerValues','explorerStats','explorerCleanPreview','explorerClean','explorerClearMarks']){operations.add(operation);cooperativeExplorer.add(operation);}
 export const requiresWorkspaceCommitCheck=operation=>
  operation==='importSource'||operation==='explorerEditStructure'||operation==='explorerExtend'||operation==='explorerBulk'||operation==='explorerClean'||operation==='explorerReplayEdit';
 export const isSourceOperation=operation=>operation==='discoverSource'||operation==='validateSource'||operation==='importSource';

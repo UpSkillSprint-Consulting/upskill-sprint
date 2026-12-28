@@ -84,6 +84,7 @@
         "explorerEdit",
         "explorerOverride",
         "explorerProfile",
+        "explorerStats",
         "explorerCleanPreview",
         "explorerClean",
         "explorerClearMarks"
@@ -100,6 +101,7 @@
         "pyplot/core/distribution-shadow-view.mjs",
         "pyplot/core/probability-parameters.mjs",
         "pyplot/core/column-clean.mjs",
+        "pyplot/core/column-stats.mjs",
         "pyplot/core/column-marks.mjs",
         "pyplot/core/blank-worksheet.mjs",
         "pyplot/core/sheet-size.mjs",
