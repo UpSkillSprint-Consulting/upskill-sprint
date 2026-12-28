@@ -9,8 +9,10 @@ import {createPlotlyThemeTemplate,markColor} from './plotly-theme-adapter.mjs';
 import {DEFAULT_THEME_ID,listThemes} from './theme-catalog.mjs';
 import {distributionDefinition,fitDistribution,prepareDistributionSample,probabilityFitModel} from './distribution-fit.mjs';
 import {fitAdditionalCandidate} from './distribution-fit-candidates.mjs';
-import {canShadow,direction,pickSolution,SHADOW_TAILS,shadowPlaces,modelMoments,solveShadow} from './distribution-shadow.mjs';
+import {canShadow,direction,pickSolution,SHADOW_TAILS,shadowPlaces,modelMoments,solveShadow,shadowBins as histogramBins} from './distribution-shadow.mjs';
 import {amount,percentCell,shadowFigure,shadowMessage,shadowSummary,signed} from './distribution-shadow-view.mjs';
+import {curveName,curveParameterTables,parameterText} from './probability-parameters.mjs';
+import {copyToClipboard,reportBlocks,resultClipboard} from './result-copy.mjs';
 import {createChartSizingView} from './chart-sizing-view.mjs';
 import {chartHeight as explicitChartHeight,observeChartSize} from './chart-sizing.mjs';
 
@@ -61,6 +63,7 @@ export function createProbabilityWorkspace({document,api,authorize,getOwner=()=>
  analysis.open=!host;
  const fields=section(analysis,'Calculation inputs'),primary=controls(),secondary=controls();
  primary.append(element('legend','Distribution A'));secondary.append(element('legend','Distribution B'));
+ const varyNote=element('p');
  const field=(parent,label,input)=>{
   input.setAttribute('aria-label',label);
   const wrapper=element('label',label+' ');wrapper.className='pp-field';wrapper.append(input);parent.append(wrapper);return input;
@@ -105,14 +108,15 @@ export function createProbabilityWorkspace({document,api,authorize,getOwner=()=>
  const shadowLook=section(formatting,'Distribution shadow');
  const showShadow=input(shadowLook,'Show distribution shadow','checkbox');
  const showOriginalFit=input(shadowLook,'Show original fitted distribution','checkbox');
- const showHistogram=input(shadowLook,'Show histogram','checkbox');
- showShadow.checked=showOriginalFit.checked=showHistogram.checked=true;
+ showShadow.checked=showOriginalFit.checked=true;
  const shadowColor=input(shadowLook,'Shadow color','color',SHADOW_DEFAULTS.shadowColor);
  const shadowStyle=select(shadowLook,'Shadow line style',[['dash','Dashed'],['solid','Solid'],['dot','Dotted'],['dashdot','Dash and dot']]);
  const shadowWidth=input(shadowLook,'Shadow line width','number');shadowWidth.min=1;shadowWidth.max=8;shadowWidth.step='any';
  const shadowOpacity=input(shadowLook,'Shadow fill opacity (0 to 1)','number');shadowOpacity.min=0;shadowOpacity.max=1;shadowOpacity.step='any';
  const shadowRejectedColor=input(shadowLook,'Nonconforming color','color',SHADOW_DEFAULTS.shadowRejectedColor);
- const shadowBins=input(shadowLook,'Histogram bins','number');shadowBins.min=1;shadowBins.max=200;shadowBins.placeholder='Auto';
+ const dataLook=section(formatting,'Histogram');
+ const showHistogram=input(dataLook,'Show histogram','checkbox');showHistogram.checked=true;
+ const shadowBins=input(dataLook,'Histogram bins','number');shadowBins.min=1;shadowBins.max=200;shadowBins.placeholder='Auto';
  // Which of several shifts to show. It stands above the chart, because the choices are known only after the calculation.
  const pickShift=element('div'),shadowSolution=select(pickShift,'Shift to show',[]);pickShift.className='pp-shadow-pick';pickShift.hidden=true;
  const solutionChoices=(labels=[])=>{
@@ -187,7 +191,7 @@ export function createProbabilityWorkspace({document,api,authorize,getOwner=()=>
    values.parentElement.hidden=weights.parentElement.hidden=!visible||origin.value!=='worksheet';
   }
   family.addEventListener('change',update);origin.addEventListener('change',show);update();
-  return {family,origin,custom,values,weights,color,update,show,box:parameters,parameters:()=>inputs.map(control=>control.valueAsNumber),
+  return {family,origin,custom,values,weights,color,update,show,box:parameters,fill(numbers){inputs.forEach((control,index)=>{const value=numbers[index];control.value=String(Number.isInteger(value)?value:Number(value.toPrecision(6)));});},parameters:()=>inputs.map(control=>control.valueAsNumber),
    capture(){return {family:family.value,origin:origin.value,custom:custom.value,values:values.value,weights:weights.value,
     color:color.value,parameters:inputs.map(control=>control.value)};},
    restore(saved){
@@ -196,7 +200,7 @@ export function createProbabilityWorkspace({document,api,authorize,getOwner=()=>
     inputs.forEach((control,index)=>{control.value=saved.parameters[index];});show();
    }};
  };
- const first=modelControls(primary),second=modelControls(secondary);
+ const first=modelControls(primary),second=modelControls(secondary);secondary.append(varyNote);
  const run=element('button',host?'Apply changes':'Analyze distributions');run.type='submit';
  const discard=element('button','Discard changes');discard.type='button';discard.hidden=true;
  const cancel=element('button','Cancel calculation');cancel.type='button';cancel.hidden=true;
@@ -204,6 +208,16 @@ export function createProbabilityWorkspace({document,api,authorize,getOwner=()=>
  const plot=element('div');plot.setAttribute('role','group');plot.setAttribute('aria-label','Probability distribution chart');
  plot.dataset.ppChartFrame='';
  const summary=element('div'),actions=element('div'),simulation=controls();
+ const parameterPanel=element('div'),parameterTables=element('div'),copyParameters=element('button','Copy table'),copied=element('span');
+ parameterPanel.className='pp-probability-summary pp-curve-parameters';parameterPanel.hidden=true;copyParameters.type='button';copied.setAttribute('role','status');
+ const copyLine=element('div');copyLine.className='pp-probability-actions';copyLine.append(copyParameters,copied);parameterPanel.append(parameterTables,copyLine);
+ copyParameters.addEventListener('click',async()=>{
+  const name=output?.name;
+  try{
+   await copyToClipboard(browser,resultClipboard(label.value.trim()||'Probability Distributions',name?'Data: '+name:'',reportBlocks(parameterTables)));
+   copied.textContent='Copied. Paste it into Excel or Word.';
+  }catch{copied.textContent='The browser did not allow copying. Click the page and try again.';}
+ });
  const exportActions=disclosure('Export and worksheet');
  const simulationOptions=disclosure('Generate sample data');
  const resultTools=element('div');resultTools.className='pp-probability-actions';
@@ -240,7 +254,7 @@ export function createProbabilityWorkspace({document,api,authorize,getOwner=()=>
  const settingsPanel=element('div');settingsPanel.className='pp-probability-settings';settingsPanel.hidden=Boolean(host);settingsPanel.append(form);
  dashboard.append(settingsPanel);
  if(setup)runActions.before(status);
- else{result.append(status,pickShift,sizing.viewport,resultTools,summary);dashboard.append(result);}
+ else{result.append(status,pickShift,sizing.viewport,parameterPanel,resultTools,summary);dashboard.append(result);}
  root.append(dashboard);
  const settingsSidebar=addSettingsSidebar({document,container:settingsPanel,content:form});
  const groupColors=new Map(),modelColors=['#126d8a','#a04924'];
@@ -357,13 +371,16 @@ export function createProbabilityWorkspace({document,api,authorize,getOwner=()=>
  const theoretical=()=>mode.value!=='empirical';
  const shadowed=()=>mode.value==='shadow';
  const pair=()=>['compare','vary'].includes(mode.value);
+ // Without a shape to estimate from the data. Inverse probabilities read the column as probabilities, not measurements.
+ const cannotFit=['hypergeometric','custom-discrete'];
+ const measured=()=>hasColumnQuery()&&operation.value!=='quantile';
  function hasColumnQuery(){return query.value==='column'&&!observed()&&!shadowed()&&mode.value!=='region';}
  function update(){
   for(const control of form.querySelectorAll('input,select,textarea'))control.disabled=running;
   const shadow=shadowed();
   spec.hidden=!observed()&&!shadow;confidence.parentElement.hidden=shadow;
   specTitle.textContent=shadow?'Specification limits':'Empirical estimates and specification limits';
-  shadowing.hidden=shadowLook.hidden=!shadow;
+  shadowing.hidden=shadowLook.hidden=!shadow;dataLook.hidden=!shadow&&!measured();
   for(const control of [operation,curve,probe])control.parentElement.hidden=shadow;
   probeReadout.hidden=shadow;
   // A discrete distribution cannot slide by any amount.
@@ -385,11 +402,15 @@ export function createProbabilityWorkspace({document,api,authorize,getOwner=()=>
   upperAreaColor.parentElement.hidden=!allRegions&&!['right','outside'].includes(operation.value);
   const useQuery=hasColumnQuery();
   // A column of measurements means little on a curve with typed parameters, so these modes can fit it as well.
-  const fitQuery=useQuery&&mode.value!=='vary'&&!['hypergeometric','custom-discrete'].includes(first.family.value);
+  const fitQuery=measured()&&!cannotFit.includes(first.family.value),both=mode.value==='compare';
   const canFit=shadow||fitQuery||mode.value==='observed'&&Boolean(distributionDefinition(first.family.value));
   fit.parentElement.hidden=!canFit;fit.disabled=running||!canFit;
   // The numbers come from the data, so the ones typed for another chart would mislead.
   first.box.hidden=(shadow||fitQuery)&&fit.checked;
+  second.box.hidden=both&&fitQuery&&fit.checked&&!cannotFit.includes(second.family.value);
+  const fitName=both&&fitQuery?'Fit both distributions to the worksheet column':'Fit distribution A from the active worksheet';
+  fit.setAttribute('aria-label',fitName);fit.parentElement.firstChild.textContent=fitName+' ';
+  varyNote.textContent=mode.value==='vary'&&fitQuery&&fit.checked?'Distribution A is fitted to the column. Distribution B starts from the same values. Change them to see the effect.':'';
   query.parentElement.hidden=shadow||observed()||mode.value==='region';upper.parentElement.hidden=shadow||!region;
   worksheet.hidden=!useQuery&&!observed()&&!shadow;group.parentElement.hidden=!observed();
   argumentsInput.parentElement.hidden=shadow||useQuery;
@@ -406,6 +427,7 @@ export function createProbabilityWorkspace({document,api,authorize,getOwner=()=>
   if(event.target===mode&&shadowed()){fit.checked=true;if(!editing)showSummary(true);}
   if(event.target===operation&&operation.value==='pdf'&&observed())curve.value='cdf';
   update();
+  if([mode,operation,query,measure,first.family,fit].includes(event.target))prefill=startVary();
  });
  function columnChoices(control,columns,placeholder){
   const prior=control.value;
@@ -416,7 +438,7 @@ export function createProbabilityWorkspace({document,api,authorize,getOwner=()=>
   endEdit({restoreFocus:false});
   revision++;running=false;output=null;committed=null;restoring=false;restoreGroup=null;renderer?.purge(plot);plot.replaceChildren();
   sizing.load(null);
-  actions.replaceChildren();summary.replaceChildren();summaryToggle.hidden=pickShift.hidden=true;probeReadout.textContent='';status.textContent='';update();
+  actions.replaceChildren();summary.replaceChildren();parameterPanel.hidden=summaryToggle.hidden=pickShift.hidden=true;probeReadout.textContent='';status.textContent='';update();
  }
  cancel.addEventListener('click',()=>editing?discardEdit():clear());
  function adopt(next){
@@ -466,6 +488,13 @@ export function createProbabilityWorkspace({document,api,authorize,getOwner=()=>
    numeric(xMin)??Math.max(model.low,Math.min(start,outside[0]-pad)),
    numeric(xMax)??Math.min(model.high,Math.max(end,outside[1]+pad)),
   ];
+ }
+ // Around the measurements: the data and nearly all of each curve, not the empty stretch down to a Weibull's zero.
+ function columnRange({models,column}){
+  const smooth=models.filter(model=>!model.discrete);
+  const from=Math.min(column.low,...smooth.map(model=>probabilityQuantile(model,.001))),to=Math.max(column.high,...smooth.map(model=>probabilityQuantile(model,.999)));
+  const pad=(to-from)*.02;
+  return [numeric(xMin)??from-pad,numeric(xMax)??to+pad];
  }
  function massCount(model,a,b){
   return model.points?model.points.filter(value=>value>=a&&value<=b).length:Math.floor(b)-Math.ceil(a)+1;
@@ -519,32 +548,49 @@ export function createProbabilityWorkspace({document,api,authorize,getOwner=()=>
  }
  function figure(data){
   if(data.shadow)return shadowChart(data);
-  const {models,empirical,op,args,cutoff}=data;
+  const {models,empirical,column,op,args,cutoff}=data;
   const split=['between','outside'].includes(op);
   const allRegions=split&&showAllAreas.checked;
   const outside=op==='outside'||allRegions?[args[0],cutoff]:[];
   const wide=data.metric==='pdf'&&models.some(model=>model.discrete&&massCount(model,...chartRange(model))>701);
   const metric=wide?'cdf':data.metric;
-  const places=tickPlaces();
-  const xFormat='.'+places+'~f',yFormat='.'+places+(metric==='cdf'?'~%':'~f');
+  const auto=column&&numeric(decimals)===undefined,places=auto?shadowPlaces((column.high-column.low)/6):tickPlaces();
+  const xFormat='.'+places+'~f',yFormat=metric==='cdf'?'.'+tickPlaces()+'~%':auto?'.3~g':'.'+places+'~f';
   const hovertemplate='Value: %{x:'+xFormat+'}<br>'+(metric==='cdf'?'Cumulative probability':'Density or mass')+': %{y:'+yFormat+'}';
   const overrides=pickedTheme?.overrides??{};
   const template=createPlotlyThemeTemplate(theme.value||undefined,overrides);
   const palettes=template.layout.colorway;
   const colors=[first.color.value,second.color.value].map((color,index)=>
    color!==modelColors[index]?color:overrides.paletteId?palettes[index]:markColor(color,template.layout.plot_bgcolor));
-  const traces=[],areaLabels=[];
+  const traces=[],areaLabels=[],binCount=numeric(shadowBins);
+  if(column&&binCount!==undefined&&!(Number.isInteger(binCount)&&binCount>=1&&binCount<=200))throw new RangeError('Enter 1 to 200 histogram bins, or leave it blank.');
+  // The measurements themselves, behind the curves and on the same scale.
+  if(column?.n&&showHistogram.checked){
+   const color=markColor('#6b7f99',template.layout.plot_bgcolor),name='Data',fill='rgba('+colorChannels(color).join(',')+',.38)',edge={color,width:1};
+   if(metric==='cdf'){
+    const x=[...new Set(selectedNumbers(column.points))];
+    traces.push({type:'scatter',mode:'lines',x,y:x.map(column.cdf),name,hovertemplate,line:{shape:'hv',color,width:numeric(observedWidth)??overrides.lineWidth,dash:'dash'}});
+   }else if(models.some(model=>model.discrete)){
+    const x=[...new Set(column.points)];
+    traces.push({type:'bar',x,y:x.map(column.pdf),name,hovertemplate:'Value: %{x}<br>Share of the data: %{y:.4~g}',marker:{color:fill,line:edge}});
+   }else{
+    const bins=histogramBins(column.points,binCount??null),digits=shadowPlaces((column.high-column.low)/6);
+    if(bins.length)traces.push({type:'bar',x:bins.map(bin=>(bin.lower+bin.upper)/2),y:bins.map(bin=>bin.density),width:bins.map(bin=>bin.upper-bin.lower),name,
+     customdata:bins.map(bin=>[amount(bin.lower,digits)+' to '+amount(bin.upper,digits),bin.count]),hovertemplate:'%{customdata[0]}<br>Count: %{customdata[1]}',marker:{color:fill,line:edge}});
+   }
+  }
   const lo=xMin.valueAsNumber,hi=xMax.valueAsNumber;
   if(Number.isFinite(lo)&&Number.isFinite(hi)&&lo>=hi)throw new RangeError('Chart X minimum must be less than the maximum.');
   for(const [index,model] of models.entries()){
-   const [start,end]=chartRange(model,outside);
+   const [start,end]=column&&!model.discrete?columnRange(data):chartRange(model,outside);
    const a=Number.isFinite(start)?start:0,b=Number.isFinite(end)&&end>start?end:a+1;
    const lattice=model.discrete&&!model.points;
    const width=lattice?Math.floor(b)-Math.ceil(a)+1:0;
    let x=model.points?selectedNumbers(model.points.filter(value=>value>=a&&value<=b)):
     lattice?(width>0?Array.from({length:Math.min(width,701)},(_,j)=>Math.ceil(a)+Math.round(j*(width-1)/Math.max(1,Math.min(width,701)-1))):[]):
      Array.from({length:401},(_,j)=>a+(b-a)*j/400);
-   const cutoffValues=op==='quantile'?[probabilityQuantile(model,args[0])]:[args[0],...(['between','outside'].includes(op)?[cutoff]:[])];
+   // With a column every row is a cutoff of its own, so no single one is marked.
+   const cutoffValues=column?[]:op==='quantile'?[probabilityQuantile(model,args[0])]:[args[0],...(['between','outside'].includes(op)?[cutoff]:[])];
    if(!model.discrete||metric==='cdf'){
     for(const v of cutoffValues)if(Number.isFinite(v)&&v>=a&&v<=b)x.push(v);
    }
@@ -560,7 +606,7 @@ export function createProbabilityWorkspace({document,api,authorize,getOwner=()=>
    const name=plotText(model.label)+' '+(index===0?'A':'B'),color=colors[index];
    traces.push(model.discrete&&metric==='pdf'?{type:'bar',x,y,name,hovertemplate,marker:{color},opacity:.72}:
     {type:'scatter',mode:'lines',x,y,name,hovertemplate,line:{color,width:numeric(modelWidth)??overrides.lineWidth,shape:model.discrete?(wide?'linear':'hv'):'linear'}});
-   if(areaOperations.includes(op)){
+   if(!column&&areaOperations.includes(op)){
     const low=op==='quantile'?probabilityQuantile(model,args[0]):args[0],high=split?cutoff:low;
     const lower={label:'Lower tail',from:-Infinity,to:low,color:lowerAreaColor.value,probability:()=>model.cdf(low)};
     const middle={label:'Middle',from:low,to:high,color:middleAreaColor.value,probability:()=>probabilityRegion(model,'between',low,high)};
@@ -601,7 +647,7 @@ export function createProbabilityWorkspace({document,api,authorize,getOwner=()=>
   const minY=numeric(yMin),maxY=numeric(yMax);
   if(minY!==undefined&&maxY!==undefined&&minY>=maxY)throw new RangeError('Chart Y minimum must be less than the maximum.');
   const {adaptive,graph,manualHeight,chartWidth,chartHeight,fixedWidth}=frame(places);
-  const xaxis={title:{text:'Value'},...(range?{range}:{})};
+  const xaxis={title:{text:column?plotText(data.name):'Value'},...(range?{range}:{})};
   const yaxis={title:{text:metric==='cdf'?'Cumulative probability':'Density or probability mass'},rangemode:'tozero',
    ...(metric==='cdf'?{range:[0,1]}:{})};
   if(minY!==undefined||maxY!==undefined)yaxis.range=[minY??null,maxY??null];
@@ -677,7 +723,23 @@ export function createProbabilityWorkspace({document,api,authorize,getOwner=()=>
    }catch(error){if(output===data)status.textContent=error.message;}
   });
  }
+ // Always in view under the chart, for whoever has to draw the same curves again.
+ function parameterData(data,plan){
+  if(!data.shadow)return curveParameterTables({curves:data.models.map((model,index)=>({name:curveName(model,index),model,fitted:index<data.fitted})),
+   data:data.column?[{name:'Data',points:data.column.points}]:data.empirical.map(({label,points},index,all)=>({name:all.length>1?label:'Data',points}))});
+  const [model]=data.models,{shift}=plan.solution??{};
+  return curveParameterTables({curves:[{name:'Original fit',model,fitted:data.fitted},...(plan.solution?[{name:'Shadow',model,shift}]:[])],data:[{name:'Data',points:data.sample.points}]});
+ }
+ function showParameters(data,plan){
+  parameterTables.replaceChildren(...parameterData(data,plan).flatMap(({caption,headers,rows})=>[
+   tableOf(caption,headers,rows.slice(0,200).map(row=>row.map(value=>parameterText(value)))),
+   ...(rows.length>200?[element('p','Showing 200 of '+rows.length.toLocaleString()+' values. Curve parameters CSV has them all.')]:[])]));
+  copied.textContent='';parameterPanel.hidden=!parameterTables.children.length;
+ }
+ const parameterCsv=(data,plan)=>['Curve parameters CSV','probability-curve-parameters.csv',null,()=>parameterData(data,plan)
+  .flatMap(({caption,headers,rows},index)=>[...(index?[[]]:[]),[caption],headers,...rows])];
  function report(data,chart){
+  showParameters(data,chart.plan);
   pickShift.hidden=!data.shadow||chart.plan.solutions.length<2;
   if(data.shadow){
    const {solutions}=chart.plan,{places,mean}=chart.summary;
@@ -756,13 +818,11 @@ export function createProbabilityWorkspace({document,api,authorize,getOwner=()=>
   const several=['Solution','New mean','Shift','Below LSL (%)','Above USL (%)','Total (%)'];
   if(solutions.length>1)summary.append(tableOf('Shifts that reach the target',several,solutions.map((item,i)=>[(i+1)+(item===solution?' (shown)':''),amount(item.mean,places),signed(item.shift,places)+' · '+direction(item.shift),
    percentCell(item.tails.below),percentCell(item.tails.above),percentCell(item.tails.total)])));
-  const model=data.models[0],definition=catalog.get(model.id);
-  summary.append(element('p',(data.fitted?'Fitted ':'Entered ')+model.label+': '+definition.parameters.map((item,i)=>item.label+' '+Number(model.values[i].toPrecision(6))).join(', ')+'.'));
   summaryToggle.hidden=false;
   const exact=(kind,value)=>value===null||value===undefined||!Number.isFinite(value)?null:kind==='share'?value*100:value;
   const precise=numbers.rows.map(({name,kind,items})=>[name,...items.map(value=>exact(kind,value))]);precise.splice(1,0,['Mean shift',null,null,shift]);
   resultActions(data,{file:'distribution-shadowing',tables:[['Summary CSV','distribution-shadowing.csv',headers,precise],
-   ...(solutions.length>1?[['Shifts CSV','distribution-shadowing-shifts.csv',several,solutions.map((item,i)=>[i+1,item.mean,item.shift,...['below','above','total'].map(key=>100*item.tails[key])])]]:[])],
+   ...(solutions.length>1?[['Shifts CSV','distribution-shadowing-shifts.csv',several,solutions.map((item,i)=>[i+1,item.mean,item.shift,...['below','above','total'].map(key=>100*item.tails[key])])]]:[]),parameterCsv(data,plan)],
    sheet:{name:'Distribution Shadowing',columns:headers.map((name,i)=>({name,type:i?'number':'text'})),rows:precise},
    lines:()=>[status.textContent]});
  }
@@ -795,11 +855,11 @@ export function createProbabilityWorkspace({document,api,authorize,getOwner=()=>
   const estimateIndex=headers.indexOf('Estimate');
   resultActions(data,{file:'probability-distributions',tables:[['Full data CSV','probability-distributions.csv',headers,rows],
    ['Displayed calculations CSV','probability-distributions-displayed.csv',headers,rows.slice(0,200)],
-   ...(data.specRows.length?[['Specification limits CSV','probability-specification-limits.csv',specHeaders,data.specRows]]:[])],
+   ...(data.specRows.length?[['Specification limits CSV','probability-specification-limits.csv',specHeaders,data.specRows]]:[]),parameterCsv(data)],
    sheet:{name:'Probability calculations',columns:[...headers.map(name=>({name,type:name==='Series'?'text':'number'})),{name:'Estimate status',type:'text'}],
     get rows(){return rows.map(row=>[...headers.map((name,i)=>name==='Series'?String(row[i]):Number.isFinite(row[i])?row[i]:null),
      typeof row[estimateIndex]==='string'?row[estimateIndex]:null]);}},
-   lines:()=>[data.message,...data.specRows.map(row=>row[0]+' · Observed outside '+(Number.isFinite(row[5])?format(row[5])+'%':'—')+
+   lines:()=>[data.message,...(data.column&&data.fitted?[]:data.models.map((model,index)=>curveName(model,index)+': '+(described(model)||'custom values'))),...data.specRows.map(row=>row[0]+' · Observed outside '+(Number.isFinite(row[5])?format(row[5])+'%':'—')+
     ' · Theoretical outside '+(Number.isFinite(row[6])?format(row[6])+'%':'—'))]});
  }
  function resultActions(data,{file,tables,sheet,lines}){
@@ -808,7 +868,7 @@ export function createProbabilityWorkspace({document,api,authorize,getOwner=()=>
   for(const [name,filename,headers,values] of tables)action(name,()=>{
    if(output!==data)return;
    const safe=value=>typeof value==='string'&&/^\s*[=+@-]/u.test(value)?"'"+value:value;
-   download(filename,[headers,...values].map(row=>row.map(value=>csvCell(safe(value))).join(',')).join('\r\n'));
+   download(filename,(headers?[headers,...values]:values()).map(row=>row.map(value=>csvCell(safe(value))).join(',')).join('\r\n'));
   });
   action('Save results to new worksheet',async()=>{
    const token=revision;
@@ -842,7 +902,8 @@ export function createProbabilityWorkspace({document,api,authorize,getOwner=()=>
  }
  form.addEventListener('submit',event=>{
   event.preventDefault();if(!ready||running)return;
-  completion=calculate();
+  // B may still be getting its starting values.
+  completion=Promise.resolve(prefill).then(calculate);
  });
  function selectObservedGroup(empirical){
   const previous=activeGroup.selectedOptions[0]?.textContent;
@@ -867,7 +928,7 @@ export function createProbabilityWorkspace({document,api,authorize,getOwner=()=>
   const lower=hasEmpirical?numeric(specLower)??null:null;
   const limit=hasEmpirical?numeric(specUpper)??null:null;
   running=true;
-  if(!editing){output=null;actions.replaceChildren();summary.replaceChildren();summaryToggle.hidden=true;}
+  if(!editing){output=null;actions.replaceChildren();summary.replaceChildren();parameterPanel.hidden=summaryToggle.hidden=true;}
   status.textContent='Calculating…';update();
   try{
    if(lower!==null&&limit!==null&&lower>limit)throw new RangeError('Lower specification limit cannot exceed the upper limit.');
@@ -889,18 +950,21 @@ export function createProbabilityWorkspace({document,api,authorize,getOwner=()=>
    const columns=hasEmpirical||useQuery?await readColumns([measurement,...(hasEmpirical&&groupBy?[groupBy]:[])],current):[];
    if(!await permitted())return;
    const empirical=hasEmpirical?empiricalDistributions(columns[0],columns[1]):[];
+   const column=useQuery&&op!=='quantile'?empiricalDistributions(columns[0])[0]:null;
+   if(column&&!column.n)throw new RangeError('The worksheet column has no usable numbers.');
+   const columnName=useQuery?source.columns.find(item=>item.id===measurement)?.name:undefined;
    const models=[];
-   let fitted=false;
+   let fitted=0;
    for(const [modelIndex,{control,id,parameters}] of settings.entries()){
     let values=parameters;
-    if(fitWorksheet&&modelIndex===0&&useQuery){
-     status.textContent='Fitting distribution A to the selected column…';
-     values=await fitColumn(empiricalDistributions(columns[0])[0],id,async()=>{
+    if(fitWorksheet&&useQuery&&(modelIndex===0||scheme==='compare'&&!cannotFit.includes(id))){
+     status.textContent='Fitting distribution '+(modelIndex?'B':'A')+' to the selected column…';
+     values=await fitColumn(column,id,async()=>{
       if(!await permitted())throw new Error('Calculation cancelled.');
       await new Promise(resolve=>browser.setTimeout(resolve,0));
      });
      if(!await permitted())return;
-     fitted=true;
+     fitted++;
     }else if(fitWorksheet&&modelIndex===0){
      status.textContent='Fitting distribution A to the selected measurement column…';
      const model=await fitDistribution(empirical[0].points,id,async()=>{
@@ -909,7 +973,7 @@ export function createProbabilityWorkspace({document,api,authorize,getOwner=()=>
      });
      if(!await permitted())return;
      if(!model.parameters)throw new RangeError(model.reason||'The selected distribution did not fit this worksheet.');
-     values=distributionDefinition(id).parameters.map(key=>model.parameters[key]);fitted=true;
+     values=distributionDefinition(id).parameters.map(key=>model.parameters[key]);fitted++;
     }
     const weights=await weightsFrom(control,current);
     if(!await permitted())return;
@@ -951,14 +1015,15 @@ export function createProbabilityWorkspace({document,api,authorize,getOwner=()=>
     }
    }
    selectObservedGroup(empirical);
-   const data={models,empirical,metric:chosenChart(models,empirical),op,args:args.length?args:[0],cutoff,rows,
+   const data={models,empirical,column,name:columnName,metric:chosenChart(models,empirical),op,args:args.length?args:[0],cutoff,rows,
+    fitted,
     legendTitle:hasEmpirical&&groupBy?source?.columns.find(column=>column.id===groupBy)?.name:undefined,
     hasRowNumbers:useQuery,source:hasEmpirical||useQuery||controls.some(control=>control.family.value==='custom-discrete'&&control.origin.value==='worksheet')?source:null,confidence:level,spec:{lower,upper:limit},specRows};
    data.message=rows.length.toLocaleString()+(rows.length===1?' calculation.':' calculations.')+
     (data.metric==='cdf'&&curve.value==='pdf'?' CDF used to keep series comparable.':'')+
-    (fitted&&useQuery?' Distribution A is fitted to '+source.columns.find(column=>column.id===measurement).name+': '+catalog.get(models[0].id).parameters.map((item,i)=>item.label.toLowerCase()+' '+Number(models[0].values[i].toPrecision(5))).join(', ')+'.':
+    (column&&fitted?' '+models.map((model,index)=>'Distribution '+'AB'[index]+' '+(index<fitted?'is fitted to '+columnName:'uses the parameters you entered')+': '+described(model)+'.').join(' '):
      fitted?' Distribution A is fitted to these same observations. Differences are descriptive.':
-     useQuery?' The curve uses the parameters you entered. It is not fitted to the column.':'')+
+     column?' The '+(models.length>1?'curves use':'curve uses')+' the parameters you entered, not a fit to the column.':'')+
     (scheme==='observed'&&op==='pdf'&&!models[0].discrete?' Observed point mass and theoretical density use different units.':'');
    return await publish(data,permitted,current);
   }catch(error){if(current())status.textContent=error.message||'Could not analyze these distributions.';return false;}
@@ -988,6 +1053,28 @@ export function createProbabilityWorkspace({document,api,authorize,getOwner=()=>
   });
   await drawQueue;
   return current()&&output!==null;
+ }
+ const described=model=>catalog.get(model.id).parameters.map((item,i)=>item.label.toLowerCase()+' '+Number(model.values[i].toPrecision(5))).join(', ');
+ // Vary parameters starts from the fit: B gets the fitted values, ready to change.
+ let prefill=null,filling=0;
+ async function startVary(){
+  const ticket=++filling,{id,version}=dataset??{},family=first.family.value,column=measure.value;
+  if(mode.value!=='vary'||!measured()||!column||fit.disabled||!fit.checked||!ready||running)return;
+  const current=()=>ready&&ticket===filling&&!running&&dataset?.id===id&&dataset.version===version;
+  try{
+   status.textContent='Fitting the column…';
+   const allowed=await authorize();
+   if(!current()||!allowed())return;
+   const [values]=await readColumns([column],current)??[];
+   if(!values||!current())return;
+   const fitted=await fitColumn(empiricalDistributions(values)[0],family,async()=>{
+    if(!current())throw new Error('Calculation cancelled.');
+    await new Promise(resolve=>browser.setTimeout(resolve,0));
+   });
+   if(!current())return;
+   for(const control of [first,second])control.fill(fitted);
+   status.textContent='';
+  }catch(error){if(current())status.textContent=error.message;}
  }
  async function fitColumn({points,n},id,pause){
   const known=distributionDefinition(id);

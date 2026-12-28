@@ -122,7 +122,7 @@ test('in Results the choice of shift, the target and the looks redraw at once, w
  const setup=await tool();for(const [label,value] of [['Analysis mode','shadow'],['Measurement or calculation column','wall'],['Lower specification limit','420'],['Upper specification limit','490'],['Target tail','combined']])setup.set(label,value);
  await setup.run(()=>setup.recorded.length);
  const x=await tool({host:true});assert.equal(await x.view.restore(setup.recorded[0],x.dataset),true,x.status());
- const cells=name=>[...x.view.root.querySelectorAll('table tr')].find(row=>row.cells[0].textContent===name)?.cells,shown=()=>x.charts.at(-1).traces.find(item=>/^Shifted mean/.test(item.name))?.name;
+ const cells=name=>[...x.view.root.querySelectorAll('.pp-probability-summary:not(.pp-curve-parameters) tr')].find(row=>row.cells[0].textContent===name)?.cells,shown=()=>x.charts.at(-1).traces.find(item=>/^Shifted mean/.test(item.name))?.name;
  assert.match(x.status(),/2 shifts reach this target/);const pick=x.control('Shift to show');assert.ok(seen(pick));assert.equal(pick.options.length,3);
  assert.equal(cells('Standard deviation')[2].textContent,cells('Standard deviation')[3].textContent);assert.equal(cells('Total nonconformance (%)')[3].textContent,'5.00');
  const left=shown();x.set('Shift to show','2');await x.until(()=>shown()!==left);assert.match(x.status(),/right/);assert.equal(x.changes.at(-1)[0].settings.shadowSolution,'2','the choice is saved');
@@ -141,9 +141,95 @@ test('a worksheet column in the other modes is fitted, not looked up on a standa
  x.set('Measurement or calculation column','wall');await x.run(()=>x.recorded.length===1);
  const y=await tool({host:true});assert.equal(await y.view.restore(x.recorded[0],y.dataset),true,y.status());
  assert.match(y.status(),/^200 calculations\. Distribution A is fitted to Yield strength \(MPa\): mean 450, standard deviation 14\.9\d*\.$/);
- const [curve]=y.charts.at(-1).traces;assert.ok(curve.x[0]>390&&curve.x.at(-1)<510,'the chart is where the data are');
+ const [data,curve]=y.charts.at(-1).traces;assert.equal(data.name,'Data');assert.equal(data.type,'bar');assert.ok(curve.x[0]>390&&curve.x.at(-1)<510,'the chart is where the data are');
  x.set('Fit distribution A from the active worksheet',false);assert.ok(seen(x.control('Mean')));await x.run(()=>x.recorded.length===2);
- await y.view.restore(x.recorded[1],y.dataset);assert.match(y.status(),/It is not fitted to the column/);
+ await y.view.restore(x.recorded[1],y.dataset);assert.match(y.status(),/The curve uses the parameters you entered, not a fit to the column\./);
  const {normalizeProbabilityResult,SHADOW_DEFAULTS}=await load('probability-result-contract'),old=structuredClone(x.recorded[0]);for(const key of Object.keys(SHADOW_DEFAULTS))delete old.settings[key];
  assert.equal(normalizeProbabilityResult(old).settings.fit,false,'an older chart keeps its numbers');
+ for(const mode of ['vary','compare'])assert.equal(normalizeProbabilityResult({...old,settings:{...old.settings,mode}}).settings.fit,false,'an older '+mode+' chart keeps its numbers');
+});
+test('Vary parameters draws the column, fits A and starts B from the fit',async()=>{
+ const x=await tool(),B=label=>[...x.view.root.querySelectorAll('[aria-label="'+label+'"]')][1];
+ x.set('Analysis mode','vary');x.set('Calculation','left');x.set('Input source','column');assert.equal(x.control('Fit distribution A from the active worksheet').checked,true);
+ x.set('Measurement or calculation column','wall');await x.until(()=>B('Mean').value==='450');assert.match(B('Standard deviation').value,/^14\.9/);assert.equal(seen(x.control('Mean')),false);assert.ok(seen(B('Mean')));
+ assert.match(x.view.root.textContent,/Distribution B starts from the same values/);
+ B('Mean').value='460';B('Mean').dispatchEvent(new x.window.Event('change',{bubbles:true}));await x.run(()=>x.recorded.length===1);
+ const y=await tool({host:true});assert.equal(await y.view.restore(x.recorded[0],y.dataset),true,y.status());
+ const {traces,layout}=y.charts.at(-1);assert.deepEqual(traces.map(item=>item.name),['Data','Normal A','Normal B'],'no single cutoff is shaded');assert.equal(layout.xaxis.title.text,'Yield strength (MPa)');
+ near(traces[0].y.reduce((sum,value,i)=>sum+value*traces[0].width[i],0),1);
+ const top=trace=>trace.x[trace.y.indexOf(Math.max(...trace.y))];near(top(traces[1]),450,.5);near(top(traces[2]),460,.5);
+ assert.match(y.status(),/Distribution A is fitted to Yield strength \(MPa\): mean 450, .*Distribution B uses the parameters you entered: mean 460,/);
+ y.set('Chart scale','cdf');y.set('Show histogram',false);await y.until(()=>y.charts.at(-1).traces.length===2);
+ // Typed at once after the column, the calculation waits for B's starting values.
+ const z=await tool();z.set('Analysis mode','vary');z.set('Input source','column');z.set('Measurement or calculation column','wall');await z.run(()=>z.recorded.length===1);assert.equal(z.recorded[0].models[1].parameters[0],'450');
+});
+test('Compare fits both, and inverse probabilities do not treat probabilities as measurements',async()=>{
+ const x=await tool(),y=await tool({host:true}),families=[...x.view.root.querySelectorAll('[aria-label="Distribution"]')];
+ x.set('Analysis mode','compare');x.set('Input source','column');x.set('Measurement or calculation column','wall');families[1].value='weibull';families[1].dispatchEvent(new x.window.Event('change',{bubbles:true}));
+ assert.ok(x.control('Fit both distributions to the worksheet column').checked);await x.run(()=>x.recorded.length===1);
+ await y.view.restore(x.recorded[0],y.dataset);assert.match(y.status(),/Distribution A is fitted to .*Distribution B is fitted to/);assert.deepEqual(y.charts.at(-1).traces.map(item=>item.name),['Data','Normal A','Weibull B']);
+ assert.ok(y.charts.at(-1).traces[2].x[0]>300,'the axis stays around the data');assert.equal(y.charts.at(-1).layout.yaxis.tickformat,'.3~g');
+ y.view.edit();y.set('Chart scale','cdf');y.view.root.querySelector('form').dispatchEvent(new y.window.Event('submit',{bubbles:true,cancelable:true}));
+ await y.until(()=>y.charts.at(-1).traces[0].line?.shape==='hv');assert.equal(y.charts.at(-1).traces[0].name,'Data');
+ x.set('Calculation','quantile');assert.equal(seen(x.control('Fit both distributions to the worksheet column')??x.control('Fit distribution A from the active worksheet')),false);assert.equal(seen(x.control('Show histogram')),false);assert.ok(seen(x.control('Mean')));
+});
+test('every curve lists what is needed to draw it again, with its mean and standard deviation',async()=>{
+ const {curveMoments,curveParameterTables}=await load('probability-parameters'),{DISTRIBUTION_CATALOG,createProbabilityModel,probabilityQuantile}=await load('probability-distributions');
+ for(const {id,parameters} of DISTRIBUTION_CATALOG){
+  const model=createProbabilityModel(id,parameters.map(({value})=>value),[[1,.25],[4,.75]]),{mean,sd}=curveMoments(model);
+  if(model.discrete){
+   const top=Math.min(400,probabilityQuantile(model,1-1e-13)),xs=model.points??Array.from({length:top-model.low+1},(_,i)=>model.low+i),sum=f=>xs.reduce((total,x)=>total+f(x)*model.pdf(x),0);
+   near(mean,sum(x=>x),1e-6);near(sd,Math.sqrt(sum(x=>(x-mean)**2)),1e-5);
+  }
+  const [table,values]=curveParameterTables({curves:[{name:'A',model}]}),names=table.rows.map(([name])=>name);
+  for(const {label} of parameters)assert.ok(names.includes(label),id+' '+label);
+  assert.deepEqual(names.slice(-2),['Mean','Standard deviation']);assert.equal(Boolean(values),id==='custom-discrete');
+  if(values)assert.deepEqual(values.rows,[[1,.25],[4,.75]]);
+ }
+ const cell=(table,name,column=1)=>table.rows.find(row=>row[0]===name)[column];
+ // A slid curve can be drawn from its row too: the mean moves, or a threshold appears.
+ const [normal]=curveParameterTables({curves:[{name:'Shadow',model:createProbabilityModel('normal',[10,2]),shift:-3}]});assert.equal(cell(normal,'Mean'),7);assert.equal(cell(normal,'Source'),'Shifted');
+ const weibull=createProbabilityModel('weibull',[2,5]),[slid]=curveParameterTables({curves:[{name:'Shadow',model:weibull,shift:-3}]});
+ assert.equal(cell(slid,'Threshold'),-3);near(createProbabilityModel('weibull-3',[cell(slid,'Shape'),cell(slid,'Scale'),cell(slid,'Threshold')]).cdf(1),weibull.cdf(4),1e-12);
+ assert.equal(cell(curveParameterTables({curves:[{name:'A',model:createProbabilityModel('cauchy',[0,1])}]})[0],'Mean'),'Not finite');
+});
+test('the parameter table shows under the chart and copies as a table',async()=>{
+ const x=await tool(),y=await tool({host:true});x.set('Analysis mode','compare');x.set('Mean','5');await x.run(()=>x.recorded.length===1);await y.view.restore(x.recorded[0],y.dataset);
+ const panel=y.view.root.querySelector('.pp-curve-parameters'),rows=()=>[...panel.querySelectorAll('tr')].map(row=>[...row.cells].map(cell=>cell.textContent));
+ assert.ok(seen(panel));assert.deepEqual(rows(),[['Parameter','Normal A','Normal B'],['Distribution','Normal','Normal'],['Source','Entered','Entered'],['Mean','5','0'],['Standard deviation','1','1']]);
+ let written='';Object.defineProperty(y.window.navigator,'clipboard',{configurable:true,value:{writeText:async value=>{written=value;}}});
+ [...panel.querySelectorAll('button')].find(button=>button.textContent==='Copy table').click();await y.until(()=>/^Copied/.test(panel.querySelector('[role=status]').textContent));
+ assert.match(written,/Parameter\tNormal A\tNormal B\n/);assert.match(written,/\nMean\t5\t0\nStandard deviation\t1\t1\n/);
+ x.set('Input source','column');x.set('Measurement or calculation column','wall');await x.run(()=>x.recorded.length===2);await y.view.restore(x.recorded[1],y.dataset);
+ assert.deepEqual(rows()[0],['Parameter','Data','Normal A','Normal B']);assert.deepEqual(rows()[2],['Source','Worksheet','Fitted to the data','Fitted to the data']);assert.equal(rows()[3][1],'200');
+ const [,own,fitted]=rows().find(([name])=>name==='Standard deviation');assert.equal(own,fitted);
+});
+test('no Probability Distributions chart comes without its parameter table',async()=>{
+ const x=await tool(),y=await tool({host:true}),{DISTRIBUTION_CATALOG}=await load('probability-distributions'),panel=()=>y.view.root.querySelector('.pp-curve-parameters');
+ let count=0;
+ const draw=async what=>{
+  await x.run(()=>x.recorded.length===count+1);assert.equal(await y.view.restore(x.recorded[count++],y.dataset),true,what+': '+y.status());
+  const table=panel().querySelector('table');assert.ok(seen(panel())&&table,what+' has no table');
+  return [...table.rows].map(row=>[...row.cells].map(cell=>cell.textContent));
+ };
+ const options=name=>[...x.control(name).options].map(({value})=>value);
+ // Every calculation, typed and from a column, in each mode with curves.
+ for(const mode of ['single','vary','compare'])for(const operation of options('Calculation')){
+  x.set('Analysis mode',mode);x.set('Input source','constant');x.set('Calculation',operation);x.set('Input values','0.2');if(['between','outside'].includes(operation))x.set('Upper cutoff','0.9');
+  const rows=await draw(mode+' '+operation);assert.equal(rows[0].length,mode==='single'?2:3);assert.ok(rows.some(([name])=>name==='Mean')&&rows.some(([name])=>name==='Standard deviation'));
+ }
+ x.set('Calculation','left');x.set('Input source','column');x.set('Measurement or calculation column','wall');
+ for(const mode of ['single','vary','compare']){x.set('Analysis mode',mode);assert.equal((await draw(mode+' column'))[0][1],'Data');}
+ x.set('Input source','constant');
+ for(const mode of options('Analysis mode').filter(value=>!['single','vary','compare','shadow'].includes(value))){
+  x.set('Analysis mode',mode);const rows=await draw(mode);assert.ok(rows.flat().includes('Mean'),mode);
+ }
+ // Every distribution, with every parameter it takes.
+ x.set('Analysis mode','single');
+ for(const {id,parameters} of DISTRIBUTION_CATALOG){
+  if(id==='custom-discrete')continue;
+  x.set('Distribution',id);const names=(await draw(id)).map(([name])=>name);for(const {label} of parameters)assert.ok(names.includes(label),id+' '+label);
+ }
+ x.set('Distribution','normal');x.set('Analysis mode','shadow');x.set('Lower specification limit','420');x.set('Upper specification limit','490');
+ assert.deepEqual((await draw('shadow'))[0],['Parameter','Data','Original fit','Shadow']);
 });

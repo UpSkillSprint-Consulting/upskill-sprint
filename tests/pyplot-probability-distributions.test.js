@@ -148,10 +148,10 @@ test('the observed comparison reads the pinned worksheet and renders grouped dis
   change('Analysis mode','observed');change('Measurement or calculation column','measure');change('Group by','group');
   change('Lower specification limit','-0.5');change('Upper specification limit','0.5');change('Empirical confidence level','95');
   view.root.querySelector('form').dispatchEvent(new window.Event('submit',{bubbles:true,cancelable:true}));
-  for(let i=0;i<30&&!view.root.querySelector('table');i++)await new Promise(resolve=>setTimeout(resolve,10));
+  for(let i=0;i<30&&!view.root.querySelector('.pp-probability-summary:not(.pp-curve-parameters) table');i++)await new Promise(resolve=>setTimeout(resolve,10));
   assert.equal(requests.length,1);
   assert.deepEqual(requests[0],{datasetId:'sheet',version:2,offset:0,limit:1000,columnIds:['measure','group']});
-  const table=view.root.querySelector('table');
+  const table=view.root.querySelector('.pp-probability-summary:not(.pp-curve-parameters) table');
   assert.ok(table,view.root.querySelector('[role=status]').textContent);
   assert.equal(table.tBodies[0].rows.length,4);
   const night=[...table.tBodies[0].rows].find(row=>row.cells[1].textContent==='Night');
@@ -160,14 +160,14 @@ test('the observed comparison reads the pinned worksheet and renders grouped dis
   assert.equal(night.cells[4].textContent,'1');
   assert.equal(night.cells[5].textContent,'-0.5');
   assert.ok(charts[0].traces.some(trace=>trace.name==='Night (observed)'&&trace.line.shape==='hv'));
-  const specs=[...view.root.querySelectorAll('table')].find(item=>item.caption.textContent.startsWith('Specification limits'));
+  const specs=[...view.root.querySelectorAll('.pp-probability-summary:not(.pp-curve-parameters) table')].find(item=>item.caption.textContent.startsWith('Specification limits'));
   assert.equal(specs.tBodies[0].rows[0].cells[4].textContent,'2');
   assert.equal(specs.tBodies[0].rows[0].cells[8].textContent,'20.77');
   assert.equal(night.cells[7].textContent,'0.79');
   assert.equal(charts[0].layout.xaxis.tickformat,'.2~f');
   assert.equal(charts[0].layout.yaxis.tickformat,'.2~%');
   assert.match(charts[0].traces[0].hovertemplate,/%\{y:\.2~%\}/);
-  assert.ok(view.root.querySelector('table').parentElement.hidden);
+  assert.ok(view.root.querySelector('.pp-probability-summary:not(.pp-curve-parameters) table').parentElement.hidden);
   change('Observed group layout','grid');
   for(let i=0;i<30&&charts.length<2;i++)await new Promise(resolve=>setTimeout(resolve,10));
   assert.equal(charts.at(-1).layout.annotations.length,2);
@@ -219,14 +219,14 @@ test('the observed comparison reads the pinned worksheet and renders grouped dis
   assert.equal(await view.restore(restored.documents[0].request,dataset),true,view.root.querySelector('[role=status]').textContent);
   assert.deepEqual(view.capture(),saved);
   assert.deepEqual(requests.at(-1),{datasetId:'sheet',version:2,offset:0,limit:1000,columnIds:['measure','group']});
-  assert.equal(view.root.querySelector('table').parentElement.hidden,false);
+  assert.equal(view.root.querySelector('.pp-probability-summary:not(.pp-curve-parameters) table').parentElement.hidden,false);
   const chart=charts.at(-1);
   assert.deepEqual(chart.traces.map(trace=>trace.name),['Normal A','Night (observed)']);
   assert.equal(chart.traces[1].line.color,'#123456');
   assert.deepEqual(chart.layout.xaxis.range,[-3,7]);
   assert.equal(chart.layout.title.text,'Shift comparison');
   view.show('closed');assert.equal(view.root.hidden,true);
-  assert.equal(view.root.querySelector('table'),null);
+  assert.equal(view.root.querySelector('.pp-probability-summary:not(.pp-curve-parameters) table'),null);
 
   // Reopen an independent theoretical chart in the same view without a worksheet.
   const theoretical={...saved,source:null,settings:{...saved.settings,mode:'compare',measure:'',group:'',activeGroup:'',

@@ -1,7 +1,7 @@
 import {createTabOwner} from './tab-owner.mjs';
 import {createRemovedResults} from './removed-results.mjs';
 import {repeatNames} from './repeat-names.mjs';
-import {reportBlocks,resultClipboard} from './result-copy.mjs';
+import {copyToClipboard,reportBlocks,resultClipboard} from './result-copy.mjs';
 import {RUN_CHART} from './run-chart.mjs';
 import {DISTRIBUTION_FIT_COMPARISON} from './distribution-plot-kinds.mjs';
 import {PROBABILITY_DISTRIBUTIONS,PROBABILITY_WORKSPACE_VERSION,SHADOW_TITLE,normalizeProbabilityResult,probabilityTitle} from './probability-result-contract.mjs';
@@ -1567,15 +1567,7 @@ export function createResultWorkspaceView({document,api,root,tabHost,removedHost
       const copy=resultClipboard(result.title,copySource(result),[...reportBlocks(chartHost),...reportBlocks(summary)]);
       const allowed=(async()=>{if(!(await authorization)()||!same())throw new Error('The workspace changed before copying.');})();
       void allowed.catch(()=>{});
-      const {clipboard}=browser.navigator;
-      if(browser.ClipboardItem&&clipboard?.write){
-        // ClipboardItem must be constructed within the click gesture on WebKit.
-        const part=(type,value)=>{const blob=allowed.then(()=>new browser.Blob([value],{type}));void blob.catch(()=>{});return blob;};
-        await clipboard.write([new browser.ClipboardItem({'text/html':part('text/html',copy.html),'text/plain':part('text/plain',copy.text)})]);
-      }else{
-        await allowed;
-        await clipboard.writeText(copy.text);
-      }
+      await copyToClipboard(browser,copy,allowed);
       if(same())showCopied('Results copied. Paste them into Excel, Word or an email.');
     }catch(error){
       if(same())showCopied(error.message==='The workspace changed before copying.'?error.message:'The browser did not allow copying. Click the page and try again.',false);

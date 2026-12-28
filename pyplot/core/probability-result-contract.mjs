@@ -84,7 +84,7 @@ export function normalizeProbabilityResult(input){
   if(min!==undefined&&value!==''&&!(n>=min&&n<=max)||key==='shadowBins'&&value!==''&&!Number.isInteger(n))fail();
  }
  // Fitting a column in these modes came with Distribution Shadowing. Before that the box was hidden and had no effect.
- const fit=settings.fit&&(Object.hasOwn(settings,'shadowTail')||settings.query!=='column'||!['single','compare'].includes(settings.mode));
+ const fit=settings.fit&&(Object.hasOwn(settings,'shadowTail')||settings.query!=='column'||!['single','vary','compare'].includes(settings.mode));
  if(settings.mode==='shadow'&&(!(Number(shadow.shadowTarget)>0&&Number(shadow.shadowTarget)<100)||settings.specLower===''&&settings.specUpper===''))fail();
  for(const [key,options] of Object.entries(choices))if(!options.includes(settings[key]))fail();
  for(const [key,[min,max]] of Object.entries(numbers)){
