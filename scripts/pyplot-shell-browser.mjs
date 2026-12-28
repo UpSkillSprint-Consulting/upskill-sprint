@@ -35,6 +35,7 @@ import {checkViolinPlot} from './pyplot-fixtures/violin-browser.mjs';
 import {checkBoxPlot} from './pyplot-fixtures/boxplot-browser.mjs';
 import {checkReferenceHistogram} from './pyplot-fixtures/reference-histogram-browser.mjs';
 import {checkBarChart,checkQuantileModel,checkQuantileRegression,checkScatterplot,checkSimpleRegression} from './pyplot-fixtures/scatterplot-browser.mjs';
+import {checkCellEditing} from './pyplot-fixtures/cell-editing-browser.mjs';
 import {checkCleanColumn} from './pyplot-fixtures/clean-column-browser.mjs';
 import {benchmarkWorksheetScroll} from './pyplot-fixtures/worksheet-scroll-browser.mjs';
 
@@ -76,6 +77,7 @@ const featureChecks=[
   {flag:'PYPLOT_BOX_HISTOGRAM_ONLY',message:'Box Plot + Histogram shared axis, grouping, styling and restore',run:checkBoxHistogram},
   {flag:'PYPLOT_DENSITY_ONLY',message:'Density Plot layouts, smoothing, themes and workspace restore',run:checkDensityPlot},
   {flag:'PYPLOT_BOXVIOLIN_ONLY',message:'BoxViolin shared scale, independent settings, reflow and restore',run:checkBoxViolin},
+  {flag:'PYPLOT_CELL_ONLY',message:'Edit in the cell: double-click, typing on, reasons, place kept and undo',run:checkCellEditing},
   {flag:'PYPLOT_CLEAN_ONLY',message:'Clean a column: list, preview, new column, limits, colours and one-step undo',run:checkCleanColumn},
   {flag:'PYPLOT_TORNADO_ONLY',message:'Tornado Chart sides, options, resizing, source rows, correlation, export and restore',run:checkTornado},
   {flag:'PYPLOT_TWO_SAMPLE_T_ONLY',message:'2-Sample t setup, report, options, resizing, export, editing and restore',run:checkTwoSampleT},
@@ -291,10 +293,9 @@ try {
       assert.equal(await page.locator('#pp-worksheet-tools').isVisible(),false);
       assert.equal(await page.locator('.pp-sheet-column-pager').isVisible(),false,'one page of columns needs no paging');
       await page.locator('#pe-body [data-pe-position="0"][data-pe-column="1"]').dblclick();
-      await page.locator('#pe-value:focus').waitFor();
-      assert.ok(await page.locator('#pe-edit').evaluate(form=>
-        form.getBoundingClientRect().bottom<=document.getElementById('pp-worksheet-pane').getBoundingClientRect().bottom+1),'the whole cell editor is in view');
-      await page.locator('#pe-discard').click();
+      await page.locator('.pp-cell-box:focus').waitFor();
+      await page.keyboard.press('Escape');
+      assert.equal(await page.locator('#pe-edit').isVisible(),false,'an ordinary value needs no form below the grid');
       const keepWorksheet=page.locator('[id="'+firstId+'"]');
       await keepWorksheet.click();
       await page.waitForFunction(id=>document.getElementById(id)?.getAttribute('aria-selected')==='true',firstId);
@@ -371,10 +372,9 @@ try {
       await page.keyboard.press('Shift+ArrowDown');
       assert.equal(await page.locator('#pe-body [aria-selected=true]').count(),4);
       await page.keyboard.press('Enter');
-      await page.locator('#pe-edit').waitFor();
-      const value = page.locator('#pe-value');
+      const value = page.locator('.pp-cell-box:focus');
       await value.fill('999');
-      await page.locator('#pe-edit [type=submit]').click();
+      await value.press('Enter');
       await page.waitForFunction(() => document.querySelector('#pe-pin').textContent.includes('v4'));
       assert.equal(await worksheets.getByRole('tab').getAttribute('id'),firstId);
       // The dataset manager still floats over the worksheet.

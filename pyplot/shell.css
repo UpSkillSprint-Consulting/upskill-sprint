@@ -1592,6 +1592,9 @@ dialog.pp-import-options.pp-settings-surface:not([open]) { display: none; }
 .pp-sheet-layer > * { position: absolute; box-sizing: border-box; padding: 0 6px; font: inherit; }
 .pp-shell-worksheet .pp-explorer .pp-sheet-box, .pp-shell-worksheet .pp-sheet-box { max-inline-size: none; margin: 0; padding: 0 6px; color: var(--pp-app-text); background: var(--pp-app-surface); border: 2px solid var(--pp-app-accent); border-radius: 0; }
 #pyplot-member .pp-sheet-box:focus-visible { outline: 0; }
+.pp-cell-box[data-align="end"] { text-align: end; }
+.pp-shell-worksheet .pp-cell-box[aria-invalid="true"] { border-color: #d43f3f; }
+.pp-cell-layer > .pp-cell-note { z-index: 1; margin: 0; padding: 6px 8px; font-size: .8125rem; line-height: 1.4; color: var(--pp-app-text); background: var(--pp-app-surface); border: 1px solid #d43f3f; border-radius: 4px; box-shadow: 0 4px 12px rgb(0 0 0 / 20%); white-space: normal; }
 .pp-sheet-pending { overflow: hidden; line-height: 31px; text-overflow: ellipsis; white-space: nowrap; color: var(--pp-app-accent); pointer-events: none; }
 .pp-sheet-pending[data-align="end"] { text-align: end; }
 .pp-sheet-added { display: flex; flex-wrap: wrap; align-items: center; gap: var(--pp-app-space-2); margin-block-start: var(--pp-app-space-1); }

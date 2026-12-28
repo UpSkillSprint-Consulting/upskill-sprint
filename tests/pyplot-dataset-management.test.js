@@ -181,7 +181,7 @@ test('a draft entered while the next dataset metadata loads survives the pending
  const {document}=dom.window;
  const dispatch=createWorkerService();
  const b=dispatch('register',{input:fixture('B',[['old B']],'text')});
- const a=dispatch('register',{input:fixture('A',[['old A']],'text')});
+ const a=dispatch('register',{input:fixture('A',[['old\nA']],'text')});
  let complete;
  let hold=true;
  const views=createManagedDatasetViews({document,request:async(operation,args,options)=>{
@@ -202,7 +202,8 @@ test('a draft entered while the next dataset metadata loads survives the pending
  try{
   views.show('ready');
   await until(()=>el('pe-caption').textContent.includes('of 1'));
-  document.querySelector('#pe-body button').click();
+  // Text with line breaks opens in the form below the grid.
+  document.querySelector('#pe-body [data-pe-column]').dispatchEvent(new dom.window.MouseEvent('dblclick',{bubbles:true}));
   document.querySelector('#dm-rows button[data-dataset-id="'+b.id+'"]').click();
   await until(()=>complete);
   el('pe-value').value='new draft for A';
@@ -212,7 +213,7 @@ test('a draft entered while the next dataset metadata loads survives the pending
   assert.equal(el('pe-value').value,'new draft for A');
   assert.equal(el('pe-edit').hidden,false);
   assert.deepEqual(dispatch('manageDatasets',{action:'list'}).active,pin(b));
-  assert.equal(dispatch('range',{datasetId:a.id,version:1}).columns[0].values[0],'old A');
+  assert.equal(dispatch('range',{datasetId:a.id,version:1}).columns[0].values[0],'old\nA');
   el('pe-discard').click();
   await until(()=>el('pe-pin').textContent.startsWith('B · v1'));
  }finally{views.show('closed');dom.window.close();}

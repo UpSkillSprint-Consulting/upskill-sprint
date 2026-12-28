@@ -42,13 +42,20 @@ export async function checkDatasetManager(browser,address,errors){
   await act('pe-caption','of 4');
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth===window.innerWidth),true);
   const explorer=page.locator('#pp-explorer');
-  await explorer.getByRole('button',{name:'Select source row 1',exact:true}).click();
-  await explorer.getByLabel('Cell value').fill('Unsaved shift');
+  // A value that its column cannot hold keeps the cell open, and nothing else happens until it is settled.
+  const cell=explorer.locator('.pp-cell-box');
+  // The second sample can still be taking the place of the first, which closes a cell opened too early.
+  for(let attempt=0;attempt<20&&!await cell.isVisible();attempt++){
+   await page.waitForFunction(()=>document.querySelector('#pe-scroll').getAttribute('aria-busy')==='false'&&document.querySelector('#dm-details').getAttribute('aria-busy')!=='true');
+   await explorer.locator('[data-pe-position="0"][data-pe-column="1"]').dblclick();
+   await page.waitForTimeout(250);
+  }
+  await cell.fill('Unsaved shift');
   await button('Load sample dataset').click();
-  await act('dm-status','Save or discard');
-  assert.equal(await explorer.getByLabel('Cell value').inputValue(),'Unsaved shift');
+  await explorer.locator('.pp-cell-note').filter({hasText:'Type a number'}).waitFor();
+  assert.equal(await cell.inputValue(),'Unsaved shift');
   assert.match(await page.locator('#dm-caption').textContent(),/2 of 2/);
-  await explorer.getByRole('button',{name:'Discard edit',exact:true}).click();
+  await cell.press('Escape');
   await manager.getByText('Dataset actions',{exact:true}).click();
   await button('Rename dataset').click();
   await dialog.getByLabel('Dataset name').fill('Quality measurements');
