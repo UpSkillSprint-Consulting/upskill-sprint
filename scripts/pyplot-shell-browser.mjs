@@ -249,8 +249,10 @@ try {
       const layout=ui.locator('.pp-shell-titlebar summary').filter({hasText:/^Layout$/});
       for(const [label,expected] of [['Chart only',[true,false,false]],['Worksheet only',[false,true,false]],
         ['Split view',[true,true,false]],['Standard',[true,true,true]]]){
-        await layout.press('Enter');
-        await ui.getByRole('button',{name:label,exact:true}).click();
+        await layout.press('Home');
+        const choice=layout.locator('..').getByRole('button',{name:label,exact:true});
+        await choice.waitFor();
+        await choice.press('Enter');
         assert.deepEqual(await Promise.all(['#pp-results-pane','#pp-worksheet-pane','#pp-project-navigator']
           .map(id=>ui.locator(id).isVisible())),expected);
       }
