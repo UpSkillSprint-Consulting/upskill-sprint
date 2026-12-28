@@ -22,6 +22,7 @@ import {TORNADO} from './tornado.mjs';
 import {TWO_WAY_ANOVA} from './two-way-anova.mjs';
 import {MIXTURE} from './doe-mixture-design.mjs';
 import {TAGUCHI} from './doe-taguchi-design.mjs';
+import {OPTIMAL} from './doe-optimal.mjs';
 import {FACTORIAL} from './doe-design.mjs';
 import {ONE_WAY_ANOVA} from './one-way-anova.mjs';
 import {ONE_SAMPLE_T} from './one-sample-t.mjs';
@@ -117,6 +118,7 @@ export const SPLIT_PLOT_WORKSPACE_VERSION=74;
 export const RESPONSE_SURFACE_WORKSPACE_VERSION=75;
 export const MIXTURE_WORKSPACE_VERSION=76;
 export const TAGUCHI_WORKSPACE_VERSION=77;
+export const OPTIMAL_WORKSPACE_VERSION=78;
 export const MAX_RESULTS=12;
 const invalid=()=>{throw new DataError('INVALID_RESULT_CONFIGURATION','Saved results or workspace layout cannot be restored.');};
 const fields=(input,keys)=>checkFields(input,keys,'INVALID_RESULT_CONFIGURATION');
@@ -131,7 +133,7 @@ export function resultSource(result) {
 
 export function normalizeResultWorkspace(input,validateRequest=()=>{},validateHistogram=()=>{},validateScatter=()=>{},validateBox=()=>{},validateProbability=()=>{}) {
   fields(input,['schemaVersion','documents','open','active','layout']);
-  if(![TAGUCHI_WORKSPACE_VERSION,MIXTURE_WORKSPACE_VERSION,RESPONSE_SURFACE_WORKSPACE_VERSION,SPLIT_PLOT_WORKSPACE_VERSION,FACTORIAL_RESPONSE_WORKSPACE_VERSION,FACTORIAL_EXTENDED_WORKSPACE_VERSION,FACTORIAL_WORKSPACE_VERSION,TWO_WAY_ANOVA_WORKSPACE_VERSION,RUN_CHART_WORKSPACE_VERSION,ONE_WAY_ANOVA_WORKSPACE_VERSION,MEDIAN_R_WORKSPACE_VERSION,ONE_SAMPLE_T_WORKSPACE_VERSION,PAIRED_T_WORKSPACE_VERSION,TWO_SAMPLE_T_WORKSPACE_VERSION,TORNADO_WORKSPACE_VERSION,GPM_WORKSPACE_VERSION,TIME_SERIES_WORKSPACE_VERSION,NP_CHART_WORKSPACE_VERSION,P_CHART_WORKSPACE_VERSION,U_CHART_WORKSPACE_VERSION,INITIAL_U_CHART_WORKSPACE_VERSION,C_CHART_WORKSPACE_VERSION,XBAR_S_WORKSPACE_VERSION,XBAR_R_WORKSPACE_VERSION,IMR_WORKSPACE_VERSION,FUSION_WORKSPACE_VERSION,CORRELATION_BUBBLE_WORKSPACE_VERSION,QUANTILE_DASHBOARD_SETTINGS_WORKSPACE_VERSION,QUANTILE_PRESENTATION_WORKSPACE_VERSION,QUANTILE_APPEARANCE_WORKSPACE_VERSION,QUANTILE_DASHBOARD_WORKSPACE_VERSION,QUANTILE_SCENARIO_WORKSPACE_VERSION,QUANTILE_VALIDATION_WORKSPACE_VERSION,QUANTILE_INFERENCE_WORKSPACE_VERSION,QUANTILE_MODEL_WORKSPACE_VERSION,QUANTILE_REGRESSION_WORKSPACE_VERSION,RESIDUAL360_WORKSPACE_VERSION,CAPABILITY_WORKSPACE_VERSION,BOX_HISTOGRAM_WORKSPACE_VERSION,DISTRIBUTION_FIT_COMPARISON_WORKSPACE_VERSION,PROBABILITY_WORKSPACE_VERSION,SCATTER_3D_WORKSPACE_VERSION,PARETO_WORKSPACE_VERSION,RAINCLOUD_WORKSPACE_VERSION,RESULT_WORKSPACE_VERSION,SNAPSHOT_RESULT_WORKSPACE_VERSION,FORMATTED_RESULT_WORKSPACE_VERSION,SCATTER_RESULT_WORKSPACE_VERSION,
+  if(![OPTIMAL_WORKSPACE_VERSION,TAGUCHI_WORKSPACE_VERSION,MIXTURE_WORKSPACE_VERSION,RESPONSE_SURFACE_WORKSPACE_VERSION,SPLIT_PLOT_WORKSPACE_VERSION,FACTORIAL_RESPONSE_WORKSPACE_VERSION,FACTORIAL_EXTENDED_WORKSPACE_VERSION,FACTORIAL_WORKSPACE_VERSION,TWO_WAY_ANOVA_WORKSPACE_VERSION,RUN_CHART_WORKSPACE_VERSION,ONE_WAY_ANOVA_WORKSPACE_VERSION,MEDIAN_R_WORKSPACE_VERSION,ONE_SAMPLE_T_WORKSPACE_VERSION,PAIRED_T_WORKSPACE_VERSION,TWO_SAMPLE_T_WORKSPACE_VERSION,TORNADO_WORKSPACE_VERSION,GPM_WORKSPACE_VERSION,TIME_SERIES_WORKSPACE_VERSION,NP_CHART_WORKSPACE_VERSION,P_CHART_WORKSPACE_VERSION,U_CHART_WORKSPACE_VERSION,INITIAL_U_CHART_WORKSPACE_VERSION,C_CHART_WORKSPACE_VERSION,XBAR_S_WORKSPACE_VERSION,XBAR_R_WORKSPACE_VERSION,IMR_WORKSPACE_VERSION,FUSION_WORKSPACE_VERSION,CORRELATION_BUBBLE_WORKSPACE_VERSION,QUANTILE_DASHBOARD_SETTINGS_WORKSPACE_VERSION,QUANTILE_PRESENTATION_WORKSPACE_VERSION,QUANTILE_APPEARANCE_WORKSPACE_VERSION,QUANTILE_DASHBOARD_WORKSPACE_VERSION,QUANTILE_SCENARIO_WORKSPACE_VERSION,QUANTILE_VALIDATION_WORKSPACE_VERSION,QUANTILE_INFERENCE_WORKSPACE_VERSION,QUANTILE_MODEL_WORKSPACE_VERSION,QUANTILE_REGRESSION_WORKSPACE_VERSION,RESIDUAL360_WORKSPACE_VERSION,CAPABILITY_WORKSPACE_VERSION,BOX_HISTOGRAM_WORKSPACE_VERSION,DISTRIBUTION_FIT_COMPARISON_WORKSPACE_VERSION,PROBABILITY_WORKSPACE_VERSION,SCATTER_3D_WORKSPACE_VERSION,PARETO_WORKSPACE_VERSION,RAINCLOUD_WORKSPACE_VERSION,RESULT_WORKSPACE_VERSION,SNAPSHOT_RESULT_WORKSPACE_VERSION,FORMATTED_RESULT_WORKSPACE_VERSION,SCATTER_RESULT_WORKSPACE_VERSION,
        MARGINAL_RESULT_WORKSPACE_VERSION,GUIDE_RESULT_WORKSPACE_VERSION,SCATTER_DESIGN_WORKSPACE_VERSION,RESULT_VIEW_PREFERENCES_VERSION,WORKSHEET_TAB_COLORS_VERSION,MARGINAL_LAYERS_WORKSPACE_VERSION,GROUPED_HISTOGRAM_WORKSPACE_VERSION,HISTOGRAM_PANELS_WORKSPACE_VERSION,SCATTER_PANELS_WORKSPACE_VERSION,GROUP_APPEARANCE_WORKSPACE_VERSION,HISTOGRAM_FIT_WORKSPACE_VERSION,SCATTER_FIT_WORKSPACE_VERSION,HISTOGRAM_SUMMARY_WORKSPACE_VERSION,SCATTER_TRIO_WORKSPACE_VERSION,HISTOGRAM_SCALE_WORKSPACE_VERSION,BOX_PLOT_WORKSPACE_VERSION,EXPANDED_BOX_PLOT_WORKSPACE_VERSION,HISTOGRAM_APPEARANCE_WORKSPACE_VERSION,VIOLIN_PLOT_WORKSPACE_VERSION,BOX_VIOLIN_WORKSPACE_VERSION,DENSITY_PLOT_WORKSPACE_VERSION,CORRELATION_WORKSPACE_VERSION,SCATTER_MATRIX_WORKSPACE_VERSION,DISTRIBUTION_WORKSPACE_VERSION,SIMPLE_REGRESSION_WORKSPACE_VERSION,BAR_CHART_WORKSPACE_VERSION,CHART_SIZE_WORKSPACE_VERSION,INSPECTOR_PREFERENCE_VERSION].includes(input.schemaVersion)||
      !Array.isArray(input.documents)||input.documents.length>MAX_RESULTS||
      !Array.isArray(input.open)||input.open.length>MAX_RESULTS)invalid();
@@ -167,6 +169,7 @@ export function normalizeResultWorkspace(input,validateRequest=()=>{},validateHi
     const tornado=input.schemaVersion>=TORNADO_WORKSPACE_VERSION&&document?.kind===TORNADO;
     const mixture=input.schemaVersion>=MIXTURE_WORKSPACE_VERSION&&document?.kind===MIXTURE;
     const taguchi=input.schemaVersion>=TAGUCHI_WORKSPACE_VERSION&&document?.kind===TAGUCHI;
+    const optimal=input.schemaVersion>=OPTIMAL_WORKSPACE_VERSION&&document?.kind===OPTIMAL;
     const factorial=input.schemaVersion>=FACTORIAL_WORKSPACE_VERSION&&document?.kind===FACTORIAL;
     const twoWayAnova=input.schemaVersion>=TWO_WAY_ANOVA_WORKSPACE_VERSION&&document?.kind===TWO_WAY_ANOVA;
     const oneWayAnova=input.schemaVersion>=ONE_WAY_ANOVA_WORKSPACE_VERSION&&document?.kind===ONE_WAY_ANOVA;
@@ -185,7 +188,7 @@ export function normalizeResultWorkspace(input,validateRequest=()=>{},validateHi
       ...(timeSeries?['timeSeriesView']:[]),...(allowsSummary?['showDataSummary']:[]),...(allowsHistogramView?['histogramView']:[]),...(allowsScatterGroupView?['scatterGroupView']:[])]);
     if(allowsSummary&&Object.hasOwn(document,'showDataSummary')&&typeof document.showDataSummary!=='boolean')invalid();
     if(!id(document.id)||seen.has(document.id)||typeof document.title!=='string'||!document.title.trim()||
-       document.title.length>120||(!histogram&&!scatter&&!box&&!violin&&!combined&&!boxHistogram&&!raincloud&&!density&&!correlation&&!scatterMatrix&&!distribution&&!bar&&!tornado&&!twoSampleT&&!pairedT&&!oneSampleT&&!oneWayAnova&&!twoWayAnova&&!factorial&&!mixture&&!taguchi&&!pareto&&!spatial&&!probability&&!capability&&!imr&&!quantileModel&&!timeSeries&&!gpm&&document.kind!=='profile')||!['frozen','manual','live'].includes(document.policy))invalid();
+       document.title.length>120||(!histogram&&!scatter&&!box&&!violin&&!combined&&!boxHistogram&&!raincloud&&!density&&!correlation&&!scatterMatrix&&!distribution&&!bar&&!tornado&&!twoSampleT&&!pairedT&&!oneSampleT&&!oneWayAnova&&!twoWayAnova&&!factorial&&!mixture&&!taguchi&&!optimal&&!pareto&&!spatial&&!probability&&!capability&&!imr&&!quantileModel&&!timeSeries&&!gpm&&document.kind!=='profile')||!['frozen','manual','live'].includes(document.policy))invalid();
     seen.add(document.id);
     const graph=normalizeGraphOptions(document.graph,{countAxis:!scatter&&!raincloud&&!boxHistogram&&!timeSeries,histogram:histogram||boxHistogram,measurementZones:boxHistogram,box:box||combined||boxHistogram,
       violin:violin||combined,combined:combined||boxHistogram,density:density||distribution,
@@ -255,7 +258,7 @@ export function normalizeResultWorkspace(input,validateRequest=()=>{},validateHi
       return {...document,request,graph,...(document.quantileDashboard===undefined?{}:
        {quantileDashboard:normalizeQuantileDashboard(document.quantileDashboard)})};
     }
-    if(box||violin||combined||boxHistogram||raincloud||density||correlation||scatterMatrix||distribution||bar||tornado||twoSampleT||pairedT||oneSampleT||oneWayAnova||twoWayAnova||factorial||mixture||taguchi||pareto||spatial||capability||imr||timeSeries||gpm){
+    if(box||violin||combined||boxHistogram||raincloud||density||correlation||scatterMatrix||distribution||bar||tornado||twoSampleT||pairedT||oneSampleT||oneWayAnova||twoWayAnova||factorial||mixture||taguchi||optimal||pareto||spatial||capability||imr||timeSeries||gpm){
       const request=normalizeStatisticalRequest(document.request);
       if(factorial&&input.schemaVersion<RESPONSE_SURFACE_WORKSPACE_VERSION&&request.options.family==='response-surface')invalid();
       if(factorial&&input.schemaVersion<SPLIT_PLOT_WORKSPACE_VERSION&&request.options.splitPlot)invalid();

@@ -3,6 +3,8 @@ import {MIXTURE} from './doe-mixture-design.mjs';
 import {createMixtureSetup} from './doe-mixture-setup.mjs';
 import {TAGUCHI} from './doe-taguchi-design.mjs';
 import {createTaguchiSetup} from './doe-taguchi-setup.mjs';
+import {OPTIMAL} from './doe-optimal.mjs';
+import {createOptimalSetup} from './doe-optimal-setup.mjs';
 import {FACTORIAL} from './doe-design.mjs';
 import {createFactorialSetup} from './doe-setup.mjs';
 import {MEDIAN_R,XBAR_R,XBAR_S} from './xbar-r.mjs';
@@ -49,6 +51,7 @@ export const worksheetPlotSetups=new Map([
  [FACTORIAL,createFactorialSetup],
  [MIXTURE,createMixtureSetup],
  [TAGUCHI,createTaguchiSetup],
+ [OPTIMAL,createOptimalSetup],
  [CAPABILITY,createCapabilitySetup],
  [IMR,createImrSetup],
  [XBAR_R,config=>createImrSetup(config,XBAR_R)],

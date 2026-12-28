@@ -286,6 +286,7 @@
     "scripts/pyplot-fixtures/distribution-shadowing-browser.mjs",
     "scripts/pyplot-fixtures/doe-factorial-browser.mjs",
     "scripts/pyplot-fixtures/doe-mixture-browser.mjs",
+    "scripts/pyplot-fixtures/doe-optimal-browser.mjs",
     "scripts/pyplot-fixtures/doe-split-plot-browser.mjs",
     "scripts/pyplot-fixtures/doe-surface-browser.mjs",
     "scripts/pyplot-fixtures/doe-taguchi-browser.mjs",
