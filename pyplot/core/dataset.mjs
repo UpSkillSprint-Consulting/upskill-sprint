@@ -1,4 +1,5 @@
 import {normalizeMarks} from './column-marks.mjs';
+import {normalizeFactorialDesign} from './doe-design.mjs';
 import {TEMPORAL_TYPES,isTemporalValue} from './temporal.mjs';
 import {storeFromRows,storeFromRowsCooperatively,storeFromComputedRows,isColumnStore,columnBytes,columnValue,createRowsView,storeWithCells,storeWithColumnOrder,storeWithColumns,trackedStoreBytes,storeFromColumnSelection,workspaceColumnGraph,restoreWorkspaceColumns} from './column-store.mjs';
 import {yieldToEventLoop} from './ingest/yield-to-event-loop.mjs';
@@ -53,6 +54,10 @@ function sourceRecord(source) {
   record(source, 'source');
   if (!SOURCES.includes(source.kind)) fail('INVALID_SOURCE', 'Unsupported source kind');
   const out = {kind: source.kind};
+  if(source.doe!==undefined){
+    if(source.kind!=='manual')fail('INVALID_SOURCE','A generated experiment must use a worksheet source.');
+    out.doe=normalizeFactorialDesign(source.doe);
+  }
   for (const key of ['filename','sheet','table','range','encoding','delimiter','parentDatasetId']) {
     if (source[key] !== undefined) out[key] = key==='delimiter'&&source[key]==='\t' ? '\t' : requireText(source[key], key);
   }
