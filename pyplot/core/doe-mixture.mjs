@@ -177,7 +177,7 @@ export function mixtureColumns(dataset,request){
   invalid('The response, component and total amount columns must be numeric.');
  return indices;
 }
-export async function computeMixture(dataset,request,{original,signal,onProgress}={}){
+export async function computeMixture(dataset,request,{original,signal,onProgress,onPredictor}={}){
  const options=request.options,reader=datasetReader(dataset);
  if(request.selection||dataset.rowCount>MIXTURE_LIMIT)invalid('Analyze a complete mixture worksheet of up to '+MIXTURE_LIMIT+' rows.');
  const indices=mixtureColumns(dataset,request);
@@ -261,10 +261,21 @@ export async function computeMixture(dataset,request,{original,signal,onProgress
  }));
  const lackDF=df-pureDF,lackSS=Math.max(0,rss-pureSS),lackF=lackDF>0&&pureDF>0&&pureSS>0?lackSS/lackDF/(pureSS/pureDF):null;
  const reference=options.reference??vertexReference??options.components.map((_,i)=>sum(rows.map(row=>row.point[i]))/rows.length);
- const scenario=options.prediction?(()=>{
-  const row=options.prediction,estimate=raw(row),se=infer?Math.sqrt(ms*fit.leverage(line(row))):null;
-  return {...row,estimate,confidence:se===null?[null,null]:[estimate-critical*se,estimate+critical*se]};
- })():null;
+ const predict=(row,intervals=true)=>{
+  const estimate=raw(row);
+  if(!intervals)return {estimate};
+  const leverage=fit.leverage(line(row));
+  const interval=factor=>infer?[estimate-critical*Math.sqrt(ms*factor),estimate+critical*Math.sqrt(ms*factor)]:[null,null];
+  return {estimate,confidence:interval(leverage),prediction:interval(1+leverage)};
+ };
+ if(onPredictor){
+  const n=options.components.length,total=options.amountLevels.length>1;
+  onPredictor({points:rows.map(row=>[...row.point,...row.process,...(total?[row.amount]:[])]),predict(settings,intervals){
+   const point=settings.slice(0,n),process=settings.slice(n,n+options.process.length),amount=total?settings.at(-1):options.amountLevels[0];
+   return feasibleMixture(options,point)&&validModifiers(options,process,amount)?predict({point,process,amount},intervals):null;
+  }});
+ }
+ const scenario=options.prediction?{...options.prediction,...predict(options.prediction)}:null;
  return {schemaVersion:1,request,result:{response:yColumn.name,processNames,used:rows.length,excluded,coefficients,residuals,reference,scenario,
   df,rss,rSquared:totalSS>0?1-rss/totalSS:null,pureDF,pureSS,lackDF,lackSS,lackF,lackP:lackF===null?null:fTail(lackF,lackDF,pureDF),
   slice:mixtureSlice(options,reference,rows,raw),

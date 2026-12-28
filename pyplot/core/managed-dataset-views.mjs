@@ -119,7 +119,7 @@ export function createManagedDatasetViews({document,request,cloud,onOperationCha
    open(dataset,request,id){
     if(!ready)return;
     if(!view){
-     view=create({document,api,method,onResult(config,data,title,key){
+     view=create({document,api,method,getOptimizerFits:dataset=>resultView?.optimizerFits(dataset)??[],onResult(config,data,title,key){
       const resultId=resultView?.record(config,data,title,key,method);
       if(resultId&&!resultView.completePlotEdit(resultId))showResult(resultId,root);
       return resultId;

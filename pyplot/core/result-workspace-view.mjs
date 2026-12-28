@@ -68,6 +68,8 @@ import {TAGUCHI,TAGUCHI_NAME} from './doe-taguchi-design.mjs';
 import {taguchiCsv,taguchiConfirmationWorksheet} from './doe-taguchi-render.mjs';
 import {OPTIMAL,OPTIMAL_NAME} from './doe-optimal.mjs';
 import {optimalCsv,optimalWorksheet} from './doe-optimal-render.mjs';
+import {OPTIMIZER,OPTIMIZER_NAME,optimizerFit} from './doe-optimizer.mjs';
+import {optimizerCsv,optimizerReportHtml,optimizerConfirmationWorksheet,isOptimizerConfirmation,readOptimizerConfirmation} from './doe-optimizer-report.mjs';
 import {FACTORIAL,FACTORIAL_NAME} from './doe-design.mjs';
 import {factorialCsv} from './doe-render.mjs';
 import {createTwoWayAnovaOptions,normalizeTwoWayAnovaStyle,twoWayCharts} from './two-way-anova-style.mjs';
@@ -85,7 +87,7 @@ import {twoSampleTCsv} from './two-sample-t-render.mjs';
 import {createTwoSampleTOptions} from './two-sample-t-style.mjs';
 import {barChartCsv,renderBarSummary} from './bar-chart-render.mjs';
 import {createBarOptions} from './bar-chart-style.mjs';
-import {OPTIMAL_WORKSPACE_VERSION,TAGUCHI_WORKSPACE_VERSION,MIXTURE_WORKSPACE_VERSION,RESPONSE_SURFACE_WORKSPACE_VERSION,SPLIT_PLOT_WORKSPACE_VERSION,FACTORIAL_RESPONSE_WORKSPACE_VERSION,FACTORIAL_EXTENDED_WORKSPACE_VERSION,TWO_WAY_ANOVA_WORKSPACE_VERSION,ONE_WAY_ANOVA_WORKSPACE_VERSION,ONE_SAMPLE_T_WORKSPACE_VERSION,PAIRED_T_WORKSPACE_VERSION,TWO_SAMPLE_T_WORKSPACE_VERSION,TORNADO_WORKSPACE_VERSION,BAR_CHART_WORKSPACE_VERSION,CHART_SIZE_WORKSPACE_VERSION,INSPECTOR_PREFERENCE_VERSION} from './result-workspace-contract.mjs';
+import {OPTIMIZER_WORKSPACE_VERSION,OPTIMAL_WORKSPACE_VERSION,TAGUCHI_WORKSPACE_VERSION,MIXTURE_WORKSPACE_VERSION,RESPONSE_SURFACE_WORKSPACE_VERSION,SPLIT_PLOT_WORKSPACE_VERSION,FACTORIAL_RESPONSE_WORKSPACE_VERSION,FACTORIAL_EXTENDED_WORKSPACE_VERSION,TWO_WAY_ANOVA_WORKSPACE_VERSION,ONE_WAY_ANOVA_WORKSPACE_VERSION,ONE_SAMPLE_T_WORKSPACE_VERSION,PAIRED_T_WORKSPACE_VERSION,TWO_SAMPLE_T_WORKSPACE_VERSION,TORNADO_WORKSPACE_VERSION,BAR_CHART_WORKSPACE_VERSION,CHART_SIZE_WORKSPACE_VERSION,INSPECTOR_PREFERENCE_VERSION} from './result-workspace-contract.mjs';
 import {createChartSizingView} from './chart-sizing-view.mjs';
 import {adjustableAxes,createChartAxisBoundsView} from './chart-axis-bounds.mjs';
 import {createAdaptiveFormatView} from './adaptive-chart-format-view.mjs';
@@ -154,7 +156,7 @@ function plotEditorName(kind){
 // The navigator files a result by what it is: statistical output under Analyses, plots under Graphs.
 function isAnalysis({kind,request}){
   const options=request?.options;
-  return kind==='profile'||kind===FACTORIAL||kind===MIXTURE||kind===TAGUCHI||kind===OPTIMAL||kind===CAPABILITY||kind===TWO_SAMPLE_T||kind===PAIRED_T||kind===ONE_SAMPLE_T||kind===ONE_WAY_ANOVA||kind===TWO_WAY_ANOVA||kind===QUANTILE_MODEL||isControlChart(kind)||
+  return kind==='profile'||kind===FACTORIAL||kind===MIXTURE||kind===TAGUCHI||kind===OPTIMAL||kind===OPTIMIZER||kind===CAPABILITY||kind===TWO_SAMPLE_T||kind===PAIRED_T||kind===ONE_SAMPLE_T||kind===ONE_WAY_ANOVA||kind===TWO_WAY_ANOVA||kind===QUANTILE_MODEL||isControlChart(kind)||
     kind===SCATTERPLOT&&!options?.fusion&&Boolean(options?.regression||options?.quantileRegression);
 }
 
@@ -1541,6 +1543,12 @@ export function createResultWorkspaceView({document,api,root,tabHost,removedHost
         option.remove();
       }
     }
+    const reportHtml=exportFormat.querySelector('[value="optimizer-report-html"]');
+    if(kind===OPTIMIZER&&!reportHtml)exportFormat.add(new document.defaultView.Option('Full report HTML','optimizer-report-html'));
+    if(kind!==OPTIMIZER&&reportHtml){
+      if(exportFormat.value===reportHtml.value)exportFormat.value='csv';
+      reportHtml.remove();
+    }
     const scenariosCsv=exportFormat.querySelector('[value="quantile-scenarios-csv"]');
     if(modelOnly&&data?.result?.scenarios&&!scenariosCsv)
       exportFormat.add(new document.defaultView.Option('Scenario predictions CSV','quantile-scenarios-csv'));
@@ -1553,7 +1561,7 @@ export function createResultWorkspaceView({document,api,root,tabHost,removedHost
     imageExport.load(result?.id,result?adaptiveFormat(result.graph):{});
     imageExport.panel.hidden=!['png','svg','jpeg'].includes(exportFormat.value);
     exportButton.disabled=Boolean(exportTask||previewGraph)||(!imageReady&&['png','svg','jpeg','pareto-displayed-csv','spatial-visible-csv','spatial-selected-csv'].includes(exportFormat.value))||
-      ((['csv','imr-signals-csv','displayed-csv','raincloud-full-csv','pareto-rows-csv','box-histogram-bins','quantile-regression-csv'].includes(exportFormat.value)||exportFormat.value.startsWith('regression-'))&&!data)
+      ((['csv','optimizer-report-html','imr-signals-csv','displayed-csv','raincloud-full-csv','pareto-rows-csv','box-histogram-bins','quantile-regression-csv'].includes(exportFormat.value)||exportFormat.value.startsWith('regression-'))&&!data)
       ||raincloud&&exportFormat.value==='displayed-csv'&&!imageReady
       ||exportFormat.value==='selected-pairs-csv'&&!(data&&bubbleSelection?.data===data&&bubbleSelection.keys.length)
       ||exportFormat.value==='fusion-hex-csv'&&!data?.result.fusion?.aggregate
@@ -1589,7 +1597,7 @@ export function createResultWorkspaceView({document,api,root,tabHost,removedHost
     const result=documents.get(active),data=cached.get(active);
     if(!ready||result?.kind!==SCATTERPLOT&&result?.kind!==REFERENCE_HISTOGRAM&&!worksheetPlotSetups.has(result?.kind)||!authorize||exportTask)return;
     const ticket={},request=result.request,graph=result.graph,groupView=result.scatterGroupView??result.histogramView;
-    const fileName=request.options?.fusion?FUSION_TYPE:result.kind===QUANTILE_MODEL?'quantile-regression':isDefectChart(result.kind)?result.kind:result.kind===IMR?'i-mr-chart':result.kind===RUN_CHART?RUN_CHART:isSubgroupChart(result.kind)?result.kind+'-chart':result.kind===CAPABILITY?'capability-analysis':result.kind===SCATTER_3D?(request.options.mode==='bubble'?'bubble-plot':'scatter-3d'):result.kind===GPM?GPM:result.kind===TIME_SERIES?TIME_SERIES:result.kind===PARETO?'pareto-chart':result.kind===TORNADO?'tornado-chart':result.kind===TWO_SAMPLE_T?'two-sample-t':result.kind===PAIRED_T?'paired-t':result.kind===ONE_SAMPLE_T?'one-sample-t':result.kind===ONE_WAY_ANOVA?'one-way-anova':result.kind===TWO_WAY_ANOVA?'two-way-anova':result.kind===FACTORIAL?FACTORIAL:result.kind===MIXTURE?MIXTURE:result.kind===TAGUCHI?TAGUCHI:result.kind===OPTIMAL?OPTIMAL:result.kind===RAINCLOUD?'raincloud-plot':request.options?.regression?.dashboard==='residual360'?'residual360':request.options?.regression?'simple-linear-regression':result.kind===BAR_CHART||result.kind===REFERENCE_HISTOGRAM||result.kind===BOX_HISTOGRAM||isDistributionPlot(result.kind)?result.kind:result.kind===SCATTER_MATRIX?'scatter-matrix':result.kind===DENSITY_PLOT?'density-plot':isCorrelationMatrix(result.kind)?result.kind:result.kind===BOX_VIOLIN?'boxviolin':result.kind===VIOLIN_PLOT?'violin-plot':result.kind===BOX_PLOT?'box-plot':request.options.scatterTrio?'scatterplot-trio':request.options.marginalPlot?'marginal-plot':'scatterplot';
+    const fileName=request.options?.fusion?FUSION_TYPE:result.kind===QUANTILE_MODEL?'quantile-regression':isDefectChart(result.kind)?result.kind:result.kind===IMR?'i-mr-chart':result.kind===RUN_CHART?RUN_CHART:isSubgroupChart(result.kind)?result.kind+'-chart':result.kind===CAPABILITY?'capability-analysis':result.kind===SCATTER_3D?(request.options.mode==='bubble'?'bubble-plot':'scatter-3d'):result.kind===GPM?GPM:result.kind===TIME_SERIES?TIME_SERIES:result.kind===PARETO?'pareto-chart':result.kind===TORNADO?'tornado-chart':result.kind===TWO_SAMPLE_T?'two-sample-t':result.kind===PAIRED_T?'paired-t':result.kind===ONE_SAMPLE_T?'one-sample-t':result.kind===ONE_WAY_ANOVA?'one-way-anova':result.kind===TWO_WAY_ANOVA?'two-way-anova':result.kind===FACTORIAL?FACTORIAL:result.kind===MIXTURE?MIXTURE:result.kind===TAGUCHI?TAGUCHI:result.kind===OPTIMAL?OPTIMAL:result.kind===OPTIMIZER?OPTIMIZER:result.kind===RAINCLOUD?'raincloud-plot':request.options?.regression?.dashboard==='residual360'?'residual360':request.options?.regression?'simple-linear-regression':result.kind===BAR_CHART||result.kind===REFERENCE_HISTOGRAM||result.kind===BOX_HISTOGRAM||isDistributionPlot(result.kind)?result.kind:result.kind===SCATTER_MATRIX?'scatter-matrix':result.kind===DENSITY_PLOT?'density-plot':isCorrelationMatrix(result.kind)?result.kind:result.kind===BOX_VIOLIN?'boxviolin':result.kind===VIOLIN_PLOT?'violin-plot':result.kind===BOX_PLOT?'box-plot':request.options.scatterTrio?'scatterplot-trio':request.options.marginalPlot?'marginal-plot':'scatterplot';
     const selectedKeys=bubbleSelection?.data===data?bubbleSelection?.keys:undefined;
     exportTask=ticket;updateExports();
     const sameResult=()=>ready&&visible&&exportTask===ticket&&active===result.id&&documents.get(active)===result&&
@@ -1627,6 +1635,11 @@ export function createResultWorkspaceView({document,api,root,tabHost,removedHost
           const content=quantilePythonScript(data,graph,result.quantileDashboard);
           if(!current())throw new Error('The workspace changed before download.');
           downloadScatterFile(document,'quantile360-score.py',new browser.Blob([content],{type:'text/x-python'}));
+        }else if(format==='optimizer-report-html'&&result.kind===OPTIMIZER&&data){
+          let image=null;
+          if(imageReady){try{image=await resultImage(result,'png');}catch{/* The data report is available even if image export fails. */}}
+          if(!current())throw new Error('The workspace changed before download.');
+          downloadScatterFile(document,'response-optimizer-report.html',new browser.Blob([optimizerReportHtml(data,image)],{type:'text/html'}));
         }else if(format==='regression-report'){
           downloadScatterFile(document,fileName+'-summary.txt',new browser.Blob([regressionSummaryText(data)],{type:'text/plain'}));
         }else if(format==='regression-report-png'){
@@ -1711,7 +1724,7 @@ export function createResultWorkspaceView({document,api,root,tabHost,removedHost
             result.kind===QUANTILE_MODEL?quantileModelReportCsv(data):result.kind===CAPABILITY?capabilityCsv(data,graph):isControlChart(result.kind)?imrCsv(data):
             isDistributionPlot(result.kind)?distributionCsv(data,{full:format==='csv'}):result.kind===GPM?gpmCsv(data):result.kind===SCATTER_MATRIX?scatterMatrixCsv(data,graph):isCorrelationMatrix(result.kind)?correlationCsv(data,graph):
             result.kind===TIME_SERIES?(format==='displayed-csv'?chart.displayedTimeSeriesCsv()??[]:timeSeriesCsv(data)):
-            result.kind===PARETO?paretoCsv(data):result.kind===DENSITY_PLOT?densityCurveCsv(data):result.kind===BAR_CHART?barChartCsv(data,graph):result.kind===TORNADO?tornadoCsv(data):result.kind===TWO_SAMPLE_T?twoSampleTCsv(data):result.kind===PAIRED_T?pairedTCsv(data):result.kind===ONE_SAMPLE_T?oneSampleTCsv(data):result.kind===ONE_WAY_ANOVA?oneWayAnovaCsv(data):result.kind===TWO_WAY_ANOVA?twoWayAnovaCsv(data):result.kind===FACTORIAL?factorialCsv(data):result.kind===MIXTURE?mixtureCsv(data):result.kind===TAGUCHI?taguchiCsv(data):result.kind===OPTIMAL?optimalCsv(data):
+            result.kind===PARETO?paretoCsv(data):result.kind===DENSITY_PLOT?densityCurveCsv(data):result.kind===BAR_CHART?barChartCsv(data,graph):result.kind===TORNADO?tornadoCsv(data):result.kind===TWO_SAMPLE_T?twoSampleTCsv(data):result.kind===PAIRED_T?pairedTCsv(data):result.kind===ONE_SAMPLE_T?oneSampleTCsv(data):result.kind===ONE_WAY_ANOVA?oneWayAnovaCsv(data):result.kind===TWO_WAY_ANOVA?twoWayAnovaCsv(data):result.kind===FACTORIAL?factorialCsv(data):result.kind===MIXTURE?mixtureCsv(data):result.kind===TAGUCHI?taguchiCsv(data):result.kind===OPTIMAL?optimalCsv(data):result.kind===OPTIMIZER?optimizerCsv(data):
             result.kind===REFERENCE_HISTOGRAM?histogramExportCsv(resultSeries(data)):worksheetPlotSetups.has(result.kind)?boxPlotCsv(data):await scatterCsv(data,current);
           if(!current())throw new Error('The workspace changed before download.');
           downloadScatterFile(document,fileName+(format==='displayed-csv'?'-displayed':'')+'.csv',new browser.Blob(parts,{type:'text/csv'}));
@@ -1812,6 +1825,42 @@ export function createResultWorkspaceView({document,api,root,tabHost,removedHost
   // Remembers what was drawn, so an export can draw it again in light colors.
   function drawChart(...args){shownChart={args};chart.show(...args);}
   function drawPanels(...args){shownChart={panels:true,args};groupPanels.show(...args);}
+  function optimizerCallbacks(result,data){
+    const request=result.request;
+    const shown=()=>ready&&visible&&documents.get(active)===result&&cached.get(active)===data&&!previewGraph;
+    async function allowed(){
+      const token=await authorize();
+      const current=()=>shown()&&token();
+      if(!current())throw new Error('Open the current Response Optimizer result.');
+      return current;
+    }
+    async function update(patch,current){
+      const resultData=await api.statisticalComputation({...request,options:{...request.options,...patch}});
+      if(!current())throw new Error('The optimizer changed before applying the settings.');
+      documents.set(result.id,{...result,request:resultData.request});
+      cached.set(result.id,resultData);changed();render();
+      chartHost.querySelector('button')?.focus({preventScroll:true});
+    }
+    return {
+      async use(scenario){const current=await allowed();await update({scenario},current);},
+      async create(){
+        const current=await allowed(),worksheet=optimizerConfirmationWorksheet(data);
+        if(!current())throw new Error('The optimizer changed before creating the worksheet.');
+        await api.register(worksheet,{registrationKey:document.defaultView.crypto.randomUUID()});
+        return 'Confirmation worksheet created.';
+      },
+      async list(){
+        const current=await allowed(),workspace=await api.list();
+        if(!current())throw new Error('The optimizer changed while looking for worksheets.');
+        return workspace.datasets.filter(worksheet=>isOptimizerConfirmation(data,worksheet));
+      },
+      async compare(confirmationPin){
+        const current=await allowed(),confirmation=await readOptimizerConfirmation(api,data,confirmationPin);
+        if(!current())throw new Error('The optimizer changed before comparing the observations.');
+        await update({confirmation},current);
+      },
+    };
+  }
   function renderChart(){
     const data=cached.get(active),result=documents.get(active),savedGraph=previewGraph??result.graph;
     const {savedView,scatter,groups,view:originalView}=groupConfiguration(result,data);
@@ -2006,6 +2055,7 @@ export function createResultWorkspaceView({document,api,root,tabHost,removedHost
       if(!visibleResult())throw new Error('The Optimal Design result changed while preparing the worksheet.');
       await api.register(worksheet,{registrationKey:document.defaultView.crypto.randomUUID()});
     }:undefined;
+    const optimizerActions=result.kind===OPTIMIZER&&authorize&&!previewGraph?optimizerCallbacks(result,data):undefined;
     const correlation=result.kind===CORRELATION_BUBBLE_MATRIX?{
       readPair:async (inspectPair,signal)=>(await api.statisticalComputation({
         ...result.request,options:{...result.request.options,inspectPair},
@@ -2027,7 +2077,7 @@ export function createResultWorkspaceView({document,api,root,tabHost,removedHost
       },
     }:undefined;
     drawChart(renderedSeries,graph,onError,()=>{imageReady=true;updateExports();},
-      {...fusionActions,...timeSeriesActions,correlation,barRows,onRaincloudSelect:selectRaincloudPanel,onSpatialSettings,onSpatialRow,jumpToWorksheetRow,storeCapability,storeTaguchi,storeOptimal,onImrStream,storeImr,onXbarPanelSize,onXbarChartView,onAnovaStyle},view=>{
+      {...fusionActions,...timeSeriesActions,correlation,barRows,onRaincloudSelect:selectRaincloudPanel,onSpatialSettings,onSpatialRow,jumpToWorksheetRow,storeCapability,storeTaguchi,storeOptimal,optimizerActions,onImrStream,storeImr,onXbarPanelSize,onXbarChartView,onAnovaStyle},view=>{
       if(documents.get(active)!==result)return;
       const current=result.graph,formatting=current.formatting??defaultPlotFormatting(current.grid);
       if(result.kind===PARETO){
@@ -2271,7 +2321,7 @@ export function createResultWorkspaceView({document,api,root,tabHost,removedHost
       probabilityHost.hidden=false;openProbability(result);
       return;
     }
-    dismissProbability(true);sizing.viewport.hidden=false;policyLabel.hidden=false;refresh.hidden=false;
+    dismissProbability(true);sizing.viewport.hidden=false;policyLabel.hidden=result.kind===OPTIMIZER;refresh.hidden=result.kind===OPTIMIZER;
     raincloudResults.load(result.kind===RAINCLOUD?data:null);
     showGroupControls(result,data);
     updateExports();
@@ -2301,6 +2351,7 @@ export function createResultWorkspaceView({document,api,root,tabHost,removedHost
       :result.kind===MIXTURE?MIXTURE_NAME+' · '+from
       :result.kind===TAGUCHI?TAGUCHI_NAME+' · '+from
       :result.kind===OPTIMAL?OPTIMAL_NAME+' · '+from
+      :result.kind===OPTIMIZER?OPTIMIZER_NAME+' · '+from
       :result.kind===TWO_WAY_ANOVA?TWO_WAY_ANOVA_NAME+' · '+from
       :result.kind===ONE_WAY_ANOVA?ONE_WAY_ANOVA_NAME+' · '+from
       :result.kind===ONE_SAMPLE_T?ONE_SAMPLE_T_NAME+' · '+from
@@ -2605,7 +2656,7 @@ export function createResultWorkspaceView({document,api,root,tabHost,removedHost
       const panelSizes=kind===TIME_SERIES&&existing?.timeSeriesView?timeSeriesSizes(existing.timeSeriesView,cached.get(id)):null;
       cancel(id);
       documents.set(id,{id,title:title.slice(0,120),kind,request:normalized,...(snapshot?{snapshot}:{}),
-        policy:existing?.policy??(kind===QUANTILE_MODEL?'frozen':kind===FACTORIAL||kind===MIXTURE||kind===TAGUCHI||kind===OPTIMAL?'manual':'live'),graph:existing?.graph??defaultGraphOptions(),
+        policy:existing?.policy??(kind===QUANTILE_MODEL||kind===OPTIMIZER?'frozen':kind===FACTORIAL||kind===MIXTURE||kind===TAGUCHI||kind===OPTIMAL?'manual':'live'),graph:existing?.graph??defaultGraphOptions(),
         ...(snapshot?.result.groups&&existing?.histogramView?{histogramView:currentHistogramView(existing.histogramView,histogramGroups(snapshot),normalized.options.display)}:{}),
         ...(comboView?{histogramView:comboView}:{}),
         ...(existing?.quantileDashboard?{quantileDashboard:existing.quantileDashboard}:{}),
@@ -2627,6 +2678,17 @@ export function createResultWorkspaceView({document,api,root,tabHost,removedHost
       return true;
     },
     canEdit(id,request){return ready&&documents.get(id)?.request===request;},
+    optimizerFits(dataset){
+      return [...documents.values()].flatMap(result=>{
+        const source=resultSource(result);
+        if(source.datasetId!==dataset.id||source.version!==dataset.version||source.datasetSchemaVersion!==dataset.schemaVersion)return [];
+        const model=optimizerFit(result);
+        if(!model)return [];
+        const fit=cached.get(result.id)?.result;
+        const values=(fit?.diagnostics??fit?.residuals??[]).map(row=>row.observed??row.value).filter(Number.isFinite);
+        return [{model,range:values.length?[Math.min(...values),Math.max(...values)]:null}];
+      });
+    },
     references(datasetId){return [...documents.values()].some(item=>resultSource(item).datasetId===datasetId);},
     capture(layout){
       capturingProbability=true;
@@ -2717,6 +2779,7 @@ export function createResultWorkspaceView({document,api,root,tabHost,removedHost
       if(saved.some(item=>item.kind===MIXTURE))schemaVersion=MIXTURE_WORKSPACE_VERSION;
       if(saved.some(item=>item.kind===TAGUCHI))schemaVersion=TAGUCHI_WORKSPACE_VERSION;
       if(saved.some(item=>item.kind===OPTIMAL))schemaVersion=OPTIMAL_WORKSPACE_VERSION;
+      if(saved.some(item=>item.kind===OPTIMIZER))schemaVersion=OPTIMIZER_WORKSPACE_VERSION;
       return structuredClone({schemaVersion,layout:{...layout,inspector:Number(resize.value),
         ...(keepInspector.checked?{openInspector:true}:{}),...(quantileTemplates.length?{quantileTemplates}:{})},documents:saved,open,active});
     },

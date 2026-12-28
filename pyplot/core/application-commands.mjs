@@ -67,6 +67,7 @@ const commands = [
   { id: 'stat.doe-taguchi-design', category: 'Stat', label: 'Create Taguchi Design', icon: 'doe', target: 'pp-doe-taguchi-design', fragment: 'doe-taguchi-design' },
   { id: 'stat.doe-taguchi', category: 'Stat', label: 'Analyze Taguchi Design', icon: 'doe', target: 'pp-doe-taguchi', plotType: 'doe-taguchi', fragment: 'doe-taguchi' },
   { id: 'stat.doe-optimal', category: 'Stat', label: 'Optimal Design', icon: 'doe', target: 'pp-doe-optimal', plotType: 'doe-optimal', fragment: 'doe-optimal' },
+  { id: 'stat.doe-optimizer', category: 'Stat', label: 'Response Optimizer', icon: 'doe', target: 'pp-doe-optimizer', plotType: 'doe-optimizer', fragment: 'doe-optimizer' },
   { id: 'stat.doe-axial', category: 'Stat', label: 'Add Axial Points', icon: 'doe', target: 'pp-doe-axial', fragment: 'doe-axial' },
   { id: 'stat.doe-foldover', category: 'Stat', label: 'Fold Over Worksheet', icon: 'doe', target: 'pp-doe-foldover', fragment: 'doe-foldover' },
   { id: 'stat.doe-factorial', category: 'Stat', label: 'Analyze Factorial Design', icon: 'doe', target: 'pp-doe-factorial', plotType: 'doe-factorial', fragment: 'doe-factorial' },

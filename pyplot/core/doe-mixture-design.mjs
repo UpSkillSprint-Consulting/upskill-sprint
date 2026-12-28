@@ -88,7 +88,7 @@ function intersection(equations){
  return matrix.map(row=>tiny(row[n]));
 }
 
-function mixtureVertices(region){
+export function mixtureVertices(region){
  const q=region.components.length,ones=Array(q).fill(1);
  const planes=region.components.flatMap(({low,high},i)=>[-1,1].map(sign=>
   ({weights:ones.map((_,j)=>i===j?sign:0),max:sign<0?-low:high})));

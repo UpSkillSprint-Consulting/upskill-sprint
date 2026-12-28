@@ -13,7 +13,7 @@ const dot=(line,coefficients)=>sum(line.map((value,i)=>value*coefficients[i]));
 const mean=values=>sum(values)/values.length;
 const ss=values=>sum(values.map(value=>value*value));
 
-export async function computeSplitPlot(rows,terms,hardMask,confidence,scenario,signal){
+export async function computeSplitPlot(rows,terms,hardMask,confidence,scenario,signal,onPredict){
  const plots=[...Map.groupBy(rows,row=>JSON.stringify([row.block,row.wholePlot])).values()];
  const hard=[],easy=[];
  for(const term of terms){
@@ -128,11 +128,12 @@ export async function computeSplitPlot(rows,terms,hardMask,confidence,scenario,s
    mean:mean(points.map(row=>row.value)),fit:mean(points.map(row=>row.fit)),residual:mean(points.map(row=>row.residual))});
  }
  residuals.sort((a,b)=>a.order-b.order);
- const prediction=scenario?(()=>{
-  const estimate=origin+dot(scenario.line,fit.beta);
-  return {settings:scenario.settings,estimate,confidence:bounds(estimate,inference(scenario.line)),
-   prediction:bounds(estimate,inference(scenario.line,true))};
- })():null;
+ const predict=(line,intervals=true)=>{
+  const estimate=origin+dot(line,fit.beta);
+  return {estimate,...(intervals?{confidence:bounds(estimate,inference(line)),prediction:bounds(estimate,inference(line,true))}:{})};
+ };
+ onPredict?.(predict);
+ const prediction=scenario?{settings:scenario.settings,...predict(scenario.line)}:null;
  return {coefficients,residuals,wholePlots,scenario:prediction,wholeDF,subplotDF,wholeMS,subplotMS,wholeVariance,ratio,
   method:balanced?'balanced':'reml',
   warning:balanced&&wholeMS<subplotMS?'The balanced estimate of whole-plot variance was negative and is reported as zero. Stratum tests retain their observed mean squares.':

@@ -39,6 +39,8 @@ import {TAGUCHI} from './doe-taguchi-design.mjs';
 import {renderTaguchi} from './doe-taguchi-render.mjs';
 import {OPTIMAL} from './doe-optimal.mjs';
 import {renderOptimal} from './doe-optimal-render.mjs';
+import {OPTIMIZER} from './doe-optimizer.mjs';
+import {renderOptimizer} from './doe-optimizer-report.mjs';
 import {renderFactorial} from './doe-render.mjs';
 import {renderTwoWayAnova} from './two-way-anova-render.mjs';
 import {ONE_WAY_ANOVA} from './one-way-anova.mjs';
@@ -87,6 +89,7 @@ export function resultSeries(data){
   if(data?.request?.method===MIXTURE)return [{mixture:data}];
   if(data?.request?.method===TAGUCHI)return [{taguchi:data}];
   if(data?.request?.method===OPTIMAL)return [{optimal:data}];
+  if(data?.request?.method===OPTIMIZER)return [{optimizer:data}];
   if(data?.request?.method===FACTORIAL)return [{factorial:data}];
   if(data?.request?.method===ONE_WAY_ANOVA)return [{oneWayAnova:data}];
   if(data?.request?.method===ONE_SAMPLE_T)return [{oneSampleT:data}];
@@ -306,6 +309,11 @@ export function createResultChartView({document,host,loadRenderer=options=>loadP
         const chart=renderPareto(document,host,pareto,options,onReady,onError,onDistributionView,ranges.barRows);
         paretoCsv=chart.displayedCsv;
         imageSource=chart.image;dispose=()=>{imageSource=null;paretoCsv=null;chart.dispose();};
+        return;
+      }
+      if(series[0].optimizer){
+        const chart=renderOptimizer(document,host,series[0].optimizer,options,onReady,onError,ranges.optimizerActions);
+        imageSource=chart.image;dispose=()=>{imageSource=null;chart.dispose();};
         return;
       }
       if(series[0].optimal){

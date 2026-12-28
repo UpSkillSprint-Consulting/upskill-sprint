@@ -30,6 +30,10 @@ export function plotlyBounds(bounds,fallback){
 export function adjustableAxes(series){
  const plot=series[0];
  if(plot?.factorial)return [['value','Effect axis'],['x','Fitted value axis'],['y','Residual axis']];
+ if(plot?.optimizer){
+  const {request:{options},result}=plot.optimizer;
+  return [...(typeof result.domains[options.sensitivity].levels?.[0]==='string'?[]:[['x','Sensitivity factor']]),['y','Desirability']];
+ }
  if(plot?.optimal){
   const {request:{options},result}=plot.optimal;
   return options.display==='leverage'?[['x','Run order'],['y','Leverage']]:[

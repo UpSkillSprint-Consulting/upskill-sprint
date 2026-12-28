@@ -165,7 +165,7 @@ function factorTerm(mask,columns,factors,general){
    [indices.reduce((product,i)=>product*row.codes[i],1)]};
 }
 
-export async function computeFactorial(dataset,request,{signal,onProgress,original=dataset}={}){
+export async function computeFactorial(dataset,request,{signal,onProgress,original=dataset,onPredictor}={}){
  if(request.selection||dataset.rowCount>DOE_MAX_RUNS)
   invalid('Analyze a complete worksheet of at most '+DOE_MAX_RUNS+' runs. Worksheet filters may be applied to custom designs.');
  const {options}=request,columns=factorialColumns(dataset,request),reader=datasetReader(dataset);
@@ -265,12 +265,22 @@ export async function computeFactorial(dataset,request,{signal,onProgress,origin
  ];
  const parameters=terms.reduce((total,term)=>total+term.width,0);
  if(parameters>MAX_MODEL_COLUMNS)invalid('The model exceeds '+MAX_MODEL_COLUMNS+' estimable columns. Reduce the model terms or factor levels.');
+ const supportsCenter=rows.some(row=>row.center);
+ const surfaceSupport=surface?surfacePredictionSupport(rows,options.factors,recipe):null;
+ const supported=codes=>!codes.includes(null)&&(surface?surfaceSupport.contains(codes):
+  general||definitive||!codes.includes(0)||supportsCenter&&codes.every(code=>code===0));
+ const publishPredictor=(line,predict)=>{
+  onPredictor?.({points:rows.map(row=>row.settings),predict(settings,intervals){
+   const codes=coding(settings,options.factors,general,surface);
+   return supported(codes)?predict(line(codes),intervals):null;
+  }});
+ };
  if(split){
   const hardMask=hardFactors.reduce((mask,index)=>mask|(1<<index),0);
+  const line=codes=>terms.flatMap(term=>term.key==='block'?Array(term.width).fill(0):term.values({codes}));
   const settings=options.prediction;
-  const scenario=settings?{settings,line:terms.flatMap(term=>term.key==='block'?Array(term.width).fill(0):
-   term.values({codes:coding(settings,options.factors,false)}))}:null;
-  const fitted=await computeSplitPlot(rows,terms,hardMask,options.confidence,scenario,signal);
+  const scenario=settings?{settings,line:line(coding(settings,options.factors,false))}:null;
+  const fitted=await computeSplitPlot(rows,terms,hardMask,options.confidence,scenario,signal,onPredictor?predict=>publishPredictor(line,predict):undefined);
   return {schemaVersion:1,request,result:{...fitted,splitPlot:true,used:rows.length,plannedRuns:dataset.rowCount,
    plannedWholePlots:plotSettings.size,excluded,response:columns.response.column.name,
    factors:columns.factors.map(({column},i)=>({name:column.name,levels:options.factors[i].levels})),
@@ -278,7 +288,7 @@ export async function computeFactorial(dataset,request,{signal,onProgress,origin
  }
  const matrix=rows.map(row=>terms.flatMap(term=>term.values(row)));
  const averageLine=codes=>terms.flatMap(term=>term.key==='block'?Array(term.width).fill(0):term.values({codes,center:codes.every(value=>value===0)}));
- const support=surface?surfacePredictionSupport(rows,options.factors,recipe):null;
+ const support=surfaceSupport;
  const grid=(evaluate,points=rows)=>options.surfaceView?surfaceGrid(options.surfaceView,options.factors,points,support,evaluate):null;
  if(likelihood){
   let scenario=null;
@@ -288,7 +298,7 @@ export async function computeFactorial(dataset,request,{signal,onProgress,origin
     invalid('Predict at declared factor levels or a supported center from the fit.');
    scenario={settings,line:averageLine(codes),...(surface?{outside:!support.contains(codes)}:{})};
   }
-  const result=await computeDoeLikelihood(rows,matrix,terms,options,scenario,signal);
+  const result=await computeDoeLikelihood(rows,matrix,terms,options,scenario,signal,onPredictor?predict=>publishPredictor(averageLine,predict):undefined);
   const evaluated=codes=>{
    const line=averageLine(codes),eta=line.reduce((total,value,i)=>total+value*result.coefficients[i].estimate,0);
    return 1/(1+Math.exp(-eta));
@@ -362,6 +372,13 @@ export async function computeFactorial(dataset,request,{signal,onProgress,origin
  const press=residuals.every(row=>row.leverage<1-1e-12)?
   sumSquares(residuals.map(row=>row.residual/(1-row.leverage))):null;
  if(signal?.aborted)invalid('Factorial analysis cancelled.','ABORTED');
+ const predictLine=(line,intervals=true)=>{
+  const estimate=grand+dot(line,full.beta);
+  if(!intervals)return {estimate};
+  const leverage=full.leverage(line),interval=scale=>infer?[estimate-critical*scale,estimate+critical*scale]:[null,null];
+  return {estimate,confidence:interval(Math.sqrt(error.ms*leverage)),prediction:interval(Math.sqrt(error.ms*(1+leverage)))};
+ };
+ if(onPredictor)publishPredictor(averageLine,predictLine);
  const predict=(settings,values=coding(settings,options.factors,general,surface))=>{
   if(values.some(value=>value===null))return null;
   const center=!general&&values.every(value=>value===0);
@@ -369,10 +386,7 @@ export async function computeFactorial(dataset,request,{signal,onProgress,origin
   if(!surface&&center&&!definitive&&!rows.some(row=>row.center))return null;
   // Sum-to-zero block contrasts make zero the equally weighted block average.
   const line=terms.flatMap(term=>term.key==='block'?Array(term.width).fill(0):term.values({codes:values,center}));
-  const estimate=grand+dot(line,full.beta),leverage=full.leverage(line);
-  const interval=scale=>infer?[estimate-critical*scale,estimate+critical*scale]:[null,null];
-  return {settings,estimate,confidence:interval(Math.sqrt(error.ms*leverage)),
-   prediction:interval(Math.sqrt(error.ms*(1+leverage))),
+  return {settings,...predictLine(line),
    observed:rows.filter(row=>row.codes.every((value,i)=>value===values[i])).length,...(surface?{outside:!support.contains(values)}:{})};
  };
  const scenario=options.prediction?predict(options.prediction):null;

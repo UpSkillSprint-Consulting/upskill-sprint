@@ -161,7 +161,7 @@ function observedLogLoss(events,trials){
  return -(events?events*Math.log(p):0)-(trials-events?(trials-events)*Math.log1p(-p):0);
 }
 
-export async function computeDoeLikelihood(rows,matrix,terms,options,scenario,signal){
+export async function computeDoeLikelihood(rows,matrix,terms,options,scenario,signal,onPredict){
  const dispersion=dispersionMode(options.responseMode),width=matrix[0].length;
  if(!dispersion&&(!rows.some(row=>row.value>0)||!rows.some(row=>row.value<row.n)))
   invalid('A binomial fit needs both events and non-events.','STATISTICAL_INSUFFICIENT_DATA');
@@ -211,11 +211,13 @@ export async function computeDoeLikelihood(rows,matrix,terms,options,scenario,si
   const deviance=2*Math.max(0,reduced.objective-fit.objective),df=squareColumns.length;
   curvature={df,deviance,p:likelihoodTail(deviance,df)};
  }
- const fittedScenario=scenario?(()=>{
-  const eta=dot(scenario.line,fit.coefficients);
-  return {settings:scenario.settings,estimate:transform(eta),confidence:interval(eta,Math.sqrt(fit.leverage(scenario.line))),
-   ...(scenario.outside===undefined?{}:{outside:scenario.outside})};
- })():null;
+ const predict=(line,intervals=true)=>{
+  const eta=dot(line,fit.coefficients);
+  return {estimate:transform(eta),...(intervals?{confidence:interval(eta,Math.sqrt(fit.leverage(line)))}:{})};
+ };
+ onPredict?.(predict);
+ const fittedScenario=scenario?{settings:scenario.settings,...predict(scenario.line),
+  ...(scenario.outside===undefined?{}:{outside:scenario.outside})}:null;
  return {coefficients,diagnostics,scenario:fittedScenario,...(curvature?{curvature}:{}),fitSummary:{df,groups:dispersion?rows.length:patterns.length,
   deviance,chiSquare,dispersionRatio:df>0?chiSquare/df:null,approximateP:sufficient?likelihoodTail(deviance,df):null,
   events:dispersion?null:total(rows.map(row=>row.value)),trials:dispersion?null:total(rows.map(row=>row.n))},
