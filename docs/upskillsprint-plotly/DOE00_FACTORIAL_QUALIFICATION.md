@@ -38,3 +38,13 @@ Minitab 22.21 and PyPlot used standard order, one block, two complete corner rep
 | R², adjusted R², predicted R² | 95.70%, 93.20%, 87.08% |
 
 The focused numerical test uses the same responses and compares the desktop results at the displayed precision. It also checks the first fitted value and residual against the fixture's known coefficients.
+
+## DOE03 general factorial and prediction
+
+The qualified general model covers two to eight factors with ordered levels and a continuous response. It uses sum-to-zero factor contrasts and their products, constrained to selected hierarchical terms. Numeric labels in a general design identify levels. They do not introduce a trend or imply interpolation. Block effects use sum-to-zero contrasts. Fitted main-effect means and scenario predictions weight fitted blocks equally. The report separates the confidence interval for the mean from the prediction interval for one new response.
+
+The browser fixture creates a replicated 3 × 2 design with three materials and two numeric temperature levels. The worker fixture uses hand-computed cell means, residuals, leverage, Cook’s distance, and a Student t reference for the intervals. It then removes one response, checks the changed error degrees of freedom and sum of squares, and verifies that the pinned analysis, prediction settings, ordered levels, diagnostic selection, and custom terms survive archive replay. The 20-run desktop fixture still covers conventional coded two-level effects and center curvature.
+
+The report offers residuals versus fit, run order, factor and leverage, the residual histogram and normal Q–Q plot, Cook’s distance, and observed versus fitted. Standardized Pareto and normal or half-normal effect plots apply to estimable two-level effects. The Q–Q reference is a diagonal for internally standardized residuals. These residuals are correlated, so the report does not use an independent-observation confidence band. The model caps the design at 4,096 runs and the fit at 96 columns, and suppresses ordinary inference for saturated or effectively zero-error fits.
+
+[Minitab design matrix and coefficient conventions](https://support.minitab.com/en-us/minitab/help-and-how-to/statistical-modeling/doe/how-to/factorial/analyze-factorial-design/methods-and-formulas/model-information/) · [Minitab adjusted ANOVA](https://support.minitab.com/en-us/minitab/help-and-how-to/statistical-modeling/doe/how-to/factorial/analyze-factorial-design/methods-and-formulas/analysis-of-variance/)
