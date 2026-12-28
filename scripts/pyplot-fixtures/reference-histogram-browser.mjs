@@ -181,7 +181,7 @@ export async function checkReferenceHistogram(browser,origin) {
     await plot.locator('svg.main-svg[width="640"][height="440"]').first().waitFor();
     await probability.getByRole('button',{name:'Show data summary',exact:true}).click();
     await probability.getByRole('table',{name:/Specification limits/}).waitFor();
-    const displayed=await probability.locator('table tbody td').allTextContents();
+    const displayed=await probability.locator('.pp-probability-summary:not(.pp-curve-parameters) tbody td').allTextContents();
     assert.ok(displayed.some(value=>/^-?\d+\.\d{2}$/.test(value)));
     assert.ok(displayed.every(value=>!/^-?\d+\.\d{3,}$/.test(value)));
     await probability.getByText('Export and worksheet',{exact:true}).click();

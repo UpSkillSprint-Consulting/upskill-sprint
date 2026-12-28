@@ -98,6 +98,7 @@
         "pyplot/core/cell-editor.mjs",
         "pyplot/core/distribution-shadow.mjs",
         "pyplot/core/distribution-shadow-view.mjs",
+        "pyplot/core/probability-parameters.mjs",
         "pyplot/core/column-clean.mjs",
         "pyplot/core/column-marks.mjs",
         "pyplot/core/blank-worksheet.mjs",

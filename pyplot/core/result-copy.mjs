@@ -74,3 +74,15 @@ export function resultClipboard(title,source,blocks){
  if(list)html.push('</ul>');
  return {text:plain.join('\n')+'\n',html:html.join('')};
 }
+
+/** Copies {text,html}. Call it inside the click: WebKit refuses a ClipboardItem made later. `allowed` can still stop it. */
+export async function copyToClipboard(browser,copy,allowed=Promise.resolve()){
+ const {clipboard}=browser.navigator;
+ if(browser.ClipboardItem&&clipboard?.write){
+  const part=(type,value)=>{const blob=allowed.then(()=>new browser.Blob([value],{type}));void blob.catch(()=>{});return blob;};
+  await clipboard.write([new browser.ClipboardItem({'text/html':part('text/html',copy.html),'text/plain':part('text/plain',copy.text)})]);
+ }else{
+  await allowed;
+  await clipboard.writeText(copy.text);
+ }
+}

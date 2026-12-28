@@ -64,6 +64,18 @@ export async function checkDistributionShadowing(browser,origin){
   await setup.getByLabel('Analysis mode').selectOption('single');await setup.getByLabel('Input source').selectOption('column');await analyze.click();
   await page.getByRole('tab',{name:'Probability Distributions',exact:true}).waitFor();
   await message.filter({hasText:'Distribution A is fitted to Yield strength (MPa): mean 450'}).waitFor();
+  // Vary parameters: the data behind a fitted curve and a second curve that starts from the fit.
+  await finder.fill('shadowing');await finder.press('Enter');
+  await setup.getByLabel('Chart title').evaluate(input=>{input.value='Vary the mean';});
+  await setup.getByLabel('Analysis mode').selectOption('vary');
+  const mean=setup.getByRole('group',{name:'Distribution B'}).getByLabel('Mean',{exact:true});
+  await page.waitForFunction(()=>[...document.querySelectorAll('#pp-probability-distributions [aria-label="Mean"]')][1].value.startsWith('450'));
+  await mean.fill('465');await analyze.click();
+  await page.getByRole('tab',{name:'Vary the mean',exact:true}).waitFor();
+  await message.filter({hasText:'Distribution B uses the parameters you entered: mean 465'}).waitFor();
+  assert.deepEqual(await page.evaluate(()=>document.querySelector('[aria-label="Saved Probability Distributions"] .js-plotly-plot').data.map(item=>item.name)),['Data','Normal A','Normal B']);
+  const parameters=page.getByRole('region',{name:'Saved Probability Distributions'}).getByRole('table',{name:'Curve parameters'});
+  await parameters.getByRole('row',{name:/^Mean 45\S+ 45\S+ 465$/}).waitFor();
   await page.getByRole('tab',{name:/^Distribution Shadowing/}).click();await message.filter({hasText:'for 5.5% below the LSL'}).waitFor();
   await page.setViewportSize({width:390,height:844});
   await page.waitForFunction(()=>{const plot=document.querySelector('[aria-label="Saved Probability Distributions"] .js-plotly-plot'),box=plot.getBoundingClientRect();return box.width<390&&plot._fullLayout.width<390;});

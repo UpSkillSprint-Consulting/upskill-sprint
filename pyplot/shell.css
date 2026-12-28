@@ -796,6 +796,9 @@
 @container probability-workspace (max-width: 30rem) {
   .pp-probability-summary .pp-shadow-table :is(th, td) { padding: .35rem .2rem; font-size: .8125rem; }
 }
+.pp-probability-summary.pp-curve-parameters table { inline-size: auto; min-inline-size: min(100%, 28rem); }
+.pp-curve-parameters caption { padding-block-start: 0; }
+.pp-curve-parameters > .pp-probability-actions { align-items: center; margin-block-start: .5rem; }
 .pp-shadow-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: .65rem; margin: 0 0 .5rem; }
 .pp-shadow-cards > div { padding: .5rem .75rem; background: var(--pp-app-subtle); border-radius: var(--pp-app-control-radius); }
 .pp-shadow-cards dt { color: var(--pp-app-muted); }
