@@ -924,7 +924,7 @@ export class DatasetRegistry {
       if(logicalCells>workspace.cells)fail('WORKSPACE_LIMIT','Restored workspace exceeds cell budget');
     }
     const stores=await restoreWorkspaceColumns(input.storage,{limits:caps,checkpoint}),namespaces=new Set();
-    const sources=['kind','filename','sheet','table','range','encoding','delimiter','parentDatasetId','parentVersion'];
+    const sources=['kind','filename','sheet','table','range','encoding','delimiter','parentDatasetId','parentVersion','doe'];
     const normalized=d=>{
       fields(d,['schemaVersion','id','name','source','columns','version','createdAt','updatedAt','parentVersion',
        'operation','rowCount','columnCount','validationPolicy','rowFilter']);

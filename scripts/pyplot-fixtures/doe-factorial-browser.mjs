@@ -79,7 +79,8 @@ export async function checkDoeFactorial(browser,origin){
   await toolbar.getByRole('button',{name:'New',exact:true}).click();await enable();
   await ui.getByText('Actions for DOE reference',{exact:true}).click();
   await ui.locator('#wp-rows').getByRole('button',{name:'Open',exact:true}).click();
-  await page.waitForFunction(()=>document.getElementById('wp-status').textContent.includes('Project restored.'));
+  await page.waitForFunction(()=>/Project restored[.]|Project operation failed[.]/.test(document.getElementById('wp-status').textContent));
+  assert.match(await ui.locator('#wp-status').textContent(),/Project restored[.]/,await ui.locator('#wp-error').textContent());
   if(await close.isVisible())await close.press('Enter');
   await verdict.waitFor();
   await result.getByRole('button',{name:'Edit analysis',exact:true}).click();
