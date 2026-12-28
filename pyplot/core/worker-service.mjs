@@ -1,4 +1,5 @@
 import {DatasetRegistry,datasetReader,matchesRegistration,selectAnalysisData,DataError} from './dataset.mjs';
+import {prepareWorksheetFoldover} from './doe-foldover.mjs';
 import {createDataAccess} from './data-access.mjs';
 import {createExplorerData} from './explorer-data.mjs';
 import {createValidationService} from './validation-service.mjs';
@@ -69,6 +70,15 @@ function registryDispatch(registry){
  }
  return function dispatch(operation,args={},signal,onProgress,beforeCommit) {
   switch(operation) {
+   case 'doeFoldover': {
+    const {action,datasetId,version,registrationKey}=args;
+    if(!['preview','apply'].includes(action)||typeof datasetId!=='string'||!Number.isSafeInteger(version)||version<1)
+     throw new DataError('INVALID_DOE_DESIGN','Choose an exact source worksheet version.');
+    const dataset=registry.get(datasetId,version);
+    const {input,preview}=prepareWorksheetFoldover(dataset,args);
+    if(action==='preview')return preview;
+    return register({input,registrationKey},signal,onProgress,beforeCommit);
+   }
    case 'explorerPage': return explorer.page(args,signal);
    case 'explorerProfile': return explorer.profile(args,signal);
    case 'explorerCell': return explorer.cell(args);

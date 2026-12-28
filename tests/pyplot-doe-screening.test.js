@@ -58,3 +58,118 @@ test('Screening worksheet preserves foldover and reproduces the pinned eleven-fa
  assert.deepEqual(await reopened('statisticalComputation',restored.configuration.results.documents[0].request),fitted);
  await assert.rejects(worker('statisticalComputation',{...request,options:{...options,family:'two-level'}}),/supported factor count/);
 });
+
+const twoLevelFactors=count=>Array.from({length:count},(_,i)=>({name:'Factor '+(i+1),type:'continuous',low:-1,high:1}));
+const planFor=(version,family,factors)=>({version,family,name:'Screening plan',response:'Yield',factors,replicates:1,
+ blocks:'one',randomize:false,seed:42,generators:[],centersPerBlock:0,foldover:false});
+
+test('Definitive screening preserves linear orthogonality to quadratic and interaction effects',async()=>{
+ const {definitiveScreening,screeningMainAlias}=await import('../pyplot/core/doe-screening.mjs');
+ for(let count=2;count<=11;count++){
+  const factors=twoLevelFactors(count),rows=definitiveScreening(factors);
+  assert.equal(rows.length,2*Math.max(6,count+(count%2))+1);
+  assert.equal(screeningMainAlias(rows,factors),0);
+  for(let i=0;i<count;i++)for(let j=i+1;j<count;j++)assert.equal(rows.reduce((sum,row)=>sum+row[i]*row[j],0),0);
+ }
+ const mixed=twoLevelFactors(7);mixed[1]={name:'Material',type:'categorical',low:'A',high:'B'};
+ const rows=definitiveScreening(mixed);
+ assert.equal(rows.length,18);
+ assert.ok(rows.every(row=>Math.abs(row[1])===1));
+ assert.deepEqual(rows.slice(-2).map(row=>row[1]),[1,-1]);
+ assert.equal(screeningMainAlias(rows,mixed),0);
+});
+
+test('Definitive screening fits selected squares, predicts a midpoint combination, and restores it',async()=>{
+ const {factorialWorksheet,factorialSchedule}=await import('../pyplot/core/doe-design.mjs');
+ const {createWorkerService}=await import('../pyplot/core/worker-service.mjs');
+ const {FACTORIAL_EXTENDED_WORKSPACE_VERSION}=await import('../pyplot/core/result-workspace-contract.mjs');
+ const {defaultGraphOptions}=await import('../pyplot/core/plot-formatting.mjs');
+ const recipe={...planFor(4,'definitive',twoLevelFactors(7)),replicates:2,
+  planning:{effect:2,sigma:1,alpha:.05,target:.9,budget:50}};
+ const {runs}=factorialSchedule(recipe),input=factorialWorksheet(recipe);
+ input.rows.forEach((row,i)=>{
+  const [a,b,c,d]=runs[i].codes;
+  row[13]=20+3*a+4*b*b+2*c*d+(i<17?-.2:.2);
+ });
+ const worker=createWorkerService(),dataset=worker('register',{input});
+ const {id,version,schemaVersion,columns}=dataset;
+ const factors=recipe.factors.map((_,i)=>({id:columns[6+i].id,levels:[-1,1]}));
+ const response=columns[13].id,blockColumnId=columns[3].id,runColumnId=columns[0].id;
+ const request={schemaVersion:1,method:'doe-factorial',methodVersion:1,source:{datasetId:id,version,datasetSchemaVersion:schemaVersion,columnId:response},
+  options:{family:'definitive',columnIds:[response,...factors.map(({id})=>id),blockColumnId,runColumnId],factors,blockColumnId,runColumnId,
+   terms:[1,2,4,8,12],squares:[1],prediction:[0,0,1,1,0,0,0]}};
+ const expected=await worker('statisticalComputation',request);
+ assert.ok(Math.abs(expected.result.scenario.estimate-22)<1e-10);
+ assert.ok(Math.abs(expected.result.coefficients.find(row=>row.term==='B²').estimate-4)<1e-10);
+ assert.ok(expected.result.coefficients.find(row=>row.term==='B²').effect===null);
+ await assert.rejects(worker('statisticalComputation',{...request,options:{...request.options,terms:[1],squares:[1]}}),/linear terms/);
+ const capture=await worker('workspacePersistence',{action:'capture',confirmed:true,configuration:{results:{
+  schemaVersion:FACTORIAL_EXTENDED_WORKSPACE_VERSION,
+  documents:[{id:'dsd',title:'Definitive',kind:'doe-factorial',policy:'manual',request:expected.request,graph:defaultGraphOptions()}],
+  open:['dsd'],active:'dsd',layout:{navigator:23,results:58,navigatorCollapsed:false,worksheetCollapsed:false}
+ }}});
+ const restored=createWorkerService({portableImportsEnabled:true});
+ const reopened=await restored('workspacePersistence',{action:'importPortable',confirmed:true,blob:capture.blob});
+ assert.deepEqual((await restored('metadata',{datasetId:id,version})).source.doe.planning,recipe.planning);
+ assert.deepEqual(await restored('statisticalComputation',reopened.configuration.results.documents[0].request),expected);
+});
+
+test('Quick Design compares eligible plans and power solves effects and replicate counts',async()=>{
+ const {screeningPower,compareScreeningDesigns}=await import('../pyplot/core/doe-planning.mjs');
+ const {twoSidedStudentPower}=await import('../pyplot/core/anova-distributions.mjs');
+ const {studentCritical}=await import('../pyplot/core/scatter-fit-intervals.mjs');
+ const recipe=planFor(3,'plackett-burman',twoLevelFactors(11));
+ const settings={effect:2,sigma:1,alpha:.05,target:.9,budget:48};
+ const result=screeningPower(recipe,settings);
+ assert.equal(result.power,null);
+ assert.equal(result.curve[0].power,null);
+ assert.equal(result.replicates,2);
+ assert.ok(result.curve[1].power>.9);
+ assert.ok(result.curve[2].power>result.curve[1].power);
+ assert.equal(screeningPower(recipe,{...settings,budget:12}).replicates,null);
+ const solved=screeningPower({...recipe,replicates:2},settings);
+ assert.ok(Math.abs(screeningPower({...recipe,replicates:2},{...settings,effect:solved.detectable}).power-.9)<1e-8);
+ // With df=2 the conditional chi-square probability integrates in closed form.
+ const critical=studentCritical(2,.95),delta=3,scale=critical**2;
+ const exact=1-Math.exp(-(delta**2)/(scale+2))/Math.sqrt(1+2/scale);
+ assert.ok(Math.abs(twoSidedStudentPower(2,critical,delta)-exact)<1e-7);
+ assert.ok(Math.abs(twoSidedStudentPower(10,studentCritical(10,.95),0)-.05)<1e-7);
+ const compared=compareScreeningDesigns(planFor(1,'two-level',twoLevelFactors(6)),settings);
+ assert.ok(compared.some(item=>item.withinBudget===false));
+ assert.equal(compared.find(item=>item.label==='Definitive screening').quadratic,true);
+ assert.equal(compared.find(item=>item.label==='Plackett–Burman with foldover').alias,0);
+});
+
+test('Existing-worksheet foldover preserves source rows and replay, with new run IDs and blank responses',async()=>{
+ const {factorialWorksheet}=await import('../pyplot/core/doe-design.mjs');
+ const {createWorkerService}=await import('../pyplot/core/worker-service.mjs');
+ const worker=createWorkerService();
+ const planned={...planFor(1,'two-level',twoLevelFactors(3)),generators:[{mask:3,sign:1}]};
+ const input=factorialWorksheet(planned);input.columns.push({name:'Notes',type:'text'});
+ for(const row of input.rows){row[9]=10+row[6]+2*row[7];row.push('Recorded '+row[0]);}
+ const source=worker('register',{input});
+ const request={datasetId:source.id,version:source.version,name:'Folded experiment',flip:[0,1,2],seed:24,randomize:true,
+  registrationKey:'qualify-foldover-key'};
+ const preview=worker('doeFoldover',{...request,action:'preview'});
+ assert.deepEqual([preview.original,preview.added,preview.before,preview.after],[4,4,1,0]);
+ assert.equal(worker('list').datasets.length,1);
+ const result=worker('doeFoldover',{...request,action:'apply'});
+ assert.equal(worker('doeFoldover',{...request,action:'apply'}).id,result.id);
+ assert.equal(result.source.parentDatasetId,source.id);
+ assert.equal(result.rowCount,8);
+ const values=(api,metadata)=>api('range',{datasetId:metadata.id,version:metadata.version,offset:0,limit:8}).columns.map(column=>column.values);
+ const sourceValues=values(worker,source),childValues=values(worker,result);
+ assert.deepEqual(childValues.map(column=>column.slice(0,4)),sourceValues);
+ assert.deepEqual(childValues[9].slice(4),Array(4).fill(null));
+ assert.deepEqual(childValues[10].slice(4),Array(4).fill(null));
+ assert.deepEqual([...childValues[0].slice(4)].sort(),['R5','R6','R7','R8']);
+ const capture=await worker('workspacePersistence',{action:'capture',confirmed:true,configuration:{}});
+ const restored=createWorkerService({portableImportsEnabled:true});
+ await restored('workspacePersistence',{action:'importPortable',confirmed:true,blob:capture.blob});
+ const metadata=await restored('metadata',{datasetId:result.id,version:1});
+ assert.deepEqual(metadata.source,result.source);
+ assert.deepEqual(values(restored,metadata),childValues);
+ const prior=await worker('explorerPage',{datasetId:source.id,version:1,offset:0,limit:1});
+ const changed=await worker('explorerEdit',{datasetId:source.id,version:1,rowIndex:0,rowId:prior.rows[0].id,columnId:source.columns[6].id,value:2});
+ assert.throws(()=>worker('doeFoldover',{...request,version:changed.version,action:'apply'}),/differs from the recorded schedule/);
+});

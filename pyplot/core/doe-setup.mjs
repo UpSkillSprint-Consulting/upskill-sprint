@@ -1,8 +1,28 @@
 import {createTestForm} from './t-test-form.mjs';
-import {DOE_RUN_COLUMNS,FACTORIAL,FACTORIAL_NAME,factorialAliases,factorialLevels,factorialSchedule,factorialWorksheet,normalizeFactorialDesign} from './doe-design.mjs';
+import {DOE_RUN_COLUMNS,FACTORIAL,FACTORIAL_NAME,designFamily,factorialAliases,factorialLevels,factorialSchedule,factorialWorksheet,normalizeFactorialDesign} from './doe-design.mjs';
 import {FACTORIAL_DIAGNOSTICS,factorialTerms,normalizeFactorialOptions} from './doe-factorial.mjs';
 import {isTMeasurement} from './two-sample-t.mjs';
 import {PB12_MAX_FACTORS,PB12_RUNS,plackettBurman12,screeningAliasCorrelations} from './doe-screening.mjs';
+
+import {compareScreeningDesigns,DEFAULT_DOE_PLANNING,screeningPower} from './doe-planning.mjs';
+
+const textNode=(document,tag,text)=>Object.assign(document.createElement(tag),{textContent:String(text)});
+function makeButton(document,label,action){
+ const button=textNode(document,'button',label);button.type='button';
+ if(action)button.addEventListener('click',action);
+ return button;
+}
+function reportTable(document,caption,headers,rows){
+ const container=document.createElement('div');container.className='pp-table-scroll';
+ const table=document.createElement('table'),top=table.createTHead().insertRow(),body=table.createTBody();
+ table.createCaption().textContent=caption;
+ for(const label of headers){const th=textNode(document,'th',label);th.scope='col';top.append(th);}
+ for(const values of rows){
+  const row=body.insertRow();
+  for(const value of values){const cell=row.insertCell();if(value instanceof document.defaultView.Node)cell.append(value);else cell.textContent=String(value);}
+ }
+ container.append(table);return container;
+}
 
 const counts=Array.from({length:PB12_MAX_FACTORS-1},(_,i)=>[String(i+2),String(i+2)]);
 function limitFactors(count,screening){
@@ -58,7 +78,7 @@ export function createDoeDesignView(config){
   return factor;
  });
  const design=section('Design and run order');
- const family=field('Design','',[['full','Full factorial'],['fraction','Regular fraction'],['general','General full factorial'],['plackett-burman','Plackett–Burman (12 base runs)']],design);
+ const family=field('Design','',[['full','Full factorial'],['fraction','Regular fraction'],['general','General full factorial'],['plackett-burman','Plackett–Burman (12 base runs)'],['definitive','Definitive screening']],design);
  const generators=field('Signed generators','text',null,design);
  const foldover=field('Include full foldover','checkbox',null,design);
  generators.placeholder='For example D=ABC or D=-AB, E=AC';
@@ -67,14 +87,31 @@ export function createDoeDesignView(config){
  const blocks=field('Block assignment','',[['one','One block'],['replicate','One block per replicate']],design);
  const randomized=field('Randomize within blocks','checkbox',null,design);randomized.checked=true;
  const seed=field('Random seed','number',null,design);defineInteger(seed,0,0xffffffff,42);
+ const planningTools=section('Quick Design and power');
+ const planningFields=Object.fromEntries([
+  ['effect','Detectable low-to-high effect',.000001,1e12],['sigma','Response standard deviation',.000001,1e12],
+  ['alpha','Significance level',.001,.25],['target','Target power',.05,.999],['budget','Maximum planned runs',1,4096],
+ ].map(([key,label,min,max])=>{
+  const input=field(label,'number',null,planningTools);
+  Object.assign(input,{min,max,step:key==='budget'?1:'any',value:DEFAULT_DOE_PLANNING[key]});
+  return [key,input];
+ }));
+ const objective=field('Experiment objective','',[['screen','Screen main effects'],['interactions','Estimate interactions'],['curvature','Find curvature']],planningTools);
+ const planActions=document.createElement('div'),comparison=document.createElement('div');
+ const compare=makeButton(document,'Compare screening designs'),power=makeButton(document,'Calculate power');
+ planActions.className='pp-actions';planActions.append(compare,power);comparison.setAttribute('aria-live','polite');
+ planningTools.append(planActions,comparison);
+ const loadPlan=makeButton(document,'Load selected worksheet design');
+ planning.append(loadPlan);
  const footer=document.createElement('div'),status=document.createElement('p'),create=document.createElement('button');
  const preview=document.createElement('details'),summary=document.createElement('summary'),previewBody=document.createElement('div');
  summary.textContent='Preview run schedule';preview.append(summary,previewBody);
  status.setAttribute('role','status');create.type='submit';create.textContent='Create design worksheet';
- const roots=[planning,levels,design,note()];
+ const roots=[planning,levels,design,planningTools,note()];
  roots.at(-1).textContent='Centers apply when all factors are continuous. Use zero centers for categorical factors.';
  footer.append(create,status);form.append(...roots,preview,footer);root.append(form);
- let ready=false,session=null,prepared=null,registration=null;
+ let ready=false,session=null,prepared=null,registration=null,saved=null;
+ const planningValues=()=>({...Object.fromEntries(Object.entries(planningFields).map(([key,input])=>[key,input.valueAsNumber])),objective:objective.value});
  function recipe(){
   const common={name:title.value,response:response.value,replicates:replicates.valueAsNumber,
    blocks:blocks.value,seed:seed.valueAsNumber,randomize:randomized.checked};
@@ -83,8 +120,10 @@ export function createDoeDesignView(config){
     levels:parseLevels(levels.value,type.value==='continuous')}))});
   const selected=factors.slice(0,Number(count.value)).map(({name,type,low,high})=>({name:name.value,type:type.value,
    low:type.value==='continuous'?low.valueAsNumber:low.value,high:type.value==='continuous'?high.valueAsNumber:high.value}));
-  if(family.value==='plackett-burman')return normalizeFactorialDesign({...common,version:3,family:'plackett-burman',factors:selected,
-   generators:[],centersPerBlock:0,foldover:foldover.checked});
+  const plan=planningValues();
+  if(family.value==='plackett-burman'||family.value==='definitive')return normalizeFactorialDesign({...common,
+   version:family.value==='definitive'?4:3,family:family.value,factors:selected,planning:plan,
+   generators:[],centersPerBlock:0,foldover:family.value==='plackett-burman'&&foldover.checked});
   const equations=family.value==='full'?[]:generators.value.toUpperCase().replaceAll(/\s/g,'').split(',');
   const base=selected.length-equations.length;
   const terms=equations.map((equation,i)=>{
@@ -94,11 +133,11 @@ export function createDoeDesignView(config){
     throw new Error('Specify generated factors in order using distinct base factors, such as D=ABC.');
    return {mask:[...match[3]].reduce((mask,factor)=>mask|(1<<(factor.charCodeAt(0)-65)),0),sign:match[2]?-1:1};
   });
-  return normalizeFactorialDesign({...common,version:1,factors:selected,generators:terms,centersPerBlock:centers.valueAsNumber});
+  return normalizeFactorialDesign({...common,version:1,factors:selected,generators:terms,centersPerBlock:centers.valueAsNumber,planning:plan});
  }
  function refresh(){
   if(session)return;
-  const general=family.value==='general',screening=family.value==='plackett-burman';
+  const general=family.value==='general',pb=family.value==='plackett-burman',screening=pb||family.value==='definitive';
   limitFactors(count,screening);
   for(const [i,factor] of factors.entries()){
    factor.section.hidden=i>=Number(count.value);
@@ -111,14 +150,17 @@ export function createDoeDesignView(config){
    }
   }
   showField(generators,family.value==='fraction');
-  showField(centers,!general&&!screening);showField(foldover,screening);
+  showField(centers,!general&&!screening);showField(foldover,pb);
+  planningTools.hidden=general;objective.disabled=general;for(const input of Object.values(planningFields))input.disabled=general;
+  loadPlan.hidden=!saved;
   roots.at(-1).hidden=general||screening;
   previewBody.replaceChildren();
   try{
    prepared=recipe();
    const {runs}=factorialSchedule(prepared),alias=factorialAliases(prepared),corners=runs.filter(row=>row.point==='Corner').length;
    status.textContent=runs.length+' planned runs · '+(general?runs.length/prepared.replicates+' treatment combinations':
-    screening?PB12_RUNS+' screening runs per replicate'+(prepared.foldover?' plus '+PB12_RUNS+' foldover runs':''):
+    pb?PB12_RUNS+' screening runs per replicate'+(prepared.foldover?' plus '+PB12_RUNS+' foldover runs':''):
+    screening?runs.length/prepared.replicates+' runs per replicate · definitive screening':
     corners+' corners · '+(runs.length-corners)+' centers')+
     (alias.resolution?' · Resolution '+alias.resolution+' · Defining relation '+alias.relation.slice(1).map(({mask,sign})=>
      (sign<0?'−':'')+Array.from({length:prepared.factors.length},(_,i)=>mask&(1<<i)?letter(i):'').join('')).join(', '):'');
@@ -132,7 +174,7 @@ export function createDoeDesignView(config){
     }
     const note=document.createElement('p');note.textContent='Showing '+Math.min(20,runs.length)+' of '+runs.length+' planned runs.';
     previewBody.append(note,table);
-    if(screening){
+    if(pb){
      const rows=plackettBurman12(prepared.factors.length);
      const count=prepared.factors.length,main=factorialTerms(count,1),terms=factorialTerms(count,2);
      const peak=points=>Math.max(0,...screeningAliasCorrelations(points,terms)
@@ -144,9 +186,50 @@ export function createDoeDesignView(config){
     }
    }
   }catch(error){prepared=null;status.textContent=error.message;}
-  create.disabled=!ready||!prepared;
+  create.disabled=!ready||!prepared;compare.disabled=power.disabled=!ready||!prepared||general;
  }
- form.addEventListener('input',refresh);form.addEventListener('change',refresh);preview.addEventListener('toggle',refresh);
+ function applyPlan(plan){
+  const kind=designFamily(plan);
+  family.value=kind==='general'?'general':kind==='plackett-burman'||kind==='definitive'?kind:plan.generators?.length?'fraction':'full';
+  count.value=String(plan.factors.length);title.value=plan.name;response.value=plan.response;
+  replicates.value=plan.replicates;centers.value=plan.centersPerBlock??0;blocks.value=plan.blocks;
+  seed.value=plan.seed;randomized.checked=plan.randomize;foldover.checked=Boolean(plan.foldover);
+  generators.value=(plan.generators??[]).map(({mask,sign},i)=>letter(plan.factors.length-plan.generators.length+i)+'='+
+    (sign<0?'-':'')+plan.factors.flatMap((_,j)=>mask&(1<<j)?[letter(j)]:[]).join('')).join(', ');
+  for(const [i,factor] of plan.factors.entries()){
+   const entry=factors[i],values=factorialLevels(factor);
+   entry.name.value=factor.name;entry.type.value=factor.type;
+   entry.low.type=entry.high.type=factor.type==='continuous'?'number':'text';
+   [entry.low.value,entry.high.value]=values;entry.levels.value=showLevels(values);
+  }
+  for(const [key,input] of Object.entries(planningFields))input.value=(plan.planning??DEFAULT_DOE_PLANNING)[key];
+  objective.value=plan.planning?.objective??'screen';
+  comparison.replaceChildren();refresh();
+ }
+ const percent=value=>value===null?'Unavailable':(100*value).toFixed(1)+'%';
+ const shown=value=>value===null?'Unavailable':Number(value.toPrecision(4)).toString();
+ const targetNote='Power uses a two-sided test of a linear effect, the least precise factor, and a model with all main effects and any replicate blocks.';
+ compare.addEventListener('click',()=>{
+  if(!prepared)return;
+  const settings=planningValues(),candidates=compareScreeningDesigns(prepared,settings);
+  comparison.replaceChildren(textNode(document,'p',targetNote), reportTable(document,'Screening design comparison',
+   ['Candidate','Runs','Within budget','Main-effect power','Replicates for target','Largest main-effect alias','Pure quadratic terms','Recommendation'],candidates.map(item=>item.recipe?[
+    makeButton(document,'Use '+item.label,()=>applyPlan(item.recipe)),item.runs,item.withinBudget?'Yes':'No',percent(item.power),
+    shown(item.replicates),item.alias.toFixed(2),item.quadratic?'Available':'Unavailable',item.recommendation??'—'
+   ]:[item.label,'—','—','—','—','—','—',item.error])));
+ });
+ power.addEventListener('click',()=>{
+  if(!prepared)return;
+  const computed=screeningPower(prepared,planningValues());
+  comparison.replaceChildren(textNode(document,'p',targetNote),reportTable(document,'Power for the current plan',
+   ['Runs','Residual degrees of freedom','Power','Minimum effect at target power','Replicates for target within budget'],
+   [[computed.runs,computed.df,percent(computed.power),shown(computed.detectable),shown(computed.replicates)]]),
+   reportTable(document,'Power by replicate count',['Replicates','Runs','Power'],
+    computed.curve.map(row=>[row.replicates,row.runs,percent(row.power)])));
+ });
+ loadPlan.addEventListener('click',()=>{if(saved)applyPlan(saved);});
+ const changed=()=>{comparison.replaceChildren();refresh();};
+ form.addEventListener('input',changed);form.addEventListener('change',changed);preview.addEventListener('toggle',refresh);
  form.addEventListener('submit',async event=>{
   event.preventDefault();
   if(!ready||!prepared||session)return;
@@ -164,7 +247,7 @@ export function createDoeDesignView(config){
   }catch(error){if(session===task)status.textContent=error.message;}
   finally{if(session===task){session=null;for(const input of controls)input.disabled=false;refresh();}}
  });
- return {open(){refresh();},show(state){
+ return {open(dataset){saved=dataset?.source.doe?.family==='foldover'?null:dataset?.source.doe??null;refresh();},show(state){
   ready=state==='ready';root.hidden=!ready;
   if(!ready){session?.abort();registration=null;}
   refresh();
@@ -174,7 +257,7 @@ export function createDoeDesignView(config){
 export function createFactorialSetup(config){
  const {field,section,fill,start}=createTestForm(config,{method:FACTORIAL,name:FACTORIAL_NAME});
  const response=field('Response','',[]),count=field('Number of factors','',counts);
- const family=field('Factorial model','',[['two-level','Two-level factorial'],['general','General factorial'],['screening','Plackett–Burman screening']]);
+ const family=field('Factorial model','',[['two-level','Two-level factorial'],['general','General factorial'],['screening','Plackett–Burman screening'],['definitive','Definitive screening']]);
  const factorFields=section('Factors and levels');
  const factors=labeledFactors(config.document,field,factorFields,(_,input)=>({
   column:input('column','',[]),low:input('low level','text'),high:input('high level','text'),
@@ -186,6 +269,7 @@ export function createFactorialSetup(config){
   ...Array.from({length:5},(_,i)=>[String(i+4),'Through '+(i+4)+'-factor interactions']),['custom','Select model terms'],
  ],terms);
  const manual=field('Model terms','',[],terms);manual.multiple=true;manual.size=7;
+ const squares=field('Pure quadratic terms','',[],terms);squares.multiple=true;squares.size=5;
  const termHint=config.document.createElement('p');
  termHint.className='pp-note';termHint.textContent='Select terms using Ctrl or Command. Include every lower-order term of each selected interaction.';
  terms.append(termHint);
@@ -210,6 +294,7 @@ export function createFactorialSetup(config){
   return {columnIds,selection,options:{factors:entries,blockColumnId:block.value||null,runColumnId:run.value||null,
    family:family.value,order:degree.value==='custom'?1:Math.min(Number(degree.value),Number(count.value)),
    ...(degree.value==='custom'?{terms:[...manual.selectedOptions].map(option=>Number(option.value))}:{}),
+   ...(family.value==='definitive'?{squares:[...squares.selectedOptions].map(option=>Number(option.value))}:{}),
    diagnostics:[...plots.selectedOptions].map(option=>option.value),...(inspect.value?{diagnosticFactor:inspect.value}:{}),
    ...(predictEnabled.checked?{prediction:entries.map(({levels},i)=>{
     const value=predictionFields[i].value;
@@ -224,19 +309,22 @@ export function createFactorialSetup(config){
    fill(block,columns,'None');fill(run,columns,'Use worksheet row');
    for(const entry of factors)fill(entry.column,columns,'Choose a factor');
    const recipe=next?.source.doe;fixedFamily=Boolean(recipe);custom=false;
-   family.value=recipe?.family==='general'?'general':recipe?.family==='plackett-burman'?'screening':'two-level';
+   const kind=designFamily(recipe);
+   family.value=kind==='general'?'general':kind==='definitive'?'definitive':kind==='plackett-burman'?'screening':'two-level';
    if(!recipe)return;
    const byName=name=>columns.find(column=>column.name===name)?.id??'';
    count.value=String(recipe.factors.length);response.value=byName(recipe.response);
    block.value=byName(DOE_RUN_COLUMNS[3]);run.value=byName(DOE_RUN_COLUMNS[0]);
-   degree.value=recipe.generators?.length||recipe.family==='plackett-burman'?'1':'2';
+   degree.value=recipe.generators?.length||kind==='plackett-burman'||kind==='definitive'?'1':'2';
+   if(kind==='definitive')fill(squares,recipe.factors.flatMap((factor,i)=>factor.type==='continuous'?[{id:String(i),name:factor.name}]:[]));
+   if(kind==='definitive')for(const option of squares.options)option.selected=true;
    recipe.factors.forEach((factor,i)=>{
     const entry=factors[i],levels=factorialLevels(factor);entry.column.value=byName(factor.name);
     [entry.low.value,entry.high.value]=levels;entry.levels.value=showLevels(levels);
    });
   },
   sync(busy){
-   const general=family.value==='general',screening=family.value==='screening';
+   const general=family.value==='general',definitive=family.value==='definitive',screening=definitive||family.value==='screening';
    limitFactors(count,screening);
    for(const option of degree.options)option.hidden=option.disabled=screening&&Number(option.value)>2;
    if(screening&&Number(degree.value)>2)degree.value='1';
@@ -249,12 +337,14 @@ export function createFactorialSetup(config){
     option.selected=(Number(option.value)&(Number(option.value)-1))===0;
    custom=desired;
    showField(manual,custom,busy);termHint.hidden=!custom;
+   fill(squares,entries.flatMap(({id,levels},i)=>id&&levels.every(Number.isFinite)?[{id:String(i),name:dataset.columns.find(column=>column.id===id).name}]:[]));
+   showField(squares,definitive,busy);
    fill(inspect,entries.filter(({id})=>id).map(({id})=>dataset.columns.find(column=>column.id===id)));
    if(!inspect.value&&inspect.options.length)inspect.selectedIndex=0;
    showField(inspect,[...plots.selectedOptions].some(option=>option.value==='factor'),busy);
    for(const [i,input] of predictionFields.entries()){
     const levels=entries[i]?.levels??[],settings=levels.map((level,j)=>({id:String(j),name:String(level)}));
-    if(!general&&!screening&&levels.length===2&&levels.every(Number.isFinite))
+    if(!general&&family.value!=='screening'&&levels.length===2&&levels.every(Number.isFinite))
      settings.push({id:'center',name:String(levels[0]/2+levels[1]/2)+' (center)'});
     fill(input,settings,'Choose a level');
     showField(input,predictEnabled.checked&&i<entries.length,busy);
@@ -290,6 +380,7 @@ export function createFactorialSetup(config){
    predictEnabled.checked=Boolean(options.prediction);
    frame.sync();
    for(const option of manual.options)option.selected=Boolean(options.terms?.includes(Number(option.value)));
+   for(const option of squares.options)option.selected=Boolean(options.squares?.includes(Number(option.value)));
    if(options.diagnosticFactor)inspect.value=options.diagnosticFactor;
    options.prediction?.forEach((value,i)=>{
     const index=options.factors[i].levels.indexOf(value);predictionFields[i].value=index<0?'center':String(index);
@@ -297,4 +388,64 @@ export function createFactorialSetup(config){
   },
  });
  return frame.setup;
+}
+
+export function createDoeFoldoverView(config){
+ const {document,api,onCreated,canCreate}=config,root=document.getElementById('pp-doe-foldover');
+ const {field,section,fill}=createTestForm(config,{method:'doe-foldover',name:'Fold over a worksheet'});
+ const form=document.createElement('form'),settings=section('Foldover settings');
+ const name=field('New worksheet name','text',null,settings),factors=field('Factors to reverse','',[],settings);
+ factors.multiple=true;factors.size=6;
+ const seed=field('Foldover seed','number',null,settings),randomized=field('Randomize new runs within blocks','checkbox',null,settings);
+ defineInteger(seed,0,0xffffffff,42);randomized.checked=true;
+ const actions=document.createElement('div');actions.className='pp-actions';
+ const previewButton=makeButton(document,'Preview foldover'),create=makeButton(document,'Create foldover worksheet');
+ const status=document.createElement('p'),report=document.createElement('div');status.setAttribute('role','status');
+ actions.append(previewButton,create);form.append(settings,actions,status,report);root.append(form);
+ let source,ready=false,task=null,previewKey=null,registration=null;
+ const eligible=()=>Boolean(source?.source.doe&&(source.source.doe.version===3&&!source.source.doe.foldover||
+  source.source.doe.version===1&&source.source.doe.generators.length));
+ const sync=()=>{previewButton.disabled=!ready||!eligible()||Boolean(task);create.disabled=previewButton.disabled||!previewKey;};
+ function clear(){previewKey=null;report.replaceChildren();sync();}
+ function args(){
+  return {datasetId:source.id,version:source.version,name:name.value,flip:[...factors.selectedOptions].map(option=>Number(option.value)),
+   seed:seed.valueAsNumber,randomize:randomized.checked};
+ }
+ async function compute(action){
+  if(!ready||task||!eligible()||!form.reportValidity())return;
+  const request=args(),key=JSON.stringify(request);
+  if(action==='apply'&&(key!==previewKey||!canCreate())){
+   status.textContent='Finish the current worksheet edit and preview the selected foldover before creating it.';return;
+  }
+  if(action==='preview')clear();
+  const current=task=new AbortController();sync();
+  try{
+   if(action==='apply'&&registration?.key!==key)registration={key,id:document.defaultView.crypto.randomUUID()};
+   const result=await api.doeFoldover({...request,action,...(action==='apply'?{registrationKey:registration.id}:{})},{signal:current.signal});
+   if(task!==current||!ready)return;
+   if(action==='apply'){clear();status.textContent='Foldover worksheet created.';onCreated(result);return;}
+   if(JSON.stringify(args())!==key)return;
+   previewKey=key;
+   status.textContent=result.original+' original runs retained · '+result.added+' new foldover runs';
+   report.replaceChildren(textNode(document,'p','Largest absolute main effect to interaction correlation · Before '+result.before.toFixed(2)+
+    ' · After '+result.after.toFixed(2)),reportTable(document,'New foldover runs',result.columns,result.rows));
+  }catch(error){if(task===current)status.textContent=error.message;}
+  finally{if(task===current){task=null;sync();}}
+ }
+ previewButton.addEventListener('click',()=>void compute('preview'));
+ create.addEventListener('click',()=>void compute('apply'));
+ form.addEventListener('submit',event=>{event.preventDefault();void compute('preview');});
+ form.addEventListener('input',clear);form.addEventListener('change',clear);
+ name.required=true;name.maxLength=80;
+ return {
+  open(dataset){
+   task?.abort();task=null;source=dataset;registration=null;
+   fill(factors,eligible()?source.source.doe.factors.map(({name},i)=>({name,id:String(i)})):[]);
+   for(const option of factors.options)option.selected=true;
+   name.value=eligible()?source.name.slice(0,69)+' · Foldover':'';
+   status.textContent=eligible()?'Source worksheet version '+source.version:'Select a generated regular fraction or unfolded Plackett–Burman worksheet.';
+   clear();
+  },
+  show(state){ready=state==='ready';root.hidden=!ready;if(!ready){task?.abort();task=null;source=null;clear();}sync();},
+ };
 }

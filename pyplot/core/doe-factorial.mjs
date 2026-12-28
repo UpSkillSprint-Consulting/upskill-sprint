@@ -7,7 +7,7 @@ import {PB12_MAX_FACTORS,screeningAliasCorrelations} from './doe-screening.mjs';
 import {leastSquares} from './two-way-anova-model.mjs';
 import {fTail} from './anova-distributions.mjs';
 import {studentCritical,studentTail} from './scatter-fit-intervals.mjs';
-import {DOE_MAX_RUNS,MAX_FACTOR_LEVELS,factorialAliases,factorialLevels,factorialSchedule,termName} from './doe-design.mjs';
+import {DOE_MAX_RUNS,MAX_FACTOR_LEVELS,designFamily,factorialAliases,factorialLevels,factorialSchedule,termName} from './doe-design.mjs';
 
 export const FACTORIAL_DIAGNOSTICS=[
  ['fits','Residuals versus fits'],['order','Residuals versus run order'],['qq','Normal Q–Q'],
@@ -35,11 +35,11 @@ export function factorialTerms(count,order){
 
 export function normalizeFactorialOptions(input,response){
  checkFields(input,['columnIds','factors','blockColumnId','runColumnId','order','confidence','curvature',
-  'family','terms','diagnostics','diagnosticFactor','prediction'],'INVALID_STATISTICAL_REQUEST');
+  'family','terms','squares','diagnostics','diagnosticFactor','prediction'],'INVALID_STATISTICAL_REQUEST');
  const {factors,order=2,confidence=95,curvature=true,blockColumnId=null,runColumnId=null,
-  family='two-level',terms,diagnostics,diagnosticFactor,prediction}=input;
- if(!['general','two-level','screening'].includes(family))invalid('Choose an available factorial design family.');
- const screening=family==='screening';
+  family='two-level',terms,squares,diagnostics,diagnosticFactor,prediction}=input;
+ if(!['general','two-level','screening','definitive'].includes(family))invalid('Choose an available factorial design family.');
+ const definitive=family==='definitive',screening=definitive||family==='screening';
  if(!Array.isArray(factors)||factors.length<2||factors.length>(screening?PB12_MAX_FACTORS:8)||
     !Number.isInteger(order)||order<1||order>Math.min(factors.length,screening?2:factors.length)||
     !Number.isFinite(confidence)||confidence<=50||confidence>=100||typeof curvature!=='boolean')
@@ -62,6 +62,9 @@ export function normalizeFactorialOptions(input,response){
    if((mask&bit)&&mask!==bit&&!chosen.has(mask^bit))
     invalid('Include lower-order terms required by '+termName(mask,factors.length)+'.');
  }
+ if(squares!==undefined&&(!definitive||!Array.isArray(squares)||new Set(squares).size!==squares.length||
+    squares.some(i=>!Number.isInteger(i)||!factors[i]?.levels.every(number)||terms&&!terms.includes(1<<i))))
+  invalid('Select squared terms only for continuous factors whose linear terms are in the model.');
  if(diagnostics!==undefined&&(!Array.isArray(diagnostics)||diagnostics.length>FACTORIAL_DIAGNOSTICS.length||
    new Set(diagnostics).size!==diagnostics.length||diagnostics.some(key=>!FACTORIAL_DIAGNOSTICS.some(([id])=>id===key))))
   invalid('Choose valid diagnostic plots.');
@@ -69,12 +72,12 @@ export function normalizeFactorialOptions(input,response){
   invalid('Choose a model factor for the diagnostic.');
  if(prediction!==undefined&&(!Array.isArray(prediction)||prediction.length!==factors.length||
     prediction.some((value,i)=>!factors[i].levels.includes(value)&&
-      !(family==='two-level'&&number(value)&&factors[i].levels.every(number)&&
+      !((family==='two-level'||definitive)&&number(value)&&factors[i].levels.every(number)&&
         value===(factors[i].levels[0]/2+factors[i].levels[1]/2)))))
   invalid('Choose a recorded factor level or the exact numeric center for prediction.');
  return {columnIds,factors:factors.map(({id,levels})=>({id,levels:[...levels]})),blockColumnId,runColumnId,order,confidence,
   curvature:family==='two-level'&&curvature,...(input.family?{family}:{}),...(terms===undefined?{}:{terms:[...terms].sort((a,b)=>bits(a)-bits(b)||a-b)}),
-  ...(diagnostics===undefined?{}:{diagnostics:[...diagnostics]}),...(diagnosticFactor===undefined?{}:{diagnosticFactor}),
+  ...(squares===undefined?{}:{squares:[...squares].sort((a,b)=>a-b)}),...(diagnostics===undefined?{}:{diagnostics:[...diagnostics]}),...(diagnosticFactor===undefined?{}:{diagnosticFactor}),
   ...(prediction===undefined?{}:{prediction:[...prediction]})};
 }
 
@@ -129,7 +132,7 @@ export async function computeFactorial(dataset,request,{signal,onProgress,origin
  if(request.selection||dataset.rowCount>DOE_MAX_RUNS)
   invalid('Analyze a complete worksheet of at most '+DOE_MAX_RUNS+' runs. Worksheet filters may be applied to custom designs.');
  const {options}=request,columns=factorialColumns(dataset,request),reader=datasetReader(dataset);
- const general=options.family==='general',screening=options.family==='screening';
+ const general=options.family==='general',screening=options.family==='screening',definitive=options.family==='definitive';
  const responseCheck=createObservationValidator(columns.response.column,columns.response.column.validationPolicy??dataset.validationPolicy,reader.storedType(columns.response.index));
  const recipe=dataset.source.doe;
  const schedule=recipe?factorialSchedule(recipe):null;
@@ -137,7 +140,7 @@ export async function computeFactorial(dataset,request,{signal,onProgress,origin
  const expectedRows=schedule&&datasetReader(original);
  const plannedIndex=schedule&&new Map(schedule.runs.map((run,index)=>[expectedRows.rowId(index),run.id]));
  if(schedule&&(
-    dataset.rowCount!==known.size||general!==(recipe.family==='general')||screening!==(recipe.family==='plackett-burman')||
+    dataset.rowCount!==known.size||general!==(designFamily(recipe)==='general')||screening!==(designFamily(recipe)==='plackett-burman')||definitive!==(designFamily(recipe)==='definitive')||
     columns.factors.length!==recipe.factors.length||
     columns.run?.column.id!==original.columns[0]?.id||columns.block?.column.id!==original.columns[3]?.id||
     columns.factors.some((item,i)=>item.column.id!==original.columns[i+6]?.id||
@@ -165,7 +168,7 @@ export async function computeFactorial(dataset,request,{signal,onProgress,origin
   runIds.add(run);
   const codes=coding(settings,options.factors,general);
   const center=!general&&codes.every(code=>code===0);
-  if(codes.some(code=>code===null)||!general&&(!center||screening)&&codes.includes(0))
+  if(codes.some(code=>code===null)||!general&&!definitive&&(!center||screening)&&codes.includes(0))
    invalid(general?'Run '+(row+1)+' contains an undeclared factor level.':
     'Run '+(row+1)+' is neither a two-level corner nor an all-factor center point.');
   const value=reader.value(row,columns.response.index);
@@ -178,10 +181,13 @@ export async function computeFactorial(dataset,request,{signal,onProgress,origin
  if(blocks.length>32)invalid('Choose at most 32 analysis blocks.');
  const hasCurvature=options.curvature&&rows.some(row=>row.center);
  const masks=options.terms??factorialTerms(columns.factors.length,options.order);
+ const squares=options.squares??[];
  const terms=[
   {key:'intercept',name:'Constant',width:1,values:()=>[1]},
   ...(blocks.length>1?[{key:'block',name:'Blocks',width:blocks.length-1,values:row=>blocks.slice(0,-1).map(block=>row.block===blocks.at(-1)?-1:Number(row.block===block))}]:[]),
   ...masks.map(mask=>factorTerm(mask,columns.factors,options.factors,general)),
+  ...squares.map(i=>({key:termName(-(1<<i),columns.factors.length),name:columns.factors[i].column.name+'²',width:1,quadratic:i,
+   values:row=>[row.codes[i]**2]})),
   ...(hasCurvature?[{key:'curvature',name:'Curvature',width:1,values:row=>[Number(row.center)]}]:[]),
  ];
  const parameters=terms.reduce((total,term)=>total+term.width,0);
@@ -219,7 +225,7 @@ export async function computeFactorial(dataset,request,{signal,onProgress,origin
    const se=infer?Math.sqrt(error.ms*variance):null;
    const t=se>0?estimate/se:null;
    coefficients.push({term:term.key,name:term.key==='block'?'Block '+String(blocks[j]):term.names?.[j]??term.name,estimate,
-    effect:!general&&!['intercept','block','curvature'].includes(term.key)?2*estimate:null,se,t,p:t===null?null:studentTail(t,df),
+    effect:!general&&term.quadratic===undefined&&!['intercept','block','curvature'].includes(term.key)?2*estimate:null,se,t,p:t===null?null:studentTail(t,df),
     low:se===null?null:estimate-critical*se,high:se===null?null:estimate+critical*se});
   }
   if(term.key==='intercept')continue;
@@ -249,8 +255,8 @@ export async function computeFactorial(dataset,request,{signal,onProgress,origin
  const predict=(settings,values=coding(settings,options.factors,general))=>{
   if(values.some(value=>value===null))return null;
   const center=!general&&values.every(value=>value===0);
-  if(!general&&!center&&values.includes(0))return null;
-  if(center&&!rows.some(row=>row.center))return null;
+  if(!general&&!definitive&&!center&&values.includes(0))return null;
+  if(center&&!definitive&&!rows.some(row=>row.center))return null;
   // Sum-to-zero block contrasts make zero the equally weighted block average.
   const line=terms.flatMap(term=>term.key==='block'?Array(term.width).fill(0):term.values({codes:values,center}));
   const estimate=grand+dot(line,full.beta),leverage=full.leverage(line);
@@ -261,12 +267,13 @@ export async function computeFactorial(dataset,request,{signal,onProgress,origin
  };
  const scenario=options.prediction?predict(options.prediction):null;
  if(options.prediction&&!scenario)invalid('Predict at recorded factor levels or an all-factor center present in the fit.');
- const means=options.factors.flatMap(({levels},i)=>levels.map((level,index)=>{
+ const means=options.factors.flatMap(({levels},i)=>(definitive&&levels.every(number)?[...levels,levels[0]/2+levels[1]/2]:levels).map((level,index)=>{
   // Average each other factor uniformly under the fitted crossed model.
   const line=terms.flatMap(term=>{
    if(term.key==='intercept')return [1];
+   if(term.quadratic!==undefined)return [term.quadratic===i?Number(index!==2):2/3];
    if(term.key===termName(1<<i,options.factors.length)){
-    const codes=options.factors.map((_,j)=>i===j?(general?index:2*index-1):0);
+    const codes=options.factors.map((_,j)=>i===j?(general?index:index===2?0:2*index-1):0);
     return term.values({codes});
    }
    return Array(term.width).fill(0);
@@ -281,10 +288,12 @@ export async function computeFactorial(dataset,request,{signal,onProgress,origin
   rSquared:totalSS>0?1-ss/totalSS:null,adjustedRSquared:totalSS>0&&df>0?1-(ss/df)/(totalSS/(rows.length-1)):null,
   predictedRSquared:totalSS>0&&press!==null?Math.max(0,1-press/totalSS):null,
   warning:infer?null:df<=0?'The model is saturated. Ordinary p-values and intervals need residual degrees of freedom.':'Residual variation is zero at working precision. Ordinary p-values and intervals are unavailable.',
-  aliases:recipe&&!screening?factorialAliases(recipe):null,
-  screeningAliases:screening?screeningAliasCorrelations(rows.map(row=>row.codes),factorialTerms(columns.factors.length,2))
+  aliases:recipe&&!screening&&!definitive&&recipe.family!=='foldover'?factorialAliases(recipe):null,
+  screeningAliases:screening||definitive||recipe?.family==='foldover'?screeningAliasCorrelations(rows.map(row=>row.codes),[
+   ...factorialTerms(columns.factors.length,2),...(definitive?options.factors.flatMap(({levels},i)=>levels.every(number)?[-(1<<i)]:[]):[])
+  ])
    .filter(pair=>pair.correlation===null||Math.abs(pair.correlation)>1e-12)
-   .filter(({first,second})=>masks.includes(first)||masks.includes(second))
+   .filter(({first,second})=>masks.includes(first)||masks.includes(second)||squares.some(i=>first===-(1<<i)||second===-(1<<i)))
    .map(({first,second,correlation})=>({first:termName(first,columns.factors.length),second:termName(second,columns.factors.length),correlation})):null,
  }};
 }

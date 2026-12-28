@@ -249,7 +249,7 @@ export function normalizeResultWorkspace(input,validateRequest=()=>{},validateHi
     if(box||violin||combined||boxHistogram||raincloud||density||correlation||scatterMatrix||distribution||bar||tornado||twoSampleT||pairedT||oneSampleT||oneWayAnova||twoWayAnova||factorial||pareto||spatial||capability||imr||timeSeries||gpm){
       const request=normalizeStatisticalRequest(document.request);
       if(factorial&&input.schemaVersion<FACTORIAL_EXTENDED_WORKSPACE_VERSION&&
-         ['family','terms','diagnostics','diagnosticFactor','prediction'].some(key=>Object.hasOwn(request.options,key)))invalid();
+         ['family','terms','squares','diagnostics','diagnosticFactor','prediction'].some(key=>Object.hasOwn(request.options,key)))invalid();
       if(request.method!==document.kind||request.options.listGroups||request.options.categoryCatalog||request.options.drilldown||request.options.inspectPair||request.options.rowPage!==undefined||request.options.raincloudRead||
          !correlation&&!scatterMatrix&&input.schemaVersion<EXPANDED_BOX_PLOT_WORKSPACE_VERSION&&usesExpandedBoxPlotGroups(request.options))invalid();
       validateBox(distribution?distributionGroupingRequest(request):density?densityGroupingRequest(request):request);

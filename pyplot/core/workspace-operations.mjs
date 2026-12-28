@@ -11,6 +11,8 @@ operations.add('manageDatasets');
 operations.add('statisticalProfile');
 operations.add('statisticalComputation');
 cooperativeExplorer.add('statisticalComputation');
+operations.add('doeFoldover');
+cooperativeExplorer.add('doeFoldover');
 operations.add('transform');
 operations.add('variableSelection');
 cooperativeExplorer.add('variableSelection');

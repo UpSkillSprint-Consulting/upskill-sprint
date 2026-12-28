@@ -10,6 +10,7 @@ export function createWorkspaceApi(binding){
   manageDatasets:(args,options)=>call('manageDatasets',args,options),
   statisticalProfile:(args,options)=>call('statisticalProfile',args,options),
   statisticalComputation:(args,options)=>call('statisticalComputation',args,options),
+  doeFoldover:(args,options)=>call('doeFoldover',args,options),
   transform:(args,options)=>call('transform',args,options),
   variableSelection:(args,options)=>call('variableSelection',args,options),
   analysisData:(args,options)=>call('analysisData',args,options),
