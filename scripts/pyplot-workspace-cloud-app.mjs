@@ -213,7 +213,7 @@ try{
    await workspace('cloud-enable').click();await status('error','Cloud projects are unavailable');await idle();
    assert.equal(await workspace('cloud').isVisible(),false);
    await open('premium');
-   await page.locator('#pyplot-access-status').getByText('This account does not have PyPlot access. An administrator can add it.',{exact:true}).waitFor();
+   await page.locator('#pyplot-access-status').getByText('This account does not have PyPlot access. Please Request Access.',{exact:true}).waitFor();
    assert.equal(await page.locator('#pyplot-visitor').isVisible(),true);
    assert.equal(await page.locator('#pyplot-member').isVisible(),false);
    assert.equal(await workspace('cloud-enable').isVisible(),false);

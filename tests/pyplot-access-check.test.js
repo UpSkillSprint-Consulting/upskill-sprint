@@ -30,3 +30,14 @@ test('administrators are not asked twice, and taking access back closes the work
   replies.can_access_tool={data:false};await session.update({id:'person'});assert.equal(session.state,'denied');assert.equal(worker.closed,true);
  }finally{session.dispose();}
 });
+
+test('a request names only this account and PyPlot, and is not sent twice',async()=>{
+ const {createAccessRequests}=await import('../pyplot/core/access-check.mjs');let row=null;const filters=[],sent=[];
+ const query={select:()=>query,eq:(...pair)=>{filters.push(pair.join('='));return query;},maybeSingle:async()=>({data:row})};
+ const requests=createAccessRequests({getUser:()=>({id:'me'}),getClient:()=>({from:()=>query,rpc:async(name,args)=>{sent.push([name,args]);return {data:row={status:'pending',revision:4}};}})});
+ row={status:'declined',revision:3};assert.equal((await requests.send()).status,'pending');
+ assert.deepEqual(filters,['tool_key=pyplot','user_id=me']);assert.deepEqual(sent,[['request_tool_access',{requested_tool_key:'pyplot',operation:'request',expected_revision:3}]]);
+ await requests.send();assert.equal(sent.length,1);
+ const refused=createAccessRequests({getUser:()=>({id:'me'}),getClient:()=>({from:()=>({...query,select:()=>query}),rpc:async()=>({error:{code:'22023',message:'Please wait'}})})});
+ row=null;await assert.rejects(refused.send(),{code:'22023',message:'Please wait'});
+});

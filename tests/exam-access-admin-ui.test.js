@@ -178,7 +178,7 @@ test('PyPlot has its own page: a found account opens at Grant access, and the To
   const keys=s=>[...s.window.document.querySelectorAll('#exam-member-cards [data-exam]')].map(card=>card.dataset.exam);
   const s=screen(async()=>({data}),'pyplot');await s.start();
   assert.deepEqual(s.shell.mounts,[{page:'pyplot',isOwner:false}]);assert.equal(s.el('exam-admin-title').textContent,'PyPlot access');
-  assert.equal(s.el('exam-requests-refresh').closest('section').hidden,true);
+  assert.equal(s.el('exam-requests-refresh').closest('section').hidden,false);
   await s.search();assert.deepEqual(keys(s),['pyplot']);assert.equal(s.el('exam-member-history').children.length,1);
   assert.equal(s.el('exam-access-panel').hidden,false);assert.equal(s.el('exam-grant').hidden,false);
   s.submit('exam-access-edit','exam-grant');assert.match(s.el('exam-decision-summary').textContent,/learner@example\.invalid[^]*PyPlot[^]*No expiry/);
@@ -187,4 +187,16 @@ test('PyPlot has its own page: a found account opens at Grant access, and the To
   s.change(null);assert.deepEqual(s.shell.denied.at(-1),{signedOut:true,next:'/admin-pyplot-access'});s.dom.window.close();
   const tools=screen(async()=>({data}),'tool');await tools.start();await tools.search();
   assert.deepEqual(keys(tools),['material_checker']);assert.equal(tools.el('exam-member-history').children.length,1);assert.equal(tools.el('exam-access-panel').hidden,true);tools.dom.window.close();
+});
+
+test('PyPlot requests are answered on the PyPlot page, wherever they sit in the shared queue',async()=>{
+  const ask=(tool_key,badge,n)=>({user_id:'u'+n,email:n+'@example.invalid',tool_key,badge,requested_at:'2026-12-0'+n+'T00:00:00Z',revision:1});
+  const data={...account(),tools:[{tool_key:'pyplot',display_name:'PyPlot Workspace',badge:'PyPlot',publication_status:'published',access_status:'locked',grant_revision:0,request_revision:1,grant_status:null,request_status:'pending',requested_at:'2026-12-02T00:00:00Z',expires_at:null}]};
+  const s=screen(async args=>args.operation!=='requests'?{data}:args.after_tool?{data:{requests:[ask('pyplot','PyPlot',2)],next_cursor:null}}:
+    {data:{requests:[ask('material_checker','Checker',1)],next_cursor:{after_time:'2026-12-01T00:00:00Z',after_user:'u1',after_tool:'material_checker'}}},'pyplot');
+  await s.start();s.el('exam-requests-refresh').click();for(let i=0;i<4;i++)await flush();
+  const rows=[...s.el('exam-request-list').children];assert.equal(rows.length,1);assert.match(rows[0].textContent,/2@example\.invalid[^]*PyPlot/);
+  rows[0].querySelector('button').click();await flush();assert.equal(s.el('exam-approve').hidden,false);
+  s.submit('exam-access-edit','exam-approve');s.confirm();await flush();
+  assert.equal(s.calls.at(-1).operation,'approve');assert.equal(s.calls.at(-1).requested_tool_key,'pyplot');assert.equal(s.calls.at(-1).expected_request_revision,1);s.dom.window.close();
 });

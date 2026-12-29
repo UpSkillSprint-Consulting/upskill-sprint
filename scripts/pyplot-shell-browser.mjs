@@ -177,7 +177,8 @@ try {
         window.UpskillAuth = {
           getUser: () => user, isConfigured: () => true,
           onChange: listener => { deliver = listener; listener(user); },
-          getClient: () => ({ rpc: async name => ({ data: name === 'can_access_tool' ? user.id === 'granted' :
+          getClient: () => ({ from: () => { const query = { select: () => query, eq: () => query, maybeSingle: async () => ({ data: window.accessRequest ?? null }) }; return query; },
+            rpc: async name => name === 'request_tool_access' ? { data: window.accessRequest = { status: 'pending', revision: 1 } } : ({ data: name === 'can_access_tool' ? user.id === 'granted' :
             user.id === 'synthetic-admin' ? 'administrator' : 'registered' }) }),
         };
       });
@@ -1021,7 +1022,13 @@ try {
       assert.equal(await worksheets.getByRole('tab').count(),0);
       assert.equal(await results.locator('.pp-result-plot').count(),0);
       // An ordinary account stays out until an administrator grants it PyPlot. It then starts with nothing of anyone else's.
-      await page.locator('#pyplot-access-status').getByText(/does not have PyPlot access/).waitFor();
+      // Signed in, it can ask for access and is not offered another sign-in.
+      const access=page.locator('#pyplot-access-status'),visitor=page.locator('.pp-visitor-actions');
+      await access.getByText('This account does not have PyPlot access. Please Request Access.',{exact:true}).waitFor();
+      assert.deepEqual(await visitor.locator('a:visible,button:visible').allTextContents(),['Browse chart examples','Request Access']);
+      await visitor.getByRole('button',{name:'Request Access'}).click();
+      await access.getByText(/^Request sent\./).waitFor();
+      assert.deepEqual(await visitor.locator('a:visible,button:visible').allTextContents(),['Browse chart examples']);
       await page.evaluate(() => window.switchAccount('granted'));
       await ui.waitFor();
       assert.equal(await results.locator('.pp-result-plot').count(),0);
