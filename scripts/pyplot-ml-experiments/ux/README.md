@@ -1,0 +1,43 @@
+# ML03: pipeline builder prototype
+
+An interface prototype for ML Studio. It edits and checks a pipeline on made-up column details. It trains nothing, shows no made-up results, and is not part of the published site.
+
+Serve the repository root and open `/scripts/pyplot-ml-experiments/ux/index.html`.
+
+## What it settles
+
+| Question | Answer in the prototype |
+|---|---|
+| Free-form graph or fixed stages? | Fixed stages: numeric and category lanes side by side, then steps on all columns, then one model. A loop, a loose step or a second model cannot be made. |
+| Is everything possible without dragging? | Yes. Each step has move, duplicate and remove buttons. On a keyboard, Alt+Up and Alt+Down move a step and Delete removes it. Dragging is an extra. |
+| What happens on a phone? | One column. Settings open directly under the selected step. It fits a 320 px screen. |
+| Where do problems show? | On the step itself, as a count on the section, and in one list before running. Each one links to where it is fixed. |
+| Can a step go in the wrong lane? | No. The lane only offers its own steps, a drop from another lane is refused, and an opened recipe is refused with a reason. |
+| What does a recipe hold? | Roles, split, search and steps. Selection and screen layout are left out, so they can never change a result. |
+| Where do charts go? | In Results, not in setup. Results has six sections and six run states. |
+
+## Files
+
+- `model.mjs`: pipeline rules, with no page code
+- `catalog.mjs`: steps, settings and the sample columns
+- `app.mjs`, `ux.css`, `index.html`: the interface, using PyPlot's own colours and sizes
+- `check-browser.mjs`: keyboard, drag, theme, width and accessibility checks
+
+## Checks
+
+- `node --test tests/pyplot-ml-ux-prototype.test.js`: rules, recipe refusals, and proof that the published site leaves the prototype out
+- `AXE_PATH=/path/to/axe.min.js node scripts/pyplot-ml-experiments/ux/check-browser.mjs`: five sections, two themes, three widths, in Chromium
+
+## Not covered
+
+- No test with a screen reader, a real phone or a real user. The automatic scan does not replace these.
+- Not checked in WebKit or Safari.
+- The catalog, wording and limits are proposals. ML01 decides the real contracts, and nothing here should be imported by production code.
+- Column counts are estimates. Real counts depend on the training rows of each fold.
+- On touch screens, steps move with buttons, not by dragging.
+
+## Decisions for the owner
+
+1. Fixed stages instead of a free-form graph.
+2. Section names: Data, Validation, Build, Run, Results.
+3. Menu location. The plan proposes Stat → Machine Learning → ML Studio.
