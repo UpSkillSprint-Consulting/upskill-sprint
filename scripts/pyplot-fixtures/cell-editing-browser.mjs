@@ -53,11 +53,13 @@ export async function checkCellEditing(browser,origin){
 
   // A double-click on another cell saves the open one, and opens the other. The grid keeps its size meanwhile, or the
   // second press on a low row would miss it.
-  await page.evaluate(()=>{window.__gridHeights=new Set();new ResizeObserver(([entry])=>window.__gridHeights.add(Math.round(entry.contentRect.height))).observe(document.querySelector('#pe-scroll'));});
+  await page.evaluate(()=>{window.__gridHeights=[];new ResizeObserver(([{target}])=>window.__gridHeights.push(target.offsetHeight)).observe(document.querySelector('#pe-scroll'));});
   await page.keyboard.type('6.5');await cell(8,0).dblclick();
   await page.waitForFunction(()=>document.querySelector('.pp-cell-box').value==='H9'&&document.activeElement.classList.contains('pp-cell-box'));
   await text(6,1,'6.5');await saved();assert.equal(await box.isVisible(),true,'it stays open');await page.keyboard.press('Escape');
-  assert.equal(await page.evaluate(()=>window.__gridHeights.size),1,'saving a cell does not resize the grid');
+  // The outer height: a scroll bar inside the grid may come and go while it is drawn.
+  const heights=await page.evaluate(()=>window.__gridHeights);
+  assert.ok(Math.max(...heights)-Math.min(...heights)<=2,'saving a cell does not resize the grid: '+heights);
 
   // Far down the sheet, an edit keeps its place, and Undo takes back one change.
   await page.locator('#pe-scroll').evaluate(item=>{item.scrollTop=200*32;});await cell(203,1).waitFor();await saved();

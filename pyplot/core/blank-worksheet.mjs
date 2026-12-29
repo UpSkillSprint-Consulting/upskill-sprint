@@ -84,7 +84,9 @@ export function createBlankWorksheet(document,{onUse=()=>{},onNote=()=>{},onComm
  const lastLine=node('tr');lastLine.className='pp-sheet-more-row';lastLine.append(moreRows.cell);body.append(lastLine);
  let from=0,to=0;
  // Keeps the rows around the visible part. Rows already there stay, so typing and focus are never interrupted.
+ let drawnFor=0;
  function draw(center){
+  drawnFor=scroll.clientHeight;
   const seen=Math.ceil((scroll.clientHeight||ROW_HEIGHT*20)/ROW_HEIGHT),first=center===undefined?Math.floor(scroll.scrollTop/ROW_HEIGHT)+1:center-Math.floor(seen/2);
   const start=Math.max(1,Math.min(rowTotal,first-AROUND)),end=Math.min(rowTotal,first+seen+AROUND);
   if(start===from&&end===to)return;
@@ -100,9 +102,10 @@ export function createBlankWorksheet(document,{onUse=()=>{},onNote=()=>{},onComm
   showHighlight();
  }
  scroll.addEventListener('scroll',()=>draw());
- // The pane's divider and the window change how many rows fit.
+ // The pane's divider and the window change how many rows fit. Only a taller sheet needs more of them, so drawing
+ // can never set off another drawing where the sheet's own height follows its rows.
  const Resize=document.defaultView?.ResizeObserver;
- if(Resize)new Resize(()=>draw()).observe(scroll);
+ if(Resize)new Resize(()=>{if(scroll.clientHeight>drawnFor)draw();}).observe(scroll);
  function goTo(row,column){
   row=Math.max(0,Math.min(rowTotal,row));column=Math.max(0,Math.min(columns-1,column));
   if(!lines.has(row)){scroll.scrollTop=Math.max(0,row*ROW_HEIGHT-scroll.clientHeight/2);draw(row);}

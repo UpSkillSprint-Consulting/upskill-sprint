@@ -67,7 +67,9 @@ export function createSheetExtension(document,{scroll,table,head,body,state,ente
   place();
  }
  const holds=row=>[...pending.keys()].some(id=>id.startsWith(row+':'));
+ let drawnFor=0;
  function draw(center){
+  drawnFor=scroll.clientHeight;
   const {rowCount,shown}=state(),{rows}=bounds(),seen=Math.ceil((scroll.clientHeight||ROW_HEIGHT*20)/ROW_HEIGHT);
   const top=scroll.getBoundingClientRect().top-tail.getBoundingClientRect().top;
   const first=center===undefined?rowCount+Math.floor(top/ROW_HEIGHT):center-Math.floor(seen/2);
@@ -90,9 +92,10 @@ export function createSheetExtension(document,{scroll,table,head,body,state,ente
   light();
  }
  scroll.addEventListener('scroll',()=>draw());
- // The pane's divider and the window change how many rows fit.
+ // The pane's divider and the window change how many rows fit. Only a taller sheet needs more of them, so drawing
+ // can never set off another drawing where the sheet's own height follows its rows.
  const Resize=document.defaultView?.ResizeObserver;
- if(Resize)new Resize(()=>{if(lines.size)draw();}).observe(scroll);
+ if(Resize)new Resize(()=>{if(lines.size&&scroll.clientHeight>drawnFor)draw();}).observe(scroll);
  function more(rows,columns){
   finish(true);
   const now=bounds(),{id}=state();
