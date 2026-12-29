@@ -82,6 +82,18 @@ test('owner search and confirmed save are explicit and sign-out clears account',
  assert.doesNotMatch(s.window.document.body.textContent,/test@example\.invalid/);
  s.dom.window.close();
 });
+test('the owner sees who holds a level, opens them from the list, and the list reloads after a save',async()=>{
+ const account={found:true,email:'one@example.invalid',user_id:'one',effective_level:'premium',grant:{access_key:'premium',expires_at:null},history:[],is_owner:false},lists=[],calls=[];
+ const s=screen((name,args)=>{
+  if(name==='owner_list_access'){lists.push(args);return Promise.resolve({data:{total:1,people:[{user_id:'one',email:account.email,level:'premium',access_status:'granted',expires_at:null}]}});}
+  calls.push(args);return Promise.resolve({data:args.operation==='status'?{owner:true}:account});});
+ s.window.eval(read('admin-people.js'));s.change({id:'owner'});await flush();await flush();
+ const row=()=>s.window.document.querySelector('.adm-row');assert.match(row().textContent,/one@example\.invalidPremium · No end date/);
+ row().click();await flush();assert.equal(calls.at(-1).account_email,account.email);assert.equal(row().getAttribute('aria-current'),'true');assert.equal(s.node('account-none').hidden,true);
+ s.node('admin-edit').dispatchEvent(new s.window.Event('submit',{cancelable:true}));s.node('access-confirm-ok').click();await flush();await flush();
+ assert.equal(lists.length,2);assert.equal(row().getAttribute('aria-current'),'true');
+ s.change(null);assert.doesNotMatch(s.window.document.body.textContent,/one@example/);s.dom.window.close();
+});
 test('owner RPC facade is invoker-safe and implementation checks identity', () => {
  const sql=read('supabase/owner-access-admin.sql');
  assert.match(sql,/actor_id uuid := auth.uid\(\)/);

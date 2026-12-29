@@ -27,6 +27,7 @@ FIXTURE = """(() => {
   window.adminAuditSignOut=()=>{user=null;listener(null)};
   const rpc=async(name,args)=>{
     if(name==='owner_manage_access')return {data:{owner:false}};
+    if(name==='admin_list_exam_access')return {data:{total:1,items:[{key:'cssbb',badge:'CSSBB'}],people:[{user_id:account.user_id,email:account.email,exam_key:'cssbb',badge:'CSSBB',access_status:'granted',expires_at:null}]}};
     if(name!=='admin_manage_exam_access')throw Error('Unexpected RPC');
     window.adminAuditCalls.push(args);
     if(args.operation==='status')return {data:{administrator:true}};
@@ -98,15 +99,13 @@ def main():
             page.route('**/*', route_request)
             page.goto(args.url + '/admin-exam-access.html')
             expect(page.locator('#exam-admin-controls')).to_be_visible()
-            assert page.evaluate('adminAuditCalls.length') == 1
+            page.wait_for_function('adminAuditCalls.length === 2')  # the check, then the waiting requests
             page.locator('#exam-member-email').fill('learner@example.invalid')
             page.get_by_role('button', name='Find learner').click()
             expect(page.locator('#exam-member-title')).to_have_text('learner@example.invalid')
             expect(page.locator('#admin-shell-header .adm-tabs [aria-current=page]')).to_have_attribute('href', '/admin-exam-access')
-            # Load requests before opening the panel: under 800px the panel is a bottom sheet
-            # that makes the page behind it inert.
-            page.locator('#exam-requests-refresh').click()
-            expect(page.locator('#exam-request-list tr')).to_have_count(1)
+            expect(page.locator('#exam-request-list li')).to_have_count(1)
+            expect(page.locator('.adm-people tbody tr')).to_have_count(1)
             check_buttons(page, theme, '#admin-main .adm-btn--primary:visible:enabled')
             page.locator('[data-exam=pmp]').click()
             expect(page.locator('#exam-access-panel')).to_be_visible()

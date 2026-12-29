@@ -215,7 +215,7 @@ test('mount renders brand, hub link, tabs with aria-current, theme switch and a 
   h.doc.documentElement.dataset.theme = 'light';
   shell.mount({ page: 'tools', isOwner: false });
   const header = h.doc.querySelector('#admin-shell-header > header.adm-header');
-  assert.match(header.textContent, /UpSkill Sprint/); assert.match(header.textContent, /Admin/);
+  assert.equal(header.querySelector('a[href="/"] img.logo-wordmark').alt, 'UpSkill Sprint Consulting'); assert.match(header.textContent, /Admin/);
   assert.ok(header.querySelector('a.adm-brand-section[href="/admin"]'));
   assert.deepEqual([...header.querySelectorAll('.adm-tabs a')].map(a => [a.textContent, a.getAttribute('href')]),
     [['Overview', '/admin'], ['Exams', '/admin-exam-access'], ['Tools', '/admin-tool-access'], ['PyPlot', '/admin-pyplot-access']]);

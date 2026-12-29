@@ -148,7 +148,7 @@
     var list = el('ul');
     [
       'Every save is checked by the server against your role, whatever this page shows.',
-      'Lists load only when you ask. Nothing refreshes in the background.',
+      'Lists load when a page opens and after each decision. Choose Refresh for anything newer.',
       'Revocation blocks the next protected request. Material already loaded cannot be recalled.'
     ].forEach(function (line) { list.appendChild(el('li', null, line)); });
     notes.append(notesTitle, list);

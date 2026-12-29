@@ -13,7 +13,7 @@
     ['administrator', 'Administrator', 'Can manage exam and tool access. Membership changes stay owner-only.']
   ];
   const LEVEL_NAMES = Object.fromEntries(LEVELS.map(([key, name]) => [key, name]));
-  let auth, current = null, revision = 0, busy = false, built = false, pending = null;
+  let auth, current = null, revision = 0, busy = false, built = false, pending = null, people = null;
   const shell = () => window.UpskillAdminShell;
   function message(text) { const node = byId('admin-status'); if (node) node.textContent = text; }
   function notify(text, tone) { const s = shell(); if (s && typeof s.toast === 'function') s.toast(text, {tone}); }
@@ -43,28 +43,26 @@
   /* ---------- Build (owner only) ---------- */
   function build() {
     const title = el('h1', 'Account access', 'adm-page-title'); title.id = 'admin-title'; title.tabIndex = -1;
-    const lede = el('p', 'Owner only. Find an account by its complete email, choose an access level and save. Nothing loads in the background.', 'adm-lede');
+    const lede = el('p', 'Owner only. See who holds a level above Registered, or look up any account.', 'adm-lede');
     // Polite live region for search and save progress (toasts add a visual summary).
-    const status = el('p', 'Ready. Search for an account to manage its access.', 'adm-help'); status.id = 'admin-status';
+    const status = el('p', '', 'adm-help'); status.id = 'admin-status';
     status.setAttribute('role', 'status'); status.setAttribute('aria-live', 'polite');
     const controls = el('div'); controls.id = 'admin-controls';
 
-    const searchPanel = el('section', null, 'adm-panel'); searchPanel.setAttribute('aria-labelledby', 'account-search-heading');
-    const searchHeading = el('h2', 'Find an account', 'adm-section-title'); searchHeading.id = 'account-search-heading';
+    const topline = el('div', null, 'adm-topline'), intro = el('div'); intro.append(title, lede);
     const form = el('form', null, 'adm-search'); form.id = 'admin-search';
     const fieldWrap = el('div', null, 'adm-field');
-    const label = el('label', 'Account email'); label.htmlFor = 'account-email';
+    const label = el('label', 'Find an account'); label.htmlFor = 'account-email';
     const input = document.createElement('input');
-    Object.assign(input, {id:'account-email', type:'email', required:true, maxLength:254, autocomplete:'off', placeholder:'name@example.com'});
+    Object.assign(input, {id:'account-email', type:'email', required:true, maxLength:254, autocomplete:'off', placeholder:'Complete email, such as name@example.com'});
     fieldWrap.append(label, input);
-    const searchButton = el('button', 'Search account', 'adm-btn adm-btn--primary'); searchButton.type = 'submit'; searchButton.id = 'account-search-submit';
-    form.append(fieldWrap, searchButton);
+    const searchButton = el('button', 'Find account', 'adm-btn adm-btn--primary'); searchButton.type = 'submit'; searchButton.id = 'account-search-submit';
+    form.append(fieldWrap, searchButton); topline.append(intro, form);
     const notFound = empty('account-empty', 'No account found', 'Check the complete email address and try again. The account must already exist.',
       {label:'Try another email', run:() => { input.select(); input.focus(); }});
     notFound.hidden = true;
-    searchPanel.append(searchHeading, form, notFound);
 
-    const edit = el('form', null, 'adm-panel'); edit.id = 'admin-edit'; edit.hidden = true;
+    const edit = el('form'); edit.id = 'admin-edit'; edit.hidden = true;
     edit.setAttribute('aria-labelledby', 'account-title');
     const summary = el('div', null, 'adm-summary');
     const who = el('div');
@@ -83,21 +81,43 @@
       option.append(radio, el('span', name), el('span', help, 'adm-help'));
       levels.append(option);
     });
-    const expiryWrap = el('div', null, 'adm-field');
-    const expiryLabel = el('label', 'Expires at (your local time; optional)'); expiryLabel.htmlFor = 'access-expiry';
+    // The date box holds the answer. The quick choices fill it in, and it shows only for "Choose a date".
+    const length = el('fieldset', null, 'adm-choices'); length.id = 'access-length'; length.append(el('legend', 'How long should this level last?'));
+    const choices = el('div');
+    [['none','No end date'],['30','30 days'],['90','90 days'],['date','Choose a date']].forEach(([value, text]) => {
+      const option = el('label'), radio = Object.assign(document.createElement('input'), {type:'radio', name:'access-length', value});
+      radio.addEventListener('change', () => pickLength(value));
+      option.append(radio, el('span', text)); choices.append(option);
+    });
+    const expiryWrap = el('div', null, 'adm-field'); expiryWrap.id = 'access-expiry-date'; expiryWrap.hidden = true;
+    const expiryLabel = el('label', 'Level ends (your local time)'); expiryLabel.htmlFor = 'access-expiry';
     const expiry = document.createElement('input'); expiry.type = 'datetime-local'; expiry.id = 'access-expiry';
-    const expiryHelp = el('p', 'Leave empty for no expiry. Expired grants fall back to Registered.', 'adm-help'); expiryHelp.id = 'access-expiry-help';
+    const expiryHelp = el('p', 'After its end date an account falls back to Registered.', 'adm-help'); expiryHelp.id = 'access-expiry-help';
     expiry.setAttribute('aria-describedby', expiryHelp.id);
-    expiryWrap.append(expiryLabel, expiry, expiryHelp);
+    expiryWrap.append(expiryLabel, expiry);
+    length.append(choices, expiryWrap, expiryHelp);
     const save = el('button', 'Save access', 'adm-btn adm-btn--primary'); save.type = 'submit'; save.id = 'access-save';
     const saveRow = el('p'); saveRow.append(save);
 
-    const historyHeading = el('h2', 'Recent changes', 'adm-section-title'); historyHeading.id = 'access-history-heading';
-    const history = el('ol', null, 'adm-timeline'); history.id = 'access-history'; history.setAttribute('aria-labelledby', historyHeading.id);
-    const noHistory = empty('access-history-empty', 'No changes recorded yet', 'Saved changes to this account’s level and expiry will appear here.');
+    const historyHeading = el('h3', 'History for this account', 'adm-label'); historyHeading.id = 'access-history-heading';
+    const history = el('ol', null, 'adm-log'); history.id = 'access-history'; history.setAttribute('aria-labelledby', historyHeading.id);
+    const noHistory = el('p', 'No changes recorded yet.', 'adm-help'); noHistory.id = 'access-history-empty';
     noHistory.hidden = true;
-    edit.append(summary, levels, expiryWrap, saveRow, historyHeading, history, noHistory);
-    controls.append(searchPanel, edit);
+    edit.append(summary, levels, length, saveRow, historyHeading, history, noHistory);
+    // One card: everyone above Registered on the left, the open account on the right.
+    const layout = el('div', null, 'adm-layout');
+    const detail = el('section', null, 'adm-layout-detail'); detail.setAttribute('aria-label', 'Selected account');
+    detail.append(empty('account-none', 'Nothing selected', 'Choose someone from the list, or find an account by email.'), notFound, edit);
+    const lists = window.UpskillAdminPeople;
+    people = lists ? lists.create({
+      heading: 'People with access', person: 'Account', item: 'Level', compact: true, emptyText: 'Every account is at Registered.',
+      itemText: row => levelName(row.level) + (row.is_owner ? ' (owner)' : ''),
+      load: ({find, offset}) => { const check = revision; return call({find_email: find || null, page_offset: offset}, 'owner_list_access').then(data => { if (check !== revision) throw new Error('Signed out.'); return data; }); },
+      drawn: markOpen,
+      manage: row => run({operation:'search',account_email:row.email}, 'Account found. Review the details before saving.')
+    }) : null;
+    if (people) layout.append(people.node);
+    layout.append(detail); controls.append(topline, status, layout);
 
     const dialog = el('dialog', null, 'adm-dialog'); dialog.id = 'access-confirm-dialog';
     dialog.setAttribute('aria-labelledby', 'access-confirm-title'); dialog.setAttribute('aria-describedby', 'access-confirm-summary');
@@ -109,7 +129,7 @@
     actions.append(cancel, confirm);
     dialog.append(dialogTitle, dialogSummary, actions);
 
-    byId('admin-main').replaceChildren(title, lede, status, controls, dialog);
+    byId('admin-main').replaceChildren(controls, dialog);
     built = true;
     wire();
   }
@@ -125,13 +145,31 @@
   function clearAccount() {
     closeConfirm(); current = null;
     if (!built) return;
-    byId('admin-edit').hidden = true; byId('account-empty').hidden = true;
+    byId('admin-edit').hidden = true; byId('account-empty').hidden = true; byId('account-none').hidden = false; markOpen();
     byId('account-title').textContent = 'Account'; byId('account-current').textContent = '';
     byId('account-chip').replaceChildren(); byId('access-history').replaceChildren();
-    byId('access-expiry').value = '';
+    setLength(null);
+  }
+  const localValue = date => new Date(date.getTime() - date.getTimezoneOffset()*60000).toISOString().slice(0,16);
+  function setLength(date) { byId('access-expiry').value = date ? localValue(date) : ''; markLength(date ? 'date' : 'none'); }
+  function markLength(choice) {
+    document.querySelectorAll('input[name="access-length"]').forEach(radio => { radio.checked = radio.value === choice; });
+    byId('access-expiry-date').hidden = choice !== 'date'; byId('access-expiry').removeAttribute('aria-invalid');
+  }
+  function pickLength(choice) {
+    const input = byId('access-expiry');
+    if (choice !== 'date') { const end = new Date(); end.setDate(end.getDate() + Number(choice)); input.value = choice === 'none' ? '' : localValue(end); }
+    markLength(choice);
+    if (choice === 'date') input.focus();
+  }
+  // Show which person in the list is the one open on the right.
+  function markOpen() {
+    document.querySelectorAll('.adm-row[data-user]').forEach(node => {
+      if (current && node.dataset.user === current.user_id) node.setAttribute('aria-current', 'true'); else node.removeAttribute('aria-current');
+    });
   }
   function teardown() {
-    clearAccount(); built = false;
+    clearAccount(); built = false; if (people) people.clear(); people = null;
     const s = shell(); if (s && typeof s.unmount === 'function') s.unmount();
     else { const host = byId('admin-shell-header'); if (host) host.replaceChildren(); }
     const checking = el('p', 'Checking access…', 'adm-checking');
@@ -144,8 +182,8 @@
     if (s) s.renderDenied(byId('admin-main'), {signedOut, next: PAGE_PATH});
     else byId('admin-main').replaceChildren(el('p', 'This area isn’t available.', 'adm-denied'));
   }
-  async function call(args) {
-    const result = await auth.getClient().rpc('owner_manage_access', args);
+  async function call(args, name = 'owner_manage_access') {
+    const result = await auth.getClient().rpc(name, args);
     if (result.error) throw new Error(result.error.message || 'Unable to complete the request.');
     return result.data;
   }
@@ -153,7 +191,7 @@
     clearAccount();
     current = data.found ? data : null;
     byId('admin-edit').hidden = !current;
-    byId('account-empty').hidden = !!current;
+    byId('account-empty').hidden = !!current; byId('account-none').hidden = true; markOpen();
     if (!current) { message('No account found. Check the email and try again.'); return; }
     byId('account-title').textContent = data.email;
     byId('account-current').textContent = 'Current effective level: ' + levelName(data.effective_level) + (data.is_owner ? '. Owner permissions are protected and cannot be edited here.' : '');
@@ -161,14 +199,13 @@
     const level = data.grant ? data.grant.access_key : 'registered';
     document.querySelectorAll('input[name="access-level"]').forEach(radio => { radio.checked = radio.value === level; radio.disabled = data.is_owner; });
     const expiry = data.grant && data.grant.expires_at;
-    const date = expiry ? new Date(expiry) : null;
-    byId('access-expiry').value = date ? new Date(date.getTime() - date.getTimezoneOffset()*60000).toISOString().slice(0,16) : '';
-    ['access-expiry','access-save'].forEach(id => { byId(id).disabled = data.is_owner; });
+    setLength(expiry ? new Date(expiry) : null);
+    ['access-expiry','access-save','access-length'].forEach(id => { byId(id).disabled = data.is_owner; });
     byId('access-history').replaceChildren();
     data.history.forEach(h => {
       const li = document.createElement('li');
       const time = el('time', dateText(h.changed_at)); time.dateTime = h.changed_at;
-      li.append(time, el('p', levelName(h.previous_level || 'registered') + ' → ' + levelName(h.new_level) + (h.expires_at ? ' (expires ' + dateText(h.expires_at) + ')' : ' (no expiry)')));
+      li.append(time, el('p', levelName(h.previous_level || 'registered') + ' → ' + levelName(h.new_level) + (h.expires_at ? ' until ' + dateText(h.expires_at) : ', no end date')));
       byId('access-history').appendChild(li);
     });
     byId('access-history').hidden = data.history.length === 0;
@@ -185,11 +222,11 @@
       if (requestRevision !== revision) return;
       unlock(); // before rendering, so focus can move into controls that are no longer inert
       render(data);
-      if (data.found) { message(success); if (options.toast) notify(success, 'success'); byId('account-title').focus(); }
+      if (data.found) { message(success); if (options.toast) { notify(success, 'success'); if (people) people.refresh(); } byId('account-title').focus(); }
     } catch (error) {
       if (requestRevision === revision) {
         unlock();
-        current = null; byId('admin-edit').hidden = true;
+        clearAccount();
         const text = error.message + ' Please search again.'; message(text); notify(text, 'error');
       }
     } finally {
@@ -208,6 +245,10 @@
     byId('admin-edit').addEventListener('submit', event => {
       event.preventDefault(); if (!current || current.is_owner || busy || pending) return;
       const value = byId('access-expiry').value;
+      if (!value && document.querySelector('input[name="access-length"]:checked')?.value === 'date') {
+        byId('access-expiry').setAttribute('aria-invalid', 'true');
+        message('Choose a date, or pick No end date.'); notify('Choose a date, or pick No end date.', 'error'); return;
+      }
       const expiry = value ? new Date(value) : null;
       if (expiry && (!Number.isFinite(expiry.getTime()) || expiry <= new Date())) {
         byId('access-expiry').setAttribute('aria-invalid', 'true');
@@ -242,7 +283,7 @@
         if (check !== revision) return;
         if (!data || data.owner !== true) throw new Error('Owner access is required.');
         shell().mount({page:'accounts', isOwner:true});
-        build();
+        build(); if (people) people.refresh();
         const title = byId('admin-title');
         if (!document.activeElement || document.activeElement === document.body) title.focus();
       }).catch(() => { if (check === revision) deny(false); });
