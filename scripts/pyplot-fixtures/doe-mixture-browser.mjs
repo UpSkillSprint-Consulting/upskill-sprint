@@ -46,6 +46,9 @@ export async function checkDoeMixture(browser,origin){
    const [a,b,c,d]=[7,8,9,10].map(column=>Number(body.querySelector('[data-pe-position="'+row+'"][data-pe-column="'+column+'"]').textContent));
    return (3*a+4*b+5*c+6*d+.25*b*c).toFixed(8);
   }));
+  // A new worksheet opens on its rows; the paste form is in the tools.
+  const showTools=ui.getByRole('button',{name:'Show worksheet tools',exact:true});
+  if(await showTools.isVisible())await showTools.click();
   const paste=ui.locator('#pe-paste');
   await worksheet.locator('[data-pe-position="0"][data-pe-column="11"]').click();
   await paste.locator('summary').click();

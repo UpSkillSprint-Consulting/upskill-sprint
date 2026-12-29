@@ -38,6 +38,9 @@ export async function checkDoeSurface(browser,origin){
   await page.waitForFunction(()=>document.querySelector('.pp-worksheet-tab-item [aria-selected=true]')?.textContent.includes('Axial'));
   const responses=[21,26,24,33,28,29,23,29,26,32,27,28];
   await ui.locator('#pe-body [data-pe-position="0"][data-pe-column="8"]').click();
+  // A new worksheet opens on its rows; the paste form is in the tools.
+  const showTools=ui.getByRole('button',{name:'Show worksheet tools',exact:true});
+  if(await showTools.isVisible())await showTools.click();
   const paste=ui.locator('#pe-paste');
   await paste.locator('summary').click();
   await paste.locator('textarea').fill(responses.join('\n'));

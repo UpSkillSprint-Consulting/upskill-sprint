@@ -607,3 +607,20 @@ test('a phone shows results first and the project list last, and the pane button
   assert.equal(navigator.hidden, true);
   assert.equal(scrolled.length, 1);
 });
+
+test('the open workspace hides the site footer, keeps its legal links, and showing rows leaves the tools closed', async t => {
+  const [{ createApplicationShell }] = await modules;
+  const { window } = new JSDOM(markup, { url: 'https://pyplot.invalid/pyplot/' });
+  t.after(() => window.close());
+  const { document } = window, open = () => document.body.classList.contains('pp-workspace-open');
+  const shell = createApplicationShell(document);
+  assert.equal(open(), false, 'visitors keep the ordinary page');
+  shell.show('ready'); assert.equal(open(), true);
+  assert.deepEqual([...document.querySelectorAll('.pp-shell-status details a')].map(link => [link.textContent, link.getAttribute('href')]),
+    [['Privacy Policy', '/privacy'], ['Terms of Use', '/terms']]);
+  const tools = document.getElementById('pp-worksheet-tools');
+  shell.reveal(document.getElementById('pe-scroll')); assert.equal(tools.hidden, true);
+  shell.reveal(document.getElementById('pp-explorer')); assert.equal(tools.hidden, false, 'the Data explorer command still opens them');
+  shell.show('denied'); assert.equal(open(), false);
+  assert.match(readFileSync(new URL('../pyplot/shell.css', require('node:url').pathToFileURL(__filename)), 'utf8'), /body\.pp-workspace-open > footer\.site \{ display: none; \}/);
+});
