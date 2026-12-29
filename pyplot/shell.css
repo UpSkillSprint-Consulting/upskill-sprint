@@ -40,6 +40,8 @@
   .pp-shell-worksheet > *, .pp-shell-worksheet #pp-explorer > *, .pp-shell-worksheet #pe-work > * { flex: none; }
   .pp-shell-worksheet > :is(#pp-explorer, .pp-blank-sheet), .pp-shell-worksheet #pe-work { flex: 1 0 auto; }
   .pp-shell-worksheet :is(#pe-scroll, .pp-blank-sheet .pp-table-scroll) { flex: 1 0 131px; block-size: 0; }
+  /* The line below the rows keeps its place while empty, so the rows never change size as messages come and go. */
+  .pp-shell-worksheet #pp-explorer > #pe-status { min-block-size: 1lh; }
   /* With the worksheet tools open the pane scrolls, and the rows keep a useful height. */
   .pp-shell-worksheet #pp-worksheet-view-controls:not([hidden]) ~ #pe-scroll { flex-basis: 245px; }
 }

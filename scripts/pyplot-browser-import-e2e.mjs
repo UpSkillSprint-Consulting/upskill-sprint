@@ -228,7 +228,7 @@ try{
     target.dispatchEvent(new DragEvent('drop',{bubbles:true,cancelable:true,dataTransfer:transfer}));
    },csv);
    await quick.getByRole('status').getByText(/Imported quick\.csv/).waitFor();
-   assert.deepEqual(await page2.evaluate(()=>window.__revealed),['pp-explorer']);
+   assert.deepEqual(await page2.evaluate(()=>window.__revealed),['pe-scroll'],'the import shows its rows and leaves the worksheet tools closed');
    const plotSetup=page2.locator('#pp-scatterplot');
    await plotSetup.getByRole('status').getByText(/quick\.csv/).waitFor();
    assert.ok((await plotSetup.getByLabel('X measurement').textContent()).includes('X'));
