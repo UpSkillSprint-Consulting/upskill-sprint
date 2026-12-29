@@ -5,7 +5,7 @@ import {join} from 'node:path';
 import test from 'node:test';
 import {fileURLToPath} from 'node:url';
 import {STEPS} from '../scripts/pyplot-ml-experiments/ux/catalog.mjs';
-import {addStep,changeStep,check,columnCounts,duplicateStep,findStep,fitCount,fromRecipe,initialState,moveStep,removeStep,setRole,task,toRecipe} from '../scripts/pyplot-ml-experiments/ux/model.mjs';
+import {addStep,changeStep,check,columnCounts,duplicateStep,findStep,finalTestStatus,fitCount,fromRecipe,initialState,moveStep,removeStep,setRole,setTask,spendFinalTest,toRecipe} from '../scripts/pyplot-ml-experiments/ux/model.mjs';
 import {stagePublicSite} from '../scripts/stage-public-site.mjs';
 
 const types=(state,lane)=>state.lanes[lane].map(step=>step.type);
@@ -35,7 +35,8 @@ test('there is never more than one model',()=>{
 });
 test('a class target removes models that only predict numbers',()=>{
  const state=setRole(initialState(),'result','target');
- assert.equal(task(state),'classification');
+ assert.equal(state.task,'classification');
+ assert.equal(state.score,'balanced-accuracy');
  assert.equal(state.roles.yield,'exclude');
  assert.deepEqual(types(state,'model'),[]);
  assert.ok(errors(state).includes('Choose a model.'));
@@ -89,8 +90,62 @@ test('recipes with unknown, misplaced or repeated parts are refused',()=>{
  assert.throws(broken(r=>{r.lanes.numeric[0].settings.code='x';}),/unknown entry/);
  assert.throws(broken(r=>{r.edges=[];}),/unknown entry: edges/);
  assert.throws(broken(r=>{r.roles.carbon='target';}),/Only one column can be the target/);
- assert.throws(broken(r=>{r.version=2;}),/cannot be opened/);
+ assert.throws(broken(r=>{r.version=1;}),/cannot be opened/);
  assert.throws(()=>fromRecipe('nonsense'),/not a recipe/);
+});
+test('groups and time order can be kept together, and both columns are needed',()=>{
+ const state=initialState();state.split.method='grouped-ordered';
+ assert.match(errors(state).join(),/time order column/);
+ const ready=setRole(state,'cast','time');assert.deepEqual(check(ready),[]);
+ assert.match(errors(setRole(ready,'heat','exclude')).join(),/group column/);
+ ready.split.method='grouped';assert.match(check(ready)[0].message,/learn from later rows/);
+ ready.split.method='ordered';assert.match(check(ready)[0].message,/same Heat no\./);
+});
+test('whole numbers are enforced in the form and in recipes',()=>{
+ const change=(edit,message)=>{
+  const state=structuredClone(addStep(initialState(),'polynomial').state);state.search.mode='tune';
+  const id=idOf(state,'polynomial'),step=findStep(state,id).step;step.tune.degree=[2,3];assert.deepEqual(errors(state),[]);
+  edit(state,step);assert.match(errors(state).join(),message);assert.throws(()=>fromRecipe(JSON.stringify(toRecipe(state))),message);
+ };
+ change(state=>{state.split.folds=2.5;},/Folds must be a whole number/);
+ change(state=>{state.split.seed=1.5;},/Seed must be a whole number/);
+ change(state=>{state.split.testPercent=20.5;},/Held back .* whole number/);
+ change(state=>{state.search.candidates=9.5;},/Combinations to try must be a whole number/);
+ change((state,step)=>{delete step.tune.degree;step.settings.degree=2.5;},/Highest power must be a whole number/);
+ change((state,step)=>{step.tune.degree=[2,2.5];},/Highest power must be a whole number/);
+ change(state=>{state.split.folds=11;},/from 2 to 10/);
+ change((state,step)=>{delete step.tune.degree;step.settings.degree=9;},/from 2 to 3/);
+});
+test('the task is chosen, and a date can never be the target',()=>{
+ const start=initialState();
+ assert.equal(setRole(start,'cast','target'),start);
+ const recipe=toRecipe(start);recipe.roles={...recipe.roles,yield:'exclude',cast:'target'};
+ assert.throws(()=>fromRecipe(JSON.stringify(recipe)),/Cast date cannot be used that way/);
+ const passes=setRole(start,'passes','target');
+ assert.equal(passes.task,'regression');assert.deepEqual(errors(setTask(passes,'classification')),['Choose a model.']);
+ assert.match(errors(setTask(start,'classification')).join(),/measurement with many values/);
+ assert.match(errors(setRole(start,'sample','target')).join(),/too many different labels/);
+});
+test('stratified splits, gaps, weights and measures follow their rules',()=>{
+ const start=initialState();start.split.method='stratified';
+ assert.match(errors(start).join(),/needs a class target/);
+ const state=addStep(setRole(start,'result','target'),'svm').state;assert.deepEqual(errors(state),[]);
+ state.score='log-loss';assert.match(errors(state).join(),/no class chances/);
+ const time=setRole(initialState(),'cast','time');time.split.gap=1.5;
+ assert.deepEqual(errors(time),[]);time.split.method='ordered';assert.match(errors(time).join(),/Days left out .* whole number/);
+ const weighted=setRole(setRole(initialState(),'passes','weight'),'thickness','weight');
+ assert.equal(weighted.roles.passes,'exclude');assert.equal(setRole(weighted,'grade','weight'),weighted);
+ const wrong=toRecipe(initialState());wrong.score='log-loss';assert.throws(()=>fromRecipe(JSON.stringify(wrong)),/does not fit/);
+});
+test('a final test is spent once, and later experiments are told',()=>{
+ const start=initialState();assert.equal(finalTestStatus([],start).status,'unused');
+ const ledger=spendFinalTest([],start),frozen=JSON.stringify(ledger);
+ assert.equal(finalTestStatus(ledger,start).status,'used');
+ assert.equal(spendFinalTest(ledger,start),ledger);
+ const next=addStep(start,'forest').state,status=finalTestStatus(ledger,next);
+ assert.equal(status.status,'seen');assert.equal(status.experiment,2);assert.match(status.message,/already used these held-back rows/);
+ const moved=structuredClone(next);moved.split.seed=2;assert.match(finalTestStatus(ledger,moved).message,/may not be independent/);
+ assert.equal(spendFinalTest(ledger,next).length,2);assert.equal(JSON.stringify(ledger),frozen);
 });
 test('every tuning default sits inside its limits',()=>{
  for(const rule of Object.values(STEPS))for(const field of rule.fields)if(field.tune)assert.ok(field.tune[0]>=field.min&&field.tune[1]<=field.max&&field.tune[0]<field.tune[1],rule.name+' '+field.label);

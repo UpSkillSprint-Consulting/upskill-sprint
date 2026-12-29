@@ -1,12 +1,14 @@
 // ML Studio interface prototype. It edits a pipeline and checks it. It never trains a model or shows a made-up result.
-import {LANES,ROLES,SAMPLE,STEPS} from './catalog.mjs';
-import {addStep,changeStep,check,columnCounts,duplicateStep,findStep,fitCount,fromRecipe,initialState,moveStep,predictors,removeStep,resetStep,setRole,targetColumn,task,toRecipe,tuned,visible} from './model.mjs';
+import {LANES,ROLES,ROLES_BY_TYPE,SAMPLE,SCORES,SPLITS,SPLIT_LIMITS,STEPS,TASKS} from './catalog.mjs';
+import {addStep,changeStep,check,columnCounts,duplicateStep,finalTestStatus,findStep,fitCount,fromRecipe,initialState,moveStep,numberProblem,predictors,removeStep,resetStep,setRole,setTask,spendFinalTest,targetColumn,tasksFor,toRecipe,tuned,visible} from './model.mjs';
 
 const root=document.getElementById('ml-ux'),live=document.getElementById('ml-say'),narrow=matchMedia('(max-width:820px)');
 const SECTIONS=[['data','Data'],['validation','Validation'],['build','Build'],['run','Run'],['results','Results']];
 const RESULT_SECTIONS=['Summary','Diagnostics','Trials','Predictions','Explainability','Reproducibility'];
 let state=initialState(),past=[],future=[];
-const view={section:'build',selected:null,result:'Summary',phase:'none',recipeError:''};
+// Kept outside undo on purpose: a spent final test stays spent.
+let ledger=[];
+const view={section:'build',selected:null,result:'Summary',phase:'none',confirm:false};
 
 const say=text=>{live.textContent='';setTimeout(()=>{live.textContent=text;},30);};
 function h(tag,props={},...children){
@@ -26,12 +28,15 @@ function icon(name){
  for(const [key,value] of Object.entries({viewBox:'0 0 16 16',width:16,height:16,fill:'none',stroke:'currentColor','stroke-width':name==='grip'?2.2:1.6,'stroke-linecap':'round','stroke-linejoin':'round','aria-hidden':'true'}))svg.setAttribute(key,value);
  path.setAttribute('d',ICONS[name]);svg.append(path);return svg;
 }
+/** A result belongs to the pipeline that made it. Any change marks it as out of date instead of altering it. */
+function outdate(){if(['partial','selected','used'].includes(view.phase))view.phase='stale';view.confirm=false;}
+function setPhase(phase){view.phase=phase;view.confirm=false;if(phase==='used')ledger=spendFinalTest(ledger,state);}
 /** Applies an edit, keeps it for undo, redraws, and puts focus back where the person was working. */
 function edit(next,{message,focus}={}){
- if(next!==state){past.push(state);if(past.length>100)past.shift();future=[];state=next;}
+ if(next!==state){past.push(state);if(past.length>100)past.shift();future=[];state=next;outdate();}
  draw(focus);if(message)say(message);
 }
-function travel(from,to,message){if(!from.length)return;to.push(state);state=from.pop();if(!findStep(state,view.selected))view.selected=null;draw();say(message);}
+function travel(from,to,message){if(!from.length)return;to.push(state);state=from.pop();outdate();if(!findStep(state,view.selected))view.selected=null;draw();say(message);}
 const undo=()=>travel(past,future,'Undone'),redo=()=>travel(future,past,'Redone');
 function go(section,focus){view.section=section;draw(focus??'section-'+section);}
 function open(id,focus){view.section='build';view.selected=id;draw(focus??'open-'+id);}
@@ -39,37 +44,42 @@ function open(id,focus){view.section='build';view.selected=id;draw(focus??'open-
 function numberInput(key,value,change,props={}){
  return h('input',{type:'number','data-key':key,value:Number.isFinite(value)?value:'',onchange:event=>change(event.target.value===''?NaN:Number(event.target.value)),...props});
 }
-function select(key,value,options,change,props={}){
- return h('select',{'data-key':key,onchange:event=>change(event.target.value),...props},options.map(([id,label])=>h('option',{value:id,selected:id===value},label)));
+/** `allowed` greys out options that do not fit. */
+function select(key,value,options,change,props={},allowed=null){
+ return h('select',{'data-key':key,onchange:event=>change(event.target.value),...props},options.map(([id,label])=>h('option',{value:id,selected:id===value,disabled:!!allowed&&!allowed.includes(id)},label)));
 }
 
 function dataSection(){
- const {numeric,category}=predictors(state),kind=task(state);
+ const {numeric,category}=predictors(state),kind=state.task;
  return h('div',{class:'ml-stack ml-panel'},h('h2',{},SAMPLE.name),
-  h('p',{class:'ml-muted'},`${SAMPLE.rows.toLocaleString('en')} rows. `,kind?`Predicting ${targetColumn(state).name} from ${numeric.length} numeric and ${category.length} category columns.`:'Choose what to predict.'),
+  h('p',{class:'ml-muted'},`${SAMPLE.rows.toLocaleString('en')} rows. `,targetColumn(state)?`Predicting ${targetColumn(state).name} from ${numeric.length} numeric and ${category.length} category columns.`:'Choose what to predict.'),
+  targetColumn(state)&&h('label',{class:'ml-row'},'Predict it as',select('task',kind,TASKS,value=>edit(setTask(state,value),{focus:'task',message:'Models and measures now match.'}),{},tasksFor(targetColumn(state)))),
   h('div',{class:'ml-table',tabindex:'0',role:'region','aria-label':'Worksheet columns'},h('table',{},
    h('thead',{},h('tr',{},['Column','Use as','Type'].map(text=>h('th',{scope:'col'},text)),h('th',{scope:'col',class:'ml-num'},'Blanks'),h('th',{scope:'col',class:'ml-num'},'Categories'))),
    h('tbody',{},SAMPLE.columns.map(column=>h('tr',{},h('th',{scope:'row'},column.name),
-    h('td',{},select('role-'+column.id,state.roles[column.id],ROLES,role=>edit(setRole(state,column.id,role),{focus:'role-'+column.id}),{'aria-label':'Use '+column.name+' as'})),
+    h('td',{},select('role-'+column.id,state.roles[column.id],ROLES.filter(([role])=>ROLES_BY_TYPE[column.type].includes(role)),role=>edit(setRole(state,column.id,role),{focus:'role-'+column.id}),{'aria-label':'Use '+column.name+' as'})),
     h('td',{},{number:'Number',text:'Text',date:'Date'}[column.type]),h('td',{class:'ml-num'},column.missing),h('td',{class:'ml-num'},column.levels??'')))))));
 }
 function splitPicture(){
- const {folds,testPercent,method}=state.split;if(!(folds>=2&&folds<=10&&testPercent>=10&&testPercent<=50))return null;
- const share=(100-testPercent)/(folds+(method==='ordered'?1:0));
+ const {folds,testPercent,method,gap}=state.split,ordered=!!SPLITS[method].time;
+ if(['folds','testPercent','gap'].some(key=>numberProblem(SPLIT_LIMITS[key],state.split[key])))return null;
+ const share=(100-testPercent)/(folds+(ordered?1:0));
  const bar=(use,width)=>h('i',{'data-use':use,style:`flex:${width} 1 0`});
  const rows=Array.from({length:folds},(_,fold)=>h('div',{},h('b',{},'Fold '+(fold+1)),
-  method==='ordered'?[bar('train',share*(fold+1)),bar('check',share),fold<folds-1?h('span',{style:`flex:${share*(folds-fold-1)} 1 0`}):null]
+  ordered?[bar('train',share*(fold+1)),gap>0&&bar('gap',2),bar('check',share),fold<folds-1?h('span',{style:`flex:${share*(folds-fold-1)} 1 0`}):null]
    :Array.from({length:folds},(_,part)=>bar(part===fold?'check':'train',share)),bar('test',testPercent)));
  return h('figure',{class:'ml-stack',style:'margin:0'},h('div',{class:'ml-split','aria-hidden':'true'},rows),
-  h('div',{class:'ml-row ml-key','aria-hidden':'true'},[['train','Train'],['check','Check'],['test','Held back']].map(([use,label])=>h('span',{class:'ml-row'},h('i',{'data-use':use}),label))),
-  h('figcaption',{class:'ml-muted'},`Each fold is checked once by a model that never saw it. The ${testPercent}% held back is used once, at the end.`));
+  h('div',{class:'ml-row ml-key','aria-hidden':'true'},[['train','Train'],['check','Check'],...(ordered&&gap>0?[['gap','Left out']]:[]),['test','Held back']].map(([use,label])=>h('span',{class:'ml-row'},h('i',{'data-use':use}),label))),
+  h('figcaption',{class:'ml-muted'},`${ordered?'Each check comes after the rows used for training. ':'Each fold is checked once by a model that never saw it. '}The ${testPercent}% held back${ordered?' is the latest part and':''} is used once, at the end.`));
 }
 function validationSection(){
  const change=(patch,focus)=>edit({...structuredClone(state),split:{...state.split,...patch}},{focus});
- const options=[['grouped','Keep groups together','Use this when one heat, coil or patient has several rows.'],['ordered','Train on the past, check on the future','Use this when you will predict later rows from earlier ones.'],['random','Shuffle the rows','Use this only when every row is independent.']];
+ const split=SPLITS[state.split.method];
  return h('div',{class:'ml-panel ml-two'},h('div',{class:'ml-stack'},
-  h('fieldset',{},h('legend',{},'How should the rows be split?'),options.map(([id,label,help])=>h('label',{class:'ml-choice'},h('input',{type:'radio',name:'split',value:id,checked:state.split.method===id,'data-key':'split-'+id,onchange:()=>change({method:id},'split-'+id)}),h('strong',{},label),h('span',{},help)))),
-  h('div',{class:'ml-row'},[['folds','Folds'],['testPercent','Held back (%)'],['seed','Seed']].map(([key,label])=>h('label',{class:'ml-field'},label,numberInput(key,state.split[key],value=>change({[key]:value},key)))))),splitPicture());
+  h('fieldset',{},h('legend',{},'How should the rows be split?'),Object.entries(SPLITS).map(([id,{name,help}])=>h('label',{class:'ml-choice'},h('input',{type:'radio',name:'split',value:id,checked:state.split.method===id,'data-key':'split-'+id,onchange:()=>change({method:id},'split-'+id)}),h('strong',{},name),h('span',{},help)))),
+  h('div',{class:'ml-row'},Object.entries(SPLIT_LIMITS).filter(([key])=>key!=='gap'||split.time).map(([key,{label,min,max}])=>h('label',{class:'ml-field'},label,numberInput(key,state.split[key],value=>change({[key]:value},key),{min,max})))),
+  h('label',{class:'ml-field'},'Compare models by',select('score',state.score,SCORES[state.task],value=>edit({...structuredClone(state),score:value},{focus:'score'})))),
+  h('div',{class:'ml-stack'},splitPicture(),problemList(check(state).filter(problem=>problem.section==='validation'),false)));
 }
 
 function summary(step){
@@ -111,7 +121,7 @@ function card(step,lane,index,problems,counts){
   node,selected&&narrow.matches&&inspector());
 }
 function laneBox(lane,problems,counts){
- const kind=task(state),used=state.lanes[lane][0]?.type,choices=Object.entries(STEPS).filter(([,rule])=>rule.lane===lane&&(!rule.tasks||!kind||rule.tasks.includes(kind)));
+ const kind=state.task,used=state.lanes[lane][0]?.type,choices=Object.entries(STEPS).filter(([,rule])=>rule.lane===lane&&(!rule.tasks||!kind||rule.tasks.includes(kind)));
  const {numeric,category}=predictors(state),into={numeric:numeric.length,category:category.length,features:counts.combined,model:counts.final}[lane];
  const picker=lane==='model'
   ?h('div',{class:'ml-add'},select('add-model',used??'',[...(used?[]:[['','Choose a model']]),...choices.map(([id,rule])=>[id,rule.name])],type=>{if(!type)return;const {state:next,id}=addStep(state,type);view.selected=id;edit(next,{message:STEPS[type].name+' is now the model.',focus:'add-model'});},{'aria-label':'Model'}))
@@ -150,9 +160,9 @@ function buildSection(problems){
   h('p',{class:'ml-join'},`Combined: about ${counts.combined} columns`),laneBox('features',problems,counts),laneBox('model',problems,counts),
   h('p',{class:'ml-muted'},'Every step learns from the training rows of each fold only. Column counts are estimates.')),!narrow.matches&&inspector());
 }
-function problemList(problems){
+function problemList(problems,links=true){
  return h('ul',{class:'ml-problems'},problems.map((problem,index)=>h('li',{},h('span',{class:'ml-tag','data-level':problem.level},problem.level==='error'?'Must fix':'Check'),h('span',{},problem.message),
-  problem.section!=='run'&&h('button',{type:'button','data-key':'fix-'+index,'aria-label':'Show: '+problem.message,onclick:()=>problem.step?open(problem.step):go(problem.section)},'Show'))));
+  links&&problem.section!=='run'&&h('button',{type:'button','data-key':'fix-'+index,'aria-label':'Show: '+problem.message,onclick:()=>problem.step?open(problem.step):go(problem.section)},'Show'))));
 }
 function runSection(problems){
  const {candidates,folds,total}=fitCount(state),errors=problems.filter(problem=>problem.level==='error').length,ranges=tuned(state);
@@ -165,24 +175,32 @@ function runSection(problems){
    h('p',{},`${total} model fits: ${candidates===1?'':candidates+' combinations × '}${folds} folds, plus one on all training rows.`),
    h('p',{class:'ml-muted'},'The real tool will time two small fits here and show an estimate.'),
    problems.length?problemList(problems):h('p',{},'No problems found.'),
-   h('div',{class:'ml-row'},h('button',{type:'button',class:'ml-primary','data-key':'run',disabled:errors>0,onclick:()=>{view.phase='running';go('results');say('Example: running. No model is being trained.');}},'Preview the run screen'),
+   ledger.length>0&&h('p',{class:'ml-notice'},finalTestStatus(ledger,state).message),
+   h('div',{class:'ml-row'},h('button',{type:'button',class:'ml-primary','data-key':'run',disabled:errors>0,onclick:()=>{setPhase('running');go('results');say('Example: running. No model is being trained.');}},'Preview the run screen'),
     errors>0&&h('span',{class:'ml-muted'},`Fix ${errors} ${errors===1?'problem':'problems'} first.`))));
 }
 const PLACES={Summary:['Score in each fold, and the final test score once it is used','A table of measures with their units'],Diagnostics:['Actual against predicted','Errors against predicted value'],Trials:['One row per combination: settings, average score, spread and time'],Predictions:['One row per worksheet row: actual, predicted, error and fold'],Explainability:['How much each original column matters','Why the model gave one row its prediction']};
 function resultsSection(){
- const phase=view.phase,phases=[['none','No results yet'],['running','Running'],['partial','Stopped early'],['failed','Failed'],['finished','Finished'],['stale','Out of date']];
- const note={none:'Nothing has been run.',running:'Shows the current fold and combination, and how many are done. The worksheet stays usable.',partial:'Keeps the finished combinations and marks the result as incomplete.',failed:'Says which step failed and why. Earlier results stay.',finished:'The final test has been used once. Running it again starts a new experiment.',stale:'The worksheet or pipeline changed after this result was made. The old result stays readable.'}[phase];
+ const phase=view.phase,test=finalTestStatus(ledger,state);
+ const phases=[['none','No results yet'],['running','Running'],['partial','Stopped early'],['failed','Failed'],['selected','Settings chosen, final test not used'],['used','Final test used'],['stale','Out of date']];
+ const note={none:'Nothing has been run.',running:'Shows the current fold and combination, and how many are done. The worksheet stays usable.',partial:'Keeps the finished combinations and marks the result as incomplete. The final test is not used.',failed:'Says which step failed and why. Earlier results stay.',
+  selected:'Settings are chosen by fold scores only. The held-back rows are still untouched by this experiment.',used:'This score is permanent. Any change starts a new experiment, and this result stays as it is.',stale:'The pipeline changed after this result was made. The old result stays readable and unchanged. Run again to start a new experiment.'}[phase];
+ const final=h('div',{class:'ml-panel ml-stack'},h('h2',{},'Final test'),h('p',{},test.message),
+  phase==='selected'&&test.status!=='used'&&(view.confirm?h('div',{class:'ml-stack'},h('p',{},'This can be done once for this experiment. You cannot undo it or replace the score.'),h('div',{class:'ml-row'},h('button',{type:'button',class:'ml-primary','data-key':'spend',onclick:()=>{setPhase('used');draw('phase');say('Example: final test used.');}},'Use the final test'),h('button',{type:'button','data-key':'keep',onclick:()=>{view.confirm=false;draw('ask-spend');}},'Not yet')))
+   :h('div',{class:'ml-row'},h('button',{type:'button','data-key':'ask-spend',onclick:()=>{view.confirm=true;draw('keep');}},'Use the final test…'))),
+  ledger.length>0&&h('p',{class:'ml-muted'},'Final tests used: '+ledger.map(entry=>'experiment '+entry.experiment).join(', ')+'. Undo does not clear this list.'));
  const body=view.result==='Reproducibility'?reproducibility():phase==='none'||phase==='failed'?h('div',{class:'ml-place'},phase==='none'?'Results will appear here after a run.':'The error and the step it came from will appear here.')
   :h('div',{class:'ml-two'},PLACES[view.result].map(text=>h('div',{class:'ml-place'},text)));
- return h('div',{class:'ml-stack'},h('div',{class:'ml-panel ml-row'},h('label',{class:'ml-row'},'Example state',select('phase',phase,phases,value=>{view.phase=value;draw('phase');})),h('span',{class:'ml-muted'},note),
-   phase==='running'&&h('button',{type:'button','data-key':'cancel',onclick:()=>{view.phase='partial';draw('phase');say('Example: stopped early.');}},'Stop')),
+ return h('div',{class:'ml-stack'},h('div',{class:'ml-panel ml-row'},h('label',{class:'ml-row'},'Example state',select('phase',phase,phases,value=>{setPhase(value);draw('phase');})),h('span',{class:'ml-muted'},note),
+   phase==='running'&&h('button',{type:'button','data-key':'cancel',onclick:()=>{setPhase('partial');draw('phase');say('Example: stopped early.');}},'Stop')),
+  !['none','running'].includes(phase)&&final,
   h('div',{class:'ml-results'},h('nav',{'aria-label':'Result sections'},h('ul',{class:'ml-side'},RESULT_SECTIONS.map(name=>h('li',{},h('button',{type:'button','data-key':'result-'+name,'aria-current':view.result===name?'true':undefined,onclick:()=>{view.result=name;draw('result-'+name);}},name))))),
    h('div',{class:'ml-panel ml-stack'},h('h2',{},view.result),body)));
 }
 function reproducibility(){
  return h('div',{class:'ml-stack'},h('label',{class:'ml-field'},'Recipe',h('textarea',{'data-key':'recipe',spellcheck:'false','aria-describedby':'recipe-error'},JSON.stringify(toRecipe(state),null,1))),
-  h('p',{id:'recipe-error',role:'alert'},view.recipeError),h('div',{class:'ml-row'},h('button',{type:'button','data-key':'recipe-open',onclick:()=>{
-   try{const next=fromRecipe(root.querySelector('[data-key=recipe]').value);view.recipeError='';view.selected=null;edit(next,{message:'Recipe opened.',focus:'recipe-open'});}
+  h('p',{id:'recipe-error',role:'alert'}),h('div',{class:'ml-row'},h('button',{type:'button','data-key':'recipe-open',onclick:()=>{
+   try{const next=fromRecipe(root.querySelector('[data-key=recipe]').value);view.selected=null;edit(next,{message:'Recipe opened.',focus:'recipe-open'});}
    catch(error){root.querySelector('#recipe-error').textContent=error.message;}}},'Open this recipe'),h('span',{class:'ml-muted'},'Paste a saved recipe over the text to open it.')));
 }
 function draw(focus){

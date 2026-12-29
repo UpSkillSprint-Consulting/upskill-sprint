@@ -14,7 +14,10 @@ Serve the repository root and open `/scripts/pyplot-ml-experiments/ux/index.html
 | Where do problems show? | On the step itself, as a count on the section, and in one list before running. Each one links to where it is fixed. |
 | Can a step go in the wrong lane? | No. The lane only offers its own steps, a drop from another lane is refused, and an opened recipe is refused with a reason. |
 | What does a recipe hold? | Roles, split, search and steps. Selection and screen layout are left out, so they can never change a result. |
-| Where do charts go? | In Results, not in setup. Results has six sections and six run states. |
+| How are rows split? | Five ways: groups together, groups together in time order, time order, equal class shares, or shuffled. Each says which column it needs. |
+| Who decides the kind of prediction? | The person does, from the choices the target allows. A date can never be the target. |
+| What happens after the final test? | It is spent. Editing makes the result out of date, and a later experiment is told that the held-back rows were already seen. Undo does not clear this. |
+| Where do charts go? | In Results, not in setup. Results has six sections and seven run states. |
 
 ## Files
 
@@ -31,10 +34,17 @@ Serve the repository root and open `/scripts/pyplot-ml-experiments/ux/index.html
 ## Not covered
 
 - No test with a screen reader, a real phone or a real user. The automatic scan does not replace these.
-- Not checked in WebKit or Safari.
+- WebKit had a basic check only (loading, keyboard move, undo and every section) in WebKitGTK 2.52.6. Safari itself was not tested.
 - The catalog, wording and limits are proposals. ML01 decides the real contracts, and nothing here should be imported by production code.
 - Column counts are estimates. Real counts depend on the training rows of each fold.
 - On touch screens, steps move with buttons, not by dragging.
+
+## Left for later packages
+
+- **ML01:** the final contract for task, row weight, measure, gap and the evaluation ledger. The prototype's names are proposals.
+- **ML07:** real split building. This includes measuring the gap in days, choosing where time blocks end when a heat crosses a boundary, equal class shares within groups, and negative or missing weights.
+- No embargo after a check is offered, because time order splits here never train on rows later than the check.
+- The prototype's list of spent final tests lasts until the page is closed. The real one must be saved with the project.
 
 ## Decisions for the owner
 

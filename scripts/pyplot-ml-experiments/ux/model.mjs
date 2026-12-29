@@ -1,5 +1,5 @@
 // Pipeline state and rules, with no page code. Every edit returns a new state, which makes undo simple.
-import {LANES,SAMPLE,STEPS} from './catalog.mjs';
+import {CANDIDATE_LIMITS,LANES,ROLES_BY_TYPE,SAMPLE,SCORES,SINGLE_ROLES,SPLITS,SPLIT_LIMITS,STEPS} from './catalog.mjs';
 
 export const LANE_IDS=Object.keys(LANES);
 const defaults=type=>Object.fromEntries(STEPS[type].fields.map(field=>[field.key,field.value]));
@@ -7,7 +7,7 @@ const make=(id,type)=>({id,type,settings:defaults(type),tune:{}});
 
 export function initialState(){
  const state={nextId:1,roles:Object.fromEntries(SAMPLE.columns.map(column=>[column.id,column.role])),
-  split:{method:'grouped',testPercent:20,folds:5,seed:1},search:{mode:'manual',candidates:20},
+  task:'regression',score:'rmse',split:{method:'grouped',testPercent:20,folds:5,seed:1,gap:0},search:{mode:'manual',candidates:20},
   lanes:{numeric:[],category:[],features:[],model:[]}};
  for(const type of ['impute-number','scale-standard','impute-category','one-hot','ridge']){
   state.lanes[STEPS[type].lane].push(make('step-'+state.nextId++,type));
@@ -57,19 +57,38 @@ export function changeStep(state,id,{settings={},tune={}}){
  for(const [key,range] of Object.entries(tune))if(range)found.step.tune[key]=range;else delete found.step.tune[key];
  return next;
 }
-export function setRole(state,column,role){
- const next=copy(state);
- // A worksheet has one target, one group and one time column. The previous holder becomes "Leave out".
- if(['target','group','time'].includes(role))for(const id of Object.keys(next.roles))if(next.roles[id]===role)next.roles[id]='exclude';
- next.roles[column]=role;
- const target=targetColumn(next);
- if(target){const task=taskOf(target);next.lanes.model=next.lanes.model.filter(step=>STEPS[step.type].tasks.includes(task));}
+const columnOf=id=>SAMPLE.columns.find(column=>column.id===id);
+/** Which tasks a target allows. Text is always a class. A number is an amount, or a class when it has only a few values. */
+export function tasksFor(column){
+ if(!column||column.type==='date'||column.type==='text'&&column.levels>50)return [];
+ return column.type==='text'?['classification']:column.levels&&column.levels<=20?['regression','classification']:['regression'];
+}
+export function setTask(state,task){
+ const next=copy(state);next.task=task;
+ if(!SCORES[task].some(([id])=>id===next.score))next.score=SCORES[task][0][0];
+ next.lanes.model=next.lanes.model.filter(step=>STEPS[step.type].tasks.includes(task));
  return next;
+}
+export function setRole(state,column,role){
+ if(!ROLES_BY_TYPE[columnOf(column).type].includes(role))return state;
+ const next=copy(state);
+ // A worksheet has one target, group, time and weight column. The previous holder becomes "Leave out".
+ if(SINGLE_ROLES.includes(role))for(const id of Object.keys(next.roles))if(next.roles[id]===role)next.roles[id]='exclude';
+ next.roles[column]=role;
+ const allowed=role==='target'?tasksFor(columnOf(column)):[];
+ return allowed.length&&!allowed.includes(next.task)?setTask(next,allowed[0]):next;
 }
 const withRole=(state,role)=>SAMPLE.columns.filter(column=>state.roles[column.id]===role);
 export const targetColumn=state=>withRole(state,'target')[0]??null;
-const taskOf=column=>column.type==='number'?'regression':'classification';
-export const task=state=>targetColumn(state)?taskOf(targetColumn(state)):null;
+/** One rule for every number, used by the form, the tuning ranges and opened recipes. Returns a message, or null when it is fine. */
+export function numberProblem({label,min,max,integer},value){
+ if(typeof value!=='number'||!Number.isFinite(value))return `${label} needs a number.`;
+ if(integer&&!Number.isInteger(value))return `${label} must be a whole number.`;
+ return value<min||value>max?`${label} must be from ${min} to ${max}.`:null;
+}
+function rangeProblem(field,range){
+ return numberProblem(field,range[0])??numberProblem(field,range[1])??(range[0]<range[1]?null:`The range for ${field.label} must rise.`);
+}
 export function predictors(state){
  const all=withRole(state,'predictor');
  return {numeric:all.filter(column=>column.type==='number'),category:all.filter(column=>column.type!=='number')};
@@ -99,17 +118,20 @@ const plural=(count,word)=>count+' '+word+(count===1?'':'s');
 /** Returns problems with a plain message, the section to fix it in and, where there is one, the step. */
 export function check(state){
  const problems=[],add=(level,section,message,step)=>problems.push({level,section,message,...(step?{step}:{})});
- const target=targetColumn(state),{numeric,category}=predictors(state),kind=task(state),counts=columnCounts(state),model=state.lanes.model[0];
+ const target=targetColumn(state),{numeric,category}=predictors(state),kind=state.task,counts=columnCounts(state),model=state.lanes.model[0];
  if(!target)add('error','data','Choose a target: the column you want to predict.');
+ else if(!tasksFor(target).length)add('error','data',`${target.name} cannot be predicted: it has too many different labels.`);
+ else if(!tasksFor(target).includes(kind))add('error','data',kind==='classification'?`${target.name} is a measurement with many values. Predict it as an amount.`:`${target.name} holds labels. Predict it as a class.`);
  if(!numeric.length&&!category.length)add('error','data','Choose at least one predictor.');
  const wide=category.filter(column=>column.levels>50);
  for(const column of wide)add('warning','data',`${column.name} has ${column.levels} different values. It may only label the rows.`);
- const group=withRole(state,'group')[0],time=withRole(state,'time')[0],{method,folds,testPercent}=state.split;
- if(method==='grouped'&&!group)add('error','validation','Choose a group column, or pick another way to split the rows.');
- if(method==='ordered'&&!time)add('error','validation','Choose a time order column, or pick another way to split the rows.');
- if(method==='random'&&group)add('warning','validation',`Rows with the same ${group.name} can land in both training and test. Scores will look better than they should.`);
- if(!(folds>=2&&folds<=10))add('error','validation','Use 2 to 10 folds.');
- if(!(testPercent>=10&&testPercent<=50))add('error','validation','Hold back 10% to 50% of the rows for the final test.');
+ const group=withRole(state,'group')[0],time=withRole(state,'time')[0],split=SPLITS[state.split.method];
+ if(split.groups&&!group)add('error','validation','Choose a group column, or pick another way to split the rows.');
+ if(split.time&&!time)add('error','validation','Choose a time order column, or pick another way to split the rows.');
+ if(split.task&&split.task!==kind)add('error','validation',`“${split.name}” needs a class target.`);
+ if(!split.groups&&group)add('warning','validation',`Rows with the same ${group.name} can land in both training and test. Scores will look better than they should.`);
+ if(!split.time&&time)add('warning','validation',`Rows are not kept in ${time.name} order, so the model can learn from later rows. If you will predict future rows, pick a time order split.`);
+ for(const [key,limits] of Object.entries(SPLIT_LIMITS)){const problem=(key!=='gap'||split.time)&&numberProblem(limits,state.split[key]);if(problem)add('error','validation',problem);}
 
  let numbersComplete=!numeric.some(column=>column.missing),scaled=false;
  for(const step of state.lanes.numeric){
@@ -143,16 +165,16 @@ export function check(state){
   if(kind&&!rule.tasks.includes(kind))add('error','build',`${rule.name} cannot predict this kind of target.`,model.id);
   if(rule.needsComplete&&!complete)add('error','build',`${rule.name} cannot use blanks. Fill them in the lanes above.`,model.id);
   if(rule.needsScale&&!scaled&&numeric.length)add('warning','build',`${rule.name} works best on standardized numeric columns.`,model.id);
+  if(rule.noProbability&&state.score==='log-loss')add('error','validation',`${rule.name} gives no class chances, so log loss cannot compare it. Pick another measure.`);
  }
  for(const lane of LANE_IDS)for(const step of state.lanes[lane])for(const field of STEPS[step.type].fields){
-  const value=step.settings[field.key];
-  if(field.type==='number'&&visible(field,step)&&!(Number.isFinite(value)&&value>=field.min&&value<=field.max))add('error','build',`${field.label} must be from ${field.min} to ${field.max}.`,step.id);
-  const range=step.tune[field.key];
-  if(state.search.mode==='tune'&&range&&!(range[0]>=field.min&&range[1]<=field.max&&range[0]<range[1]))add('error','build',`The range for ${field.label} must rise and stay from ${field.min} to ${field.max}.`,step.id);
+  if(field.type!=='number'||!visible(field,step))continue;
+  const range=state.search.mode==='tune'?step.tune[field.key]:null,problem=range?rangeProblem(field,range):numberProblem(field,step.settings[field.key]);
+  if(problem)add('error','build',problem,step.id);
  }
  if(state.search.mode==='tune'){
   if(!tuned(state).length)add('error','run','Choose at least one setting to tune, or run with fixed settings.');
-  if(!(state.search.candidates>=2&&state.search.candidates<=100))add('error','run','Try 2 to 100 combinations.');
+  const problem=numberProblem(CANDIDATE_LIMITS,state.search.candidates);if(problem)add('error','run',problem);
  }
  return problems;
 }
@@ -165,9 +187,23 @@ export function fitCount(state){
  const candidates=state.search.mode==='tune'?state.search.candidates:1;
  return {candidates,folds:state.split.folds,total:candidates*state.split.folds+1};
 }
+/** The final test is spent once. Later experiments on the same worksheet are told so, whatever was edited or undone since. */
+export function spendFinalTest(ledger,state){
+ const recipe=JSON.stringify(toRecipe(state));
+ return ledger.some(entry=>entry.recipe===recipe)?ledger:[...ledger,{experiment:ledger.length+1,recipe,rows:heldBackRows(state)}];
+}
+const heldBackRows=state=>JSON.stringify([SPLITS[state.split.method].groups?withRole(state,'group')[0]?.id:null,SPLITS[state.split.method].time?withRole(state,'time')[0]?.id:null,state.split.method,state.split.testPercent,state.split.seed]);
+export function finalTestStatus(ledger,state){
+ const recipe=JSON.stringify(toRecipe(state)),same=ledger.find(entry=>entry.recipe===recipe),rows=heldBackRows(state);
+ if(same)return {status:'used',experiment:same.experiment,message:`Experiment ${same.experiment} already used its final test. Its score is permanent and cannot be run again.`};
+ if(!ledger.length)return {status:'unused',experiment:1,message:'The held-back rows have not been used.'};
+ const earlier=ledger.findLast(entry=>entry.rows===rows);
+ return {status:'seen',experiment:ledger.length+1,message:earlier?`This is a new experiment, but experiment ${earlier.experiment} already used these held-back rows. A score on them is no longer an independent test.`
+  :'This is a new experiment with different held-back rows. Some of them may have been seen in an earlier experiment, so its score may not be independent.'};
+}
 /** The saved recipe holds what changes the answer. Selection, open panels and screen layout are left out on purpose. */
 export function toRecipe(state){
- return {format:'pyplot-ml-recipe-prototype',version:1,roles:state.roles,split:state.split,search:state.search,
+ return {format:'pyplot-ml-recipe-prototype',version:2,task:state.task,score:state.score,roles:state.roles,split:state.split,search:state.search,
   lanes:Object.fromEntries(LANE_IDS.map(lane=>[lane,state.lanes[lane].map(({id,type,settings,tune})=>({id,type,settings,tune}))]))};
 }
 /** Reads a recipe strictly. Anything unknown is refused with a reason; nothing is dropped or repaired silently. */
@@ -177,16 +213,22 @@ export function fromRecipe(text){
  const only=(value,keys,where)=>{if(!plain(value))refuse(where+' is missing or is not valid.');for(const key of Object.keys(value))if(!keys.includes(key))refuse(`${where} has an unknown entry: ${key}.`);};
  if(typeof text!=='string'||text.length>100000)refuse('The recipe is too large.');
  let input;try{input=JSON.parse(text);}catch{refuse('This is not a recipe file.');}
- only(input,['format','version','roles','split','search','lanes'],'The recipe');
- if(input.format!=='pyplot-ml-recipe-prototype'||input.version!==1)refuse('This recipe comes from a version that cannot be opened here.');
- const base=initialState(),ids=SAMPLE.columns.map(column=>column.id),allowed=['predictor','target','group','time','identifier','exclude'];
+ only(input,['format','version','task','score','roles','split','search','lanes'],'The recipe');
+ if(input.format!=='pyplot-ml-recipe-prototype'||input.version!==2)refuse('This recipe comes from a version that cannot be opened here.');
+ const ids=SAMPLE.columns.map(column=>column.id),fine=(limits,value)=>{const problem=numberProblem(limits,value);if(problem)refuse(problem);};
+ if(!Object.hasOwn(SCORES,input.task))refuse('The kind of prediction is not valid.');
+ if(!SCORES[input.task].some(([id])=>id===input.score))refuse('The measure does not fit this kind of prediction.');
  only(input.roles,ids,'The column list');
- for(const id of ids)if(!allowed.includes(input.roles[id]))refuse('A column has no valid role: '+id+'.');
- for(const role of ['target','group','time'])if(ids.filter(id=>input.roles[id]===role).length>1)refuse('Only one column can be the '+role+'.');
- only(input.split,['method','testPercent','folds','seed'],'The split');
- if(!['random','grouped','ordered'].includes(input.split.method)||!['testPercent','folds','seed'].every(key=>Number.isInteger(input.split[key])))refuse('The split is not valid.');
+ for(const column of SAMPLE.columns)if(!ROLES_BY_TYPE[column.type].includes(input.roles[column.id]))refuse(`${column.name} cannot be used that way.`);
+ for(const role of SINGLE_ROLES)if(ids.filter(id=>input.roles[id]===role).length>1)refuse('Only one column can be the '+role+'.');
+ const target=ids.find(id=>input.roles[id]==='target');
+ if(target&&!tasksFor(columnOf(target)).includes(input.task))refuse(`${columnOf(target).name} cannot be predicted that way.`);
+ only(input.split,['method',...Object.keys(SPLIT_LIMITS)],'The split');
+ if(!Object.hasOwn(SPLITS,input.split.method))refuse('The split is not valid.');
+ for(const [key,limits] of Object.entries(SPLIT_LIMITS))fine(limits,input.split[key]);
  only(input.search,['mode','candidates'],'The search');
- if(!['manual','tune'].includes(input.search.mode)||!Number.isInteger(input.search.candidates))refuse('The search is not valid.');
+ if(!['manual','tune'].includes(input.search.mode))refuse('The search is not valid.');
+ fine(CANDIDATE_LIMITS,input.search.candidates);
  only(input.lanes,LANE_IDS,'The pipeline');
  const seen=new Set();let highest=0;
  for(const lane of LANE_IDS){
@@ -201,11 +243,14 @@ export function fromRecipe(text){
    seen.add(step.id);highest=Math.max(highest,Number(match[1]));
    const keys=rule.fields.map(field=>field.key);only(step.settings,keys,rule.name);only(step.tune,rule.fields.filter(field=>field.tune).map(field=>field.key),rule.name+' tuning');
    for(const field of rule.fields){
-    const value=step.settings[field.key],good=field.type==='flag'?typeof value==='boolean':field.type==='choice'?field.options.some(([key])=>key===value):Number.isFinite(value);
-    if(!good)refuse(`${rule.name}: ${field.label} is not valid.`);
-    const range=step.tune[field.key];if(range!==undefined&&!(Array.isArray(range)&&range.length===2&&range.every(Number.isFinite)))refuse(`${rule.name}: the range for ${field.label} is not valid.`);
+    const value=step.settings[field.key],range=step.tune[field.key];
+    if(field.type==='number'){const problem=numberProblem(field,value);if(problem)refuse(`${rule.name}: ${problem}`);}
+    else if(field.type==='flag'?typeof value!=='boolean':!field.options.some(([key])=>key===value))refuse(`${rule.name}: ${field.label} is not valid.`);
+    if(range===undefined)continue;
+    const problem=Array.isArray(range)&&range.length===2?rangeProblem(field,range):'its range is not valid.';
+    if(problem)refuse(`${rule.name}: ${problem}`);
    }
   }
  }
- return {...base,nextId:highest+1,roles:input.roles,split:input.split,search:input.search,lanes:input.lanes};
+ return {nextId:highest+1,task:input.task,score:input.score,roles:input.roles,split:input.split,search:input.search,lanes:input.lanes};
 }

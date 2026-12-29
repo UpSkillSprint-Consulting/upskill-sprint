@@ -1,5 +1,5 @@
 // Prototype catalog. Names and settings follow scikit-learn 1.8; nothing here runs a model.
-const number=(key,label,value,min,max,extra={})=>({key,label,type:'number',value,min,max,step:1,...extra});
+const number=(key,label,value,min,max,extra={})=>({key,label,type:'number',value,min,max,step:1,integer:extra.step!=='any',...extra});
 const choice=(key,label,value,options)=>({key,label,type:'choice',value,options});
 const flag=(key,label,value)=>({key,label,type:'flag',value});
 
@@ -37,14 +37,33 @@ export const STEPS={
   fields:[number('trees','Trees',100,10,500,{tune:[50,300]}),number('leaf','Smallest leaf',1,1,200,{tune:[1,20]})]},
  'boosting':{lane:'model',tasks:['regression','classification'],name:'Gradient boosting',help:'Builds trees one after another, each correcting the last. Fast on larger worksheets.',
   fields:[number('rate','Learning rate',.1,.001,1,{step:'any',tune:[.02,.3],log:true}),number('iterations','Rounds',100,10,1000,{tune:[50,300]}),number('leaf','Smallest leaf',20,1,500,{tune:[5,50]})]},
- 'svm':{lane:'model',tasks:['regression','classification'],name:'Support vector machine',help:'Fits smooth curves. Slow on large worksheets.',needsComplete:true,needsScale:true,
+ 'svm':{lane:'model',tasks:['regression','classification'],name:'Support vector machine',help:'Fits smooth curves. Slow on large worksheets.',noProbability:true,needsComplete:true,needsScale:true,
   fields:[number('c','Penalty (C)',1,.001,1000,{step:'any',tune:[.1,100],log:true})]},
  'logistic':{lane:'model',tasks:['classification'],name:'Logistic regression',help:'A linear model for classes.',needsComplete:true,needsScale:true,linear:true,
   fields:[number('c','Penalty (C)',1,.001,1000,{step:'any',tune:[.01,100],log:true})]},
  'neural':{lane:'model',tasks:['regression','classification'],name:'Neural network',help:'One hidden layer. Needs standardized columns and plenty of rows.',needsComplete:true,needsScale:true,
   fields:[number('units','Hidden units',100,2,300,{tune:[20,200]}),number('alpha','Penalty (alpha)',.0001,.000001,10,{step:'any',tune:[.0001,.1],log:true})]}
 };
-export const ROLES=[['predictor','Predictor'],['target','Target'],['group','Group'],['time','Time order'],['identifier','Row label'],['exclude','Leave out']];
+export const ROLES=[['predictor','Predictor'],['target','Target'],['group','Group'],['time','Time order'],['weight','Row weight'],['identifier','Row label'],['exclude','Leave out']];
+/** Roles that make sense for each kind of column. A date can order rows, but it cannot be predicted or used as a weight. */
+export const ROLES_BY_TYPE={number:['predictor','target','group','time','weight','identifier','exclude'],text:['predictor','target','group','identifier','exclude'],date:['time','group','identifier','exclude']};
+export const SINGLE_ROLES=['target','group','time','weight'];
+export const TASKS=[['regression','An amount'],['classification','A class']];
+/** `groups` and `time` say which column each split needs. `gap` applies only where time order matters. */
+export const SPLITS={
+ 'grouped':{name:'Keep groups together',help:'Use this when one heat, coil or patient has several rows.',groups:true},
+ 'grouped-ordered':{name:'Keep groups together, in time order',help:'Use this for production records: several rows per heat, and later heats to predict.',groups:true,time:true},
+ 'ordered':{name:'Train on the past, check on the future',help:'Use this when you will predict later rows from earlier ones.',time:true},
+ 'stratified':{name:'Shuffle, keeping class shares equal',help:'Use this for independent rows when some classes are rare.',task:'classification'},
+ 'random':{name:'Shuffle the rows',help:'Use this only when every row is independent.'}
+};
+/** `probability` measures need a model that gives a chance for each class. */
+export const SCORES={
+ regression:[['rmse','Typical error (RMSE), lower is better'],['mae','Average error (MAE), lower is better'],['r2','Variation explained (R²), higher is better']],
+ classification:[['balanced-accuracy','Balanced accuracy, higher is better'],['f1-macro','F1 averaged over classes, higher is better'],['log-loss','Log loss, lower is better']]
+};
+export const SPLIT_LIMITS={folds:{label:'Folds',min:2,max:10,integer:true},testPercent:{label:'Held back (%)',min:10,max:50,integer:true},seed:{label:'Seed',min:0,max:4294967295,integer:true},gap:{label:'Days left out before each check',min:0,max:30,integer:true}};
+export const CANDIDATE_LIMITS={label:'Combinations to try',min:2,max:100,integer:true};
 /** Invented sample worksheet. The counts describe the sample, not real production data. */
 export const SAMPLE={name:'Plate samples (made-up data)',rows:1200,columns:[
  {id:'sample',name:'Sample no.',type:'text',levels:1200,missing:0,role:'identifier'},
@@ -56,6 +75,7 @@ export const SAMPLE={name:'Plate samples (made-up data)',rows:1200,columns:[
  {id:'finish',name:'Finish temperature',type:'number',missing:36,role:'predictor'},
  {id:'cooling',name:'Cooling rate',type:'number',missing:52,role:'predictor'},
  {id:'thickness',name:'Thickness',type:'number',missing:0,role:'predictor'},
+ {id:'passes',name:'Rolling passes',type:'number',levels:4,missing:0,role:'exclude'},
  {id:'line',name:'Line',type:'text',levels:3,missing:0,role:'predictor'},
  {id:'grade',name:'Grade family',type:'text',levels:5,missing:21,role:'predictor'},
  {id:'yield',name:'Yield strength',type:'number',missing:0,role:'target'},

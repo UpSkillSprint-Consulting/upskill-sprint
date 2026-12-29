@@ -58,15 +58,26 @@ try{
  assert.ok(await fix.locator('[data-key=run]').isDisabled());
  await fix.locator('[data-key=fix-0]').click();assert.ok(await fix.locator('.ml-lanes').isVisible());
  await fix.close();
+ // A spent final test survives an edit and undo.
+ const test=await open(1280,900);
+ await test.locator('[data-key=section-results]').click();await test.locator('[data-key=phase]').selectOption('selected');
+ await test.locator('[data-key=ask-spend]').click();await test.locator('[data-key=spend]').click();
+ await test.locator('[data-key=section-build]').click();await test.locator('[data-key=add-model]').selectOption('forest');
+ await test.locator('[data-key=section-results]').click();
+ assert.equal(await test.locator('[data-key=phase]').inputValue(),'stale');assert.ok(await test.getByText('experiment 1 already used these held-back rows').isVisible());
+ await test.locator('[data-key=undo]').click();assert.ok(await test.getByText('Experiment 1 already used its final test').isVisible());
+ await test.close();
  // Every section, both themes, three widths.
  for(const [width,height,name] of [[1280,900,'desktop'],[390,844,'phone'],[320,700,'small']]){
   const view=await open(width,height,name==='desktop'?{}:{hasTouch:true,isMobile:true});
   for(const theme of ['light','dark']){
+   await view.locator('[data-key=section-data]').click();await view.locator('[data-key=role-cast]').selectOption('time');
    if(theme==='dark')await view.locator('[data-key=theme]').click();
    for(const section of ['data','validation','build','run','results']){
     await view.locator('[data-key=section-'+section+']').click();
     if(section==='build'){await view.locator('[data-lane=model] .ml-open').click();if(await view.locator('aside').count()!==1)throw Error('Settings must show once');}
-    if(section==='results')await view.locator('[data-key=phase]').selectOption('finished');
+    if(section==='validation')await view.locator('[data-key=split-grouped-ordered]').check();
+    if(section==='results')await view.locator('[data-key=phase]').selectOption('selected');
     assert.ok(await overflow(view)<=0,`${section} is wider than the ${width}px screen`);
     if(axe){
      await view.evaluate(axe);
