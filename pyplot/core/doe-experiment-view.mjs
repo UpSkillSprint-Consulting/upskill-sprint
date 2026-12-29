@@ -1,3 +1,4 @@
+import {EXPERIMENT_DESIGN_VERSIONS} from './doe-design.mjs';
 import {createTestForm} from './t-test-form.mjs';
 
 function button(document,label,action){
@@ -88,12 +89,15 @@ export function createExperimentView(config){
  const ui=controller(config,'doe-experiment'),{form,field,section,fill,status}=ui;
  const settings=section('Experiment schedule'),seed=field('New random seed','number',null,settings);
  Object.assign(seed,{min:0,max:0xffffffff,step:1,value:42});
+ const copies=field('Additional replicates','number',null,settings);
+ Object.assign(copies,{min:1,max:31,step:1,value:1});
  const runs=field('Runs to mark complete','',[],settings);runs.multiple=true;runs.size=8;
  const summary=document.createElement('p');settings.prepend(summary);
- let start,record,complete,randomize;
+ let start,record,complete,randomize,replicate;
  function display(result){
   const {experiment,remaining,runs:rows}=result,active=experiment.state==='In progress';
   seed.value=String(experiment.seed);
+  replicate.hidden=copies.parentElement.hidden=ui.dataset.source.doe.version!==1;
   summary.textContent=experiment.state+' · '+experiment.finished.length+' of '+rows.length+' runs marked complete · '+remaining+' without a response or completion mark';
   start.disabled=experiment.state!=='Scheduled';record.disabled=complete.disabled=!active;
   randomize.disabled=!active||remaining<2;runs.disabled=!active;seed.disabled=randomize.disabled;
@@ -108,17 +112,19 @@ export function createExperimentView(config){
  }
  async function apply(action){
   const finish=[...runs.selectedOptions].map(option=>Number(option.value));
-  const result=await ui.run(api.doeExperiment,{action,finish,seed:seed.valueAsNumber},{writes:true});
+  const result=await ui.run(api.doeExperiment,{action,finish,seed:seed.valueAsNumber,
+   ...(action==='replicate'?{copies:copies.valueAsNumber,registrationKey:document.defaultView.crypto.randomUUID()}:{})},{writes:true});
   if(result){await inspect();if(!settings.hidden)status.textContent='Experiment schedule saved to the worksheet.';}
  }
  start=button(document,'Start experiment',()=>apply('start'));
  record=button(document,'Mark selected runs complete',()=>apply('record'));
  complete=button(document,'Complete experiment',()=>apply('complete'));
  randomize=button(document,'Rerandomize unrun runs',()=>apply('rerandomize'));
- settings.append(start,record,randomize,complete);ui.attach();
+ replicate=button(document,'Create replicated worksheet',()=>apply('replicate'));
+ settings.append(start,record,randomize,complete,replicate);ui.attach();
  return {show:ui.show,open(dataset){
   ui.open(dataset);settings.hidden=true;
-  if(dataset?.source.doe?.version!==1){status.textContent='Select a generated two-level factorial worksheet.';return;}
+  if(!EXPERIMENT_DESIGN_VERSIONS.includes(dataset?.source.doe?.version)){status.textContent='Select a generated two-level factorial worksheet.';return;}
   inspect();
  }};
 }

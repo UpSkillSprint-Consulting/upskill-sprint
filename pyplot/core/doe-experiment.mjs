@@ -1,5 +1,5 @@
 import {DataError} from './data-error.mjs';
-import {DOE_MAX_RUNS,factorialSchedule,seeded,reorder} from './doe-design.mjs';
+import {DOE_MAX_RUNS,EXPERIMENT_DESIGN_VERSIONS,factorialSchedule,seeded,reorder} from './doe-design.mjs';
 
 const invalid=message=>{throw new DataError('INVALID_DOE_DESIGN',message);};
 const whole=(value,min,max)=>Number.isInteger(value)&&value>=min&&value<=max;
@@ -75,7 +75,7 @@ export function normalizeExperiment(input){
 
 export function prepareExperiment(dataset,original,reader,originalReader,{action,seed,finish=[]}){
  const recipe=dataset.source.doe;
- if(recipe?.version!==1)invalid('Choose a generated two-level factorial worksheet.');
+ if(!EXPERIMENT_DESIGN_VERSIONS.includes(recipe?.version))invalid('Choose a generated two-level factorial worksheet.');
  const {runs}=factorialSchedule(recipe);
  const initial=normalizeExperiment({state:'Scheduled',algorithm:'lcg32-fisher-yates-v1',seed:recipe.seed,
   order:[...runs].sort((a,b)=>a.standard-b.standard).map(run=>run.order),finished:[]});

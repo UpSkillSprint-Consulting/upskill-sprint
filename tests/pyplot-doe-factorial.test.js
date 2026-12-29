@@ -290,10 +290,33 @@ test('Experiment release locks its schedule, preserves measured and completed ru
  const completed=operation('complete',5);
  assert.equal(completed.source.experiment.state,'Completed');
  assert.throws(()=>operation('rerandomize',6,{seed:1}),/Start the experiment/);
+ const replica=operation('replicate',6,{copies:1,registrationKey:'doe-replication-audit-1'});
+ assert.equal(replica.source.parentDatasetId,dataset.id);
+ assert.equal(replica.source.parentVersion,6);
+ assert.equal(replica.rowCount,16);
+ assert.equal(replica.source.experiment.state,'In progress');
+ assert.deepEqual(replica.source.experiment.finished,completed.source.experiment.finished);
+ const replicaPage=await worker('explorerPage',{datasetId:replica.id,version:1,offset:0,limit:16});
+ const replicaReader=worker('range',{datasetId:replica.id,version:1,offset:0,limit:16});
+ assert.equal(replicaPage.rows.length,16);
+ assert.equal(replicaReader.columns[9].values[0],40);
+ assert.deepEqual(replicaReader.columns[9].values.slice(8),Array(8).fill(null));
+ assert.deepEqual(replicaReader.columns[3].values,[1,1,1,1,2,2,2,2,3,3,3,3,4,4,4,4]);
+ assert.deepEqual(replicaReader.columns[2].values.slice(8),[9,10,11,12,13,14,15,16]);
  const replay=createWorkerService({portableImportsEnabled:true});
  const configuration={doeDraft:{...design,name:'Draft 17'}};
  const {blob}=await worker('workspacePersistence',{action:'capture',confirmed:true,configuration});
  const opened=await replay('workspacePersistence',{action:'importPortable',confirmed:true,blob});
  assert.deepEqual(opened.configuration.doeDraft,configuration.doeDraft);
  assert.deepEqual(replay('doeExperiment',{action:'inspect',datasetId:dataset.id,version:6}).experiment,completed.source.experiment);
+ assert.deepEqual(replay('doeExperiment',{action:'inspect',datasetId:replica.id,version:1}).experiment,replica.source.experiment);
+});
+
+test('Folding a blocked fraction applies the block generator to the reversed factor settings',async()=>{
+ const {factorialSchedule}=await import('../pyplot/core/doe-design.mjs');
+ const base={...recipe,replicates:1,centersPerBlock:0,blocks:'generated',blockGenerators:[7],
+  factors:[...recipe.factors,{name:'Feed',type:'continuous',low:1,high:2}],generators:[{mask:7,sign:1}]};
+ const {runs}=factorialSchedule({version:5,family:'foldover',base,name:'Fold A',flip:[0],seed:42,randomize:false});
+ assert.equal(runs.length,16);
+ for(const run of runs)assert.equal(run.block,run.codes.slice(0,3).reduce((a,b)=>a*b)>0?2:1);
 });

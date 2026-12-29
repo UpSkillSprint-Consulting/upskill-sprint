@@ -1,7 +1,7 @@
 import {normalizeMarks} from './column-marks.mjs';
 import {normalizeMixtureDesign} from './doe-mixture-design.mjs';
 import {normalizeTaguchiDesign,TAGUCHI_VERSION} from './doe-taguchi-design.mjs';
-import {normalizeFactorialDesign} from './doe-design.mjs';
+import {EXPERIMENT_DESIGN_VERSIONS,normalizeFactorialDesign} from './doe-design.mjs';
 import {normalizeExperiment,normalizeFactorialDefinition} from './doe-experiment.mjs';
 import {TEMPORAL_TYPES,isTemporalValue} from './temporal.mjs';
 import {storeFromRows,storeFromRowsCooperatively,storeFromComputedRows,isColumnStore,columnBytes,columnValue,createRowsView,storeWithCells,storeWithColumnOrder,storeWithColumns,trackedStoreBytes,storeFromColumnSelection,workspaceColumnGraph,restoreWorkspaceColumns} from './column-store.mjs';
@@ -60,7 +60,7 @@ function sourceRecord(source) {
   if(source.doe!==undefined){
     out.doe=source.doe?.version===TAGUCHI_VERSION?normalizeTaguchiDesign(source.doe):
       source.doe?.version===9?normalizeMixtureDesign(source.doe):normalizeFactorialDesign(source.doe);
-    if(['foldover','axial-augmentation'].includes(out.doe.family)?source.kind!=='derived'||source.parentDatasetId===undefined:source.kind!=='manual')
+    if(['foldover','axial-augmentation','replication'].includes(out.doe.family)?source.kind!=='derived'||source.parentDatasetId===undefined:source.kind!=='manual')
       fail('INVALID_SOURCE','DOE augmentation requires its pinned source worksheet. Other generated experiments use a manual worksheet source.');
   }
   if(source.factorialDefinition!==undefined){
@@ -68,7 +68,7 @@ function sourceRecord(source) {
     out.factorialDefinition=normalizeFactorialDefinition(source.factorialDefinition);
   }
   if(source.experiment!==undefined){
-    if(out.doe?.version!==1)fail('INVALID_SOURCE','Experiment tracking requires a generated two-level design.');
+    if(!EXPERIMENT_DESIGN_VERSIONS.includes(out.doe?.version))fail('INVALID_SOURCE','Experiment tracking requires a generated two-level design.');
     out.experiment=normalizeExperiment(source.experiment);
   }
   for (const key of ['filename','sheet','table','range','encoding','delimiter','parentDatasetId']) {

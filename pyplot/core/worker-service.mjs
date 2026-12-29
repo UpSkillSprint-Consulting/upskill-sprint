@@ -1,5 +1,5 @@
 import {DatasetRegistry,datasetReader,matchesRegistration,selectAnalysisData,DataError} from './dataset.mjs';
-import {prepareWorksheetFoldover} from './doe-foldover.mjs';
+import {prepareFactorialStage} from './doe-foldover.mjs';
 import {inspectFactorialDefinition,prepareExperiment} from './doe-experiment.mjs';
 import {createDataAccess} from './data-access.mjs';
 import {createExplorerData} from './explorer-data.mjs';
@@ -77,6 +77,13 @@ function registryDispatch(registry){
     const dataset=registry.get(datasetId,version),reader=datasetReader(dataset);
     if(signal?.aborted)throw new DataError('ABORTED','DOE operation cancelled');
     let changes;
+    if(operation==='doeExperiment'&&action==='replicate'){
+     if(dataset.source.doe?.version!==1||args.copies===undefined)
+      throw new DataError('INVALID_DOE_DESIGN','Choose a base two-level factorial worksheet to replicate.');
+     const name=dataset.name.slice(0,68)+' · Replicated';
+     const {input}=prepareFactorialStage(dataset,{name,copies:args.copies},'replication');
+     return register({input,registrationKey:args.registrationKey},signal,onProgress,beforeCommit);
+    }
     if(operation==='doeDefineFactorial'){
      if(dataset.source.doe||!['preview','apply'].includes(action))
       throw new DataError('INVALID_DOE_DESIGN','Select an existing worksheet without a generated design.');
@@ -105,7 +112,7 @@ function registryDispatch(registry){
     if(!['preview','apply'].includes(action)||typeof datasetId!=='string'||!Number.isSafeInteger(version)||version<1)
      throw new DataError('INVALID_DOE_DESIGN','Choose an exact source worksheet version.');
     const dataset=registry.get(datasetId,version);
-    const {input,preview}=prepareWorksheetFoldover(dataset,args,operation==='doeAxial');
+    const {input,preview}=prepareFactorialStage(dataset,args,operation==='doeAxial'?'axial':'foldover');
     if(action==='preview')return preview;
     return register({input,registrationKey},signal,onProgress,beforeCommit);
    }

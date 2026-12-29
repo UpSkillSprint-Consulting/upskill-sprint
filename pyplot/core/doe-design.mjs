@@ -15,8 +15,9 @@ const countBits=mask=>mask.toString(2).replaceAll('0','').length;
 
 export const factorialLevels=factor=>factor.levels??[factor.low,factor.high];
 export const MAX_FACTOR_LEVELS=12;
+export const EXPERIMENT_DESIGN_VERSIONS=Object.freeze([1,5,8,11]);
 
-export const designFamily=recipe=>recipe?.family==='foldover'?designFamily(recipe.base):recipe?.family??'two-level';
+export const designFamily=recipe=>['foldover','replication'].includes(recipe?.family)?designFamily(recipe.base):recipe?.family??'two-level';
 
 function normalizePlanning(input){
  if(input===undefined)return {};
@@ -34,6 +35,7 @@ export function normalizeFactorialDesign(input){
  if(input?.version===6)return normalizeSplitPlot(input);
  if(input?.version===7)return normalizeSurfaceDesign(input);
  if(input?.version===8)return normalizeAxialAugmentation(input);
+ if(input?.version===11)return normalizeReplication(input);
  const pb=input?.version===3&&input.family==='plackett-burman';
  const dsd=input?.version===4&&input.family==='definitive';
  const screening=pb||dsd;
@@ -202,6 +204,17 @@ function normalizeBaseOrder(order,length){
   invalid('The source experiment needs its exact recorded run order.');
  return Object.freeze([...order]);
 }
+function normalizeReplication(input){
+ if(input.family!=='replication'||input.base?.version!==1||!name(input.name)||!integer(input.copies,1,31))
+  invalid('Choose a generated factorial worksheet and one to thirty-one additional copies.');
+ const base=normalizeFactorialDesign(input.base),{runs}=factorialSchedule(base);
+ if(runs.length*(input.copies+1)>DOE_MAX_RUNS||new Set(runs.map(row=>row.block)).size*(input.copies+1)>32)
+  invalid('Replication exceeds the 4096-run or 32-block limit.');
+ const baseOrder=normalizeBaseOrder(input.baseOrder,runs.length);
+ return Object.freeze({version:11,family:'replication',base,copies:input.copies,name:input.name.trim(),
+  response:base.response,factors:base.factors,generators:base.generators,blocks:base.blocks,seed:base.seed,
+  ...(base.blockGenerators?{blockGenerators:base.blockGenerators}:{}),...(baseOrder?{baseOrder}:{})});
+}
 function normalizeFoldover(input){
  if(input.family!=='foldover'||!name(input.name)||!integer(input.seed,0,0xffffffff)||typeof input.randomize!=='boolean'||
     ![1,3].includes(input.base?.version))invalid('Use an existing regular fraction or unfolded Plackett–Burman worksheet.');
@@ -260,9 +273,16 @@ export function reorder(rows,random){
   [rows[i],rows[j]]=[rows[j],rows[i]];
  }
 }
+function generatorBlock(codes,words){
+ return words.reduce((block,word,i)=>{
+  const product=codes.reduce((sign,code,j)=>word&(1<<j)?sign*code:sign,1);
+  return product>0?block|(1<<i):block;
+ },0)+1;
+}
 export function factorialSchedule(input){
  const recipe=normalizeFactorialDesign(input),{factors,generators=[],replicates,blocks,centersPerBlock=0}=recipe;
  if(recipe.family==='foldover')return {recipe,runs:foldoverSchedule(recipe)};
+ if(recipe.family==='replication')return {recipe,runs:replicationSchedule(recipe)};
  if(recipe.family==='split-plot')return {recipe,runs:splitPlotSchedule(recipe)};
  if(surfaceFamily(recipe.family))return {recipe,runs:surfaceSchedule(recipe)};
  const general=recipe.family==='general',dsd=recipe.family==='definitive',base=factors.length-generators.length;
@@ -302,11 +322,7 @@ export function factorialSchedule(input){
     }
     const codes=Array.from({length:base},(_,i)=>corner&(1<<i)?1:-1);
     for(const {mask,sign} of generators)codes.push(codes.slice(0,base).reduce((p,c,i)=>mask&(1<<i)?p*c:p,sign));
-    const assigned=blockGenerators.reduce((block,word,i)=>{
-     const product=codes.reduce((sign,code,j)=>word&(1<<j)?sign*code:sign,1);
-     return product>0?block|(1<<i):block;
-    },0);
-    if(blocks!=='generated'||assigned===group)add(group,rep,'Corner',codes);
+    if(blocks!=='generated'||generatorBlock(codes,blockGenerators)===group+1)add(group,rep,'Corner',codes);
    }
   }
   for(let i=0;i<centersPerBlock;i++)for(let combination=0;combination<2**categoricalIndices.length;combination++){
@@ -377,14 +393,29 @@ function splitPlotSchedule(recipe){
  return blocks.flat(2).map((row,i)=>({...row,order:i+1}));
 }
 
+function replicationSchedule(recipe){
+ const initial=sourceSchedule(recipe.base,recipe.baseOrder),blockCount=Math.max(...initial.map(run=>run.block));
+ const rows=initial.map(run=>({...run,stage:'Original'}));
+ const standardOrder=[...initial].sort((a,b)=>a.standard-b.standard);
+ for(let copy=1;copy<=recipe.copies;copy++){
+  const runOffset=rows.length,blockOffset=blockCount*copy;
+  for(const run of standardOrder){
+   const standard=runOffset+run.standard;
+   rows.push({...run,id:'R'+standard,standard,order:standard,block:blockOffset+run.block,
+    replicate:run.replicate===null?null:run.replicate+copy*recipe.base.replicates,stage:'Replicate '+copy});
+  }
+ }
+ return rows;
+}
 function foldoverSchedule(recipe){
  const initial=sourceSchedule(recipe.base,recipe.baseOrder),flipped=new Set(recipe.flip);
  const blocks=new Map(),random=seeded(recipe.seed);
  for(const run of initial.filter(run=>!['Center','Pseudo center'].includes(run.point)).sort((a,b)=>a.standard-b.standard)){
   const codes=run.codes.map((value,i)=>flipped.has(i)?-value:value);
   const settings=recipe.factors.map(({low,high},i)=>codes[i]>0?high:low);
-  if(!blocks.has(run.block))blocks.set(run.block,[]);
-  blocks.get(run.block).push({...run,codes,settings,point:'Foldover'});
+  const block=recipe.base.blockGenerators?generatorBlock(codes,recipe.base.blockGenerators):run.block;
+  if(!blocks.has(block))blocks.set(block,[]);
+  blocks.get(block).push({...run,codes,settings,block,point:'Foldover'});
  }
  let standard=initial.length;
  for(const group of blocks.values()){

@@ -340,7 +340,7 @@ export function createDoeDesignView(config){
  return {
   getDraft:()=>draft,restoreDraft(value){draft=value??null;},
   open(dataset){
-   saved=dataset?.source.doe?.version===9||['foldover','axial-augmentation'].includes(dataset?.source.doe?.family)?null:dataset?.source.doe??null;
+   saved=dataset?.source.doe?.version===9||['foldover','axial-augmentation','replication'].includes(dataset?.source.doe?.family)?null:dataset?.source.doe??null;
    if(draft)applyPlan(draft);else refresh();
   },
   show(state){
