@@ -117,6 +117,20 @@ export function mixtureVertices(region){
  return {vertices,planes};
 }
 
+function mixtureEdges(vertices,planes){
+ const active=vertices.map(point=>planes.reduce((mask,plane,i)=>
+  close(dot(plane.weights,point),plane.max)?mask|(1<<i):mask,0));
+ const faceSizes=new Map(),edges=[];
+ choose(vertices.length,2,([first,second])=>{
+  // The common tight constraints define the smallest face containing the pair.
+  // A face of a bounded polytope is an edge exactly when it has two vertices.
+  const shared=active[first]&active[second];
+  if(!faceSizes.has(shared))faceSizes.set(shared,active.filter(mask=>(mask&shared)===shared).length);
+  if(faceSizes.get(shared)===2)edges.push([vertices[first],vertices[second]]);
+ });
+ return edges;
+}
+
 function mixtureCandidates(recipe){
  const {family,components,degree,augment}=recipe,q=components.length;
  const candidates=[];
@@ -132,8 +146,10 @@ function mixtureCandidates(recipe){
   const geometry=mixtureVertices(recipe);
   vertices=geometry.vertices;
   for(const vertex of vertices)add(vertex,'Extreme vertex');
-  if(degree>1){
-   // Centroids of supporting faces, deduplicated when several constraints describe one face.
+  if(degree===2&&recipe.boundaryBlends==='edge-midpoints'){
+   for(const edge of mixtureEdges(vertices,geometry.planes))add(average(edge),'Edge midpoint');
+  }else if(degree===2){
+   // Replay schedules recorded with the original face-centroid rule.
    for(const plane of geometry.planes){
     const face=vertices.filter(point=>close(dot(plane.weights,point),plane.max));
     if(face.length<2||face.length===vertices.length)continue;
@@ -178,7 +194,7 @@ function liftedLevels(values,{min=1,max=4,positive=false}={}){
  return [...values];
 }
 
-export function normalizeMixtureDesign(input){
+export function normalizeMixtureDesign(input,missingBoundaryBlends='edge-midpoints'){
  if(input?.version!==9||!MIXTURE_FAMILIES.some(([family])=>family===input.family)||!label(input.name)||!label(input.response)||
     !MIXTURE_UNITS.some(([units])=>units===input.units)||!integer(input.replicates,1,12)||!integer(input.seed,0,0xffffffff)||
     typeof input.randomize!=='boolean'||!['one','replicate'].includes(input.blocks)||typeof input.augment!=='boolean')
@@ -189,6 +205,10 @@ export function normalizeMixtureDesign(input){
  if(typeof regionCentroid!=='boolean'||regionCentroid&&input.family!=='extreme-vertices')
   refuse('The region centroid applies to extreme-vertices designs.');
  if(!integer(degree,1,input.family==='extreme-vertices'?2:10))refuse('Choose a supported mixture design degree.');
+ const edgeDesign=input.family==='extreme-vertices'&&degree===2;
+ const {boundaryBlends=missingBoundaryBlends}=input;
+ if(edgeDesign&&!['edge-midpoints','face-centroids'].includes(boundaryBlends)||
+    !edgeDesign&&input.boundaryBlends!==undefined)refuse('Choose a supported degree-two boundary blend rule.');
  if(input.family!=='extreme-vertices'&&(region.constraints.length||region.components.some(({high})=>high!==1)))
   refuse('Use extreme vertices for upper bounds or linear constraints. Simplex designs accept lower bounds.');
  const names=new Set(MIXTURE_NAMES.map(name=>name.toLowerCase()));
@@ -209,7 +229,7 @@ export function normalizeMixtureDesign(input){
   constraints:Object.freeze(region.constraints.map(({weights,max})=>Object.freeze({weights:Object.freeze(weights),max}))),
   totals:Object.freeze(liftedLevels(totals,{positive:true})),
   process:Object.freeze(factors.map(({name,levels})=>Object.freeze({name,levels:Object.freeze(levels)}))),units:input.units,degree,
-  augment:input.augment,...(input.family==='extreme-vertices'?{regionCentroid}:{}),
+  augment:input.augment,...(input.family==='extreme-vertices'?{regionCentroid}:{}),...(edgeDesign?{boundaryBlends}:{}),
   replicates:input.replicates,blocks:input.blocks,randomize:input.randomize,seed:input.seed};
  return Object.freeze(recipe);
 }

@@ -22,7 +22,7 @@ test('Mixture design geometry, constrained vertices, units and reproducible cros
   assert.ok(vertices.some(row=>row.point.every((value,i)=>Math.abs(value-point[i])<1e-9)));
  }
  assert.ok(runs.every(row=>feasibleMixture(recipe,row.point)));
- assert.ok(runs.some(row=>row.kind==='Face centroid'));
+ assert.equal(runs.filter(row=>row.kind==='Edge midpoint').length,5);
  const withoutCentroid=mixtureSchedule({...bounded,regionCentroid:false});
  assert.equal(withoutCentroid.runs.length,10);
  assert.deepEqual(withoutCentroid.runs,runs.slice(0,-1));
@@ -90,4 +90,72 @@ test('Scheffé mixture–process and amount fit, feasible traces, and exact work
  const restore=await reopened('workspacePersistence',{action:'importPortable',confirmed:true,blob:archive.blob});
  assert.deepEqual(await reopened('statisticalComputation',restore.configuration.results.documents[0].request),fit);
  await assert.rejects(api('statisticalComputation',{...request,options:{...options,prediction:{...options.prediction,point:[.1,.5,.4]}}}),/feasible blend/);
+});
+
+test('Degree-two extreme vertices recover Minitab edge midpoints and a four-component quadratic fit',async()=>{
+ const {mixtureSchedule,mixtureWorksheet}=await import('../pyplot/core/doe-mixture-design.mjs');
+ const {createWorkerService}=await import('../pyplot/core/worker-service.mjs');
+ const {MIXTURE_WORKSPACE_VERSION}=await import('../pyplot/core/result-workspace-contract.mjs');
+ const {defaultGraphOptions}=await import('../pyplot/core/plot-formatting.mjs');
+ const components=['A','B','C','D'].map(name=>({name,low:0,high:1}));
+ const plan={...design,family:'extreme-vertices',components,regionCentroid:false,replicates:2};
+ const {runs}=mixtureSchedule(plan);
+ assert.equal(runs.length,20);
+ const keys=points=>points.map(point=>point.map(x=>x.toFixed(6)).join(',')).sort();
+ const referenceEdges=components.flatMap((_,i)=>components.slice(i+1).map((_,j)=>
+  components.map((_,k)=>i===k||i+j+1===k?.5:0)));
+ assert.deepEqual(keys(runs.slice(0,10).filter(run=>run.kind==='Edge midpoint').map(run=>run.point)),keys(referenceEdges));
+ const constrained={...plan,replicates:1,components:[{name:'A',low:.1,high:.65},...components.slice(1)]};
+ const {runs:prism}=mixtureSchedule(constrained);
+ const prismEdges=[
+  [.1,0,.45,.45],[.1,.45,0,.45],[.1,.45,.45,0],
+  [.65,0,.175,.175],[.65,.175,0,.175],[.65,.175,.175,0],
+  [.375,.625,0,0],[.375,0,.625,0],[.375,0,0,.625],
+ ];
+ assert.equal(prism.length,15);
+ assert.deepEqual(keys(prism.filter(run=>run.kind==='Edge midpoint').map(run=>run.point)),keys(prismEdges));
+ const redundant=mixtureSchedule({...constrained,constraints:[
+  {weights:[1,0,0,0],max:.65},{weights:[0,1,1,0],max:.9},
+ ]});
+ assert.deepEqual(keys(redundant.runs.map(run=>run.point)),keys(prism.map(run=>run.point)));
+ assert.equal(mixtureSchedule({...plan,components:components.slice(0,2),replicates:1}).runs.length,3);
+
+ const api=createWorkerService();
+ const register=(input,model)=>{
+  const table=mixtureWorksheet(input),{runs}=mixtureSchedule(input);
+  runs.forEach(({point:[a,b,c,d],replicate},i)=>{
+   table.rows[i][11]=3*a+4*b+5*c+6*d+.25*b*c+(replicate===1?-.05:.05);
+  });
+  if(model==='linear')delete table.source.doe.boundaryBlends;
+  const data=api('register',{input:table});
+  const ids=data.columns.map(column=>column.id);
+  const options={model,columnIds:[ids[11],...ids.slice(7,11),ids[6],ids[3]],components:input.components.map((part,i)=>({...part,id:ids[i+7]})),
+   constraints:[],process:[],units:'proportion',totalColumnId:ids[6],amountLevels:[1],fixedTotal:1,blockColumnId:ids[3]};
+  return {data,request:{schemaVersion:1,methodVersion:1,method:'doe-mixture',options,
+   source:{datasetId:data.id,version:1,datasetSchemaVersion:data.schemaVersion,columnId:ids[11]}}};
+ };
+ const quadratic=register(plan,'quadratic');
+ const legacy=register({...plan,name:'Earlier design',boundaryBlends:'face-centroids'},'linear');
+ assert.equal(quadratic.data.source.doe.boundaryBlends,'edge-midpoints');
+ assert.equal(legacy.data.source.doe.boundaryBlends,'face-centroids');
+ assert.equal(legacy.data.rowCount,16);
+ const fits=await Promise.all([quadratic,legacy].map(({request})=>api('statisticalComputation',request)));
+ assert.equal(fits[0].result.coefficients.length,10);
+ near(fits[0].result.coefficients.find(row=>row.name==='B × C').estimate,.25);
+ assert.equal(fits[0].result.df,10);
+ near(fits[0].result.rss,.05);
+ const constrainedFit=await api('statisticalComputation',register(constrained,'quadratic').request);
+ assert.equal(constrainedFit.result.df,5);
+ near(constrainedFit.result.coefficients.find(row=>row.name==='B × C').estimate,.25);
+ const documents=fits.map((fit,i)=>({id:'mixture-'+i,kind:'doe-mixture',title:'Mixture '+i,
+  graph:defaultGraphOptions(),request:fit.request,policy:'manual'}));
+ const archive=await api('workspacePersistence',{action:'capture',confirmed:true,configuration:{results:{
+  schemaVersion:MIXTURE_WORKSPACE_VERSION,documents,open:documents.map(doc=>doc.id),active:documents[0].id,
+  layout:{navigator:23,results:58,navigatorCollapsed:false,worksheetCollapsed:false}
+ }}});
+ const restored=createWorkerService({portableImportsEnabled:true});
+ const {configuration}=await restored('workspacePersistence',{action:'importPortable',confirmed:true,blob:archive.blob});
+ for(const [i,doc] of configuration.results.documents.entries()){
+  assert.deepEqual(await restored('statisticalComputation',doc.request),fits[i]);
+ }
 });

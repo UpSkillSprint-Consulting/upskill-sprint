@@ -59,7 +59,7 @@ function sourceRecord(source) {
   const out = {kind: source.kind};
   if(source.doe!==undefined){
     out.doe=source.doe?.version===TAGUCHI_VERSION?normalizeTaguchiDesign(source.doe):
-      source.doe?.version===9?normalizeMixtureDesign(source.doe):normalizeFactorialDesign(source.doe);
+      source.doe?.version===9?normalizeMixtureDesign(source.doe,'face-centroids'):normalizeFactorialDesign(source.doe);
     if(['foldover','axial-augmentation','replication'].includes(out.doe.family)?source.kind!=='derived'||source.parentDatasetId===undefined:source.kind!=='manual')
       fail('INVALID_SOURCE','DOE augmentation requires its pinned source worksheet. Other generated experiments use a manual worksheet source.');
   }

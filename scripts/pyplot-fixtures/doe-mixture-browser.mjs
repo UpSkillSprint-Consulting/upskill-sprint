@@ -28,19 +28,43 @@ export async function checkDoeMixture(browser,origin){
   await setup.getByText('10 planned runs · 10 distinct blends',{exact:true}).waitFor();
   await design.selectOption('extreme-vertices');
   await setup.getByLabel('Design degree',{exact:true}).fill('2');
-  await setup.getByLabel('Component A upper proportion',{exact:true}).fill('.6');
-  await setup.getByLabel('Linear constraints (JSON)',{exact:true}).fill('[{"weights":[0,1,0],"max":0.7}]');
+  await setup.getByLabel('Number of components',{exact:true}).selectOption('4');
+  await setup.getByLabel('Component A lower proportion',{exact:true}).fill('0.1');
+  await setup.getByLabel('Component A upper proportion',{exact:true}).fill('0.65');
+  await setup.getByLabel('Response name',{exact:true}).fill('Edge strength');
   const centroid=setup.getByRole('checkbox',{name:'Include region centroid',exact:true});
   assert.equal(await centroid.isChecked(),false);
-  await setup.getByText('10 planned runs · 10 distinct blends',{exact:true}).waitFor();
+  await setup.getByText('15 planned runs · 15 distinct blends',{exact:true}).waitFor();
   await centroid.check();
-  await setup.getByText('11 planned runs · 11 distinct blends',{exact:true}).waitFor();
+  await setup.getByText('16 planned runs · 16 distinct blends',{exact:true}).waitFor();
   await setup.getByLabel('Experiment name',{exact:true}).fill('Extreme-vertices reference');
   await setup.getByRole('button',{name:'Create mixture worksheet',exact:true}).press('Enter');
   await ui.getByText('Worksheets (1)',{exact:true}).waitFor();
+  const worksheet=ui.locator('#pe-body');
+  await worksheet.locator('[data-pe-position="15"][data-pe-column="11"]').waitFor();
+  const edgeResponses=await worksheet.evaluate(body=>Array.from({length:16},(_,row)=>{
+   const [a,b,c,d]=[7,8,9,10].map(column=>Number(body.querySelector('[data-pe-position="'+row+'"][data-pe-column="'+column+'"]').textContent));
+   return (3*a+4*b+5*c+6*d+.25*b*c).toFixed(8);
+  }));
+  const paste=ui.locator('#pe-paste');
+  await worksheet.locator('[data-pe-position="0"][data-pe-column="11"]').click();
+  await paste.locator('summary').click();
+  await paste.locator('textarea').fill(edgeResponses.join('\n'));
+  await paste.getByRole('button',{name:'Apply paste',exact:true}).click();
+  await page.waitForFunction(()=>document.querySelector('#pe-pin').textContent.includes('v2'));
+  await command('Analyze Mixture Design');
+  const coefficients=result.getByRole('table',{name:'Scheffé coefficients',exact:true});
+  assert.equal(await analysis.getByLabel('Number of components',{exact:true}).inputValue(),'4');
+  await analysis.getByRole('button',{name:'Create Mixture Analysis',exact:true}).press('Enter');
+  await coefficients.waitFor();
+  assert.equal(await coefficients.locator('tbody tr').count(),10);
+  const edgeFit=await coefficients.textContent();
   await command('Create Mixture Design');
   await setup.getByLabel('Experiment name',{exact:true}).fill('Mixture worksheet');
+  await setup.getByLabel('Response name',{exact:true}).fill('Quality');
   await design.selectOption('simplex-centroid');
+  await setup.getByLabel('Number of components',{exact:true}).selectOption('3');
+  await setup.getByLabel('Component A lower proportion',{exact:true}).fill('0');
   await setup.getByLabel('Total mixture amounts (separate with |)',{exact:true}).fill('1 | 2');
   await setup.getByLabel('Worksheet units',{exact:true}).selectOption('amount');
   await setup.getByRole('checkbox',{name:'Randomize within blocks'}).uncheck();
@@ -49,7 +73,6 @@ export async function checkDoeMixture(browser,origin){
   await ui.getByText('Worksheets (2)',{exact:true}).waitFor();
   const response=[10,12,20,23,30,34,17,20,22,24,27,31,23,27];
   await ui.locator('#pe-body [data-pe-position="0"][data-pe-column="10"]').click();
-  const paste=ui.locator('#pe-paste');
   await paste.locator('summary').click();
   await paste.locator('textarea').fill(response.join('\n'));
   await paste.getByRole('button',{name:'Apply paste',exact:true}).click();
@@ -60,7 +83,6 @@ export async function checkDoeMixture(browser,origin){
   assert.equal(await analysis.getByLabel('Worksheet units',{exact:true}).inputValue(),'amount');
   await analysis.getByLabel('Confidence level (%)',{exact:true}).fill('92');
   await analysis.getByRole('button',{name:'Create Mixture Analysis',exact:true}).press('Enter');
-  const coefficients=result.getByRole('table',{name:'Scheffé coefficients',exact:true});
   const chart=result.getByRole('region',{name:'Mixture Analysis chart',exact:true});
   await coefficients.waitFor().catch(async error=>{
    throw new Error('Mixture calculation did not open: '+(await analysis.getByRole('status').allTextContents()).join(' '),{cause:error});
@@ -118,6 +140,10 @@ export async function checkDoeMixture(browser,origin){
   await setup.getByRole('button',{name:'Load selected mixture design',exact:true}).click();
   assert.equal(await design.inputValue(),'extreme-vertices');
   assert.equal(await centroid.isChecked(),true);
-  await setup.getByText('11 planned runs · 11 distinct blends',{exact:true}).waitFor();
+  await setup.getByText('16 planned runs · 16 distinct blends',{exact:true}).waitFor();
+  await close.press('Enter');
+  await ui.locator('.pp-result-tabs').getByRole('tab',{name:/Edge strength/}).press('Enter');
+  await coefficients.waitFor();
+  assert.equal(await coefficients.textContent(),edgeFit);
  }finally{await page.close();}
 }
