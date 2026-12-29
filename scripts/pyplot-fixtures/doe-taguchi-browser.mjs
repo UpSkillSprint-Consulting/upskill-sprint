@@ -36,11 +36,16 @@ export async function checkDoeTaguchi(browser,origin){
   await setup.getByText('48 measurement rows · 4 inner runs per replicate',{exact:true}).waitFor();
   await setup.getByRole('button',{name:'Create Taguchi worksheet',exact:true}).press('Enter');
   await ui.getByText('Worksheets (1)',{exact:true}).waitFor();
+  // The worksheet is listed before its rows arrive.
+  await ui.locator('#pe-body [data-pe-position="47"][data-pe-column="9"]').waitFor({state:'attached'});
   const values=await ui.locator('#pe-body').evaluate(node=>{
    const fetch=(row,column)=>Number(node.querySelector('[data-pe-position="'+row+'"][data-pe-column="'+column+'"]').textContent);
    return Array.from({length:48},(_,i)=>fetch(i,9)*(1+fetch(i,6)+fetch(i,7)+i%5/20)+(fetch(i,8)===1?.35:-.35));
   });
   await ui.locator('#pe-body [data-pe-position="0"][data-pe-column="10"]').click();
+  // A new worksheet opens on its rows; the paste form is in the tools.
+  const showTools=ui.getByRole('button',{name:'Show worksheet tools',exact:true});
+  if(await showTools.isVisible())await showTools.click();
   const paste=ui.locator('#pe-paste');
   await paste.locator('summary').click();await paste.locator('textarea').fill(values.join('\n'));
   await paste.getByRole('button',{name:'Apply paste',exact:true}).click();

@@ -228,7 +228,7 @@ try{
     target.dispatchEvent(new DragEvent('drop',{bubbles:true,cancelable:true,dataTransfer:transfer}));
    },csv);
    await quick.getByRole('status').getByText(/Imported quick\.csv/).waitFor();
-   assert.deepEqual(await page2.evaluate(()=>window.__revealed),['pp-explorer']);
+   assert.deepEqual(await page2.evaluate(()=>window.__revealed),['pe-scroll'],'the import shows its rows and leaves the worksheet tools closed');
    const plotSetup=page2.locator('#pp-scatterplot');
    await plotSetup.getByRole('status').getByText(/quick\.csv/).waitFor();
    assert.ok((await plotSetup.getByLabel('X measurement').textContent()).includes('X'));
@@ -276,7 +276,7 @@ try{
    if(await anyway.count())await anyway.click();
    await page2.waitForFunction(()=>window.__openFileMessage,null,{timeout:20000}).catch(async error=>{throw Error(await message.textContent(),{cause:error});});
    assert.equal(await page2.evaluate(()=>window.__openFileMessage),'Imported 2 worksheets.');
-   assert.deepEqual(await page2.evaluate(()=>window.__revealed),Array(8).fill('pp-explorer'));
+   assert.deepEqual(await page2.evaluate(()=>window.__revealed),Array(8).fill('pe-scroll'));
    const fromExcel=await page2.evaluate(async()=>(await window.__datasetViews.api.list()).datasets
     .filter(d=>d.name.startsWith('multi.xlsx · ')).map(d=>d.source.sheet).sort());
    assert.deepEqual(fromExcel,["It's",'Sales Data']);

@@ -24,7 +24,9 @@
       "Claude reports 1251 tests passed at v1.1; this re-audit revision requires fresh exact-head CI. No owner gate approved."
     ],
     "reaudit_head": "172ff13dbee911c2c11f71f9523d8f31c3b82966",
-    "reaudit_date": "2026-12-29"
+    "reaudit_date": "2026-12-29",
+    "post_reaudit_sync_main_sha": "8b85bd8e5a6dea827276252a8d807e5d09b58776",
+    "post_reaudit_sync_note": "PR #623 merged while v1.2 was being published; incoming 14 paths do not overlap the eight plan PR files. Sync main into the plan branch only; still require ML00 recheck of current source and blockers."
   },
   "canonical_dependency_source": "docs/upskillsprint-plotly/DEPENDENCY_MATRIX.json",
   "package_ids": [
