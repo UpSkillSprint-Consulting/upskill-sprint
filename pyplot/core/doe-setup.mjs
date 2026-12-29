@@ -69,7 +69,7 @@ function labeledFactors(document,field,host,create){
 }
 
 export function createDoeDesignView(config){
- const {document,api,onCreated,canCreate}=config,root=document.getElementById('pp-doe-design');
+ const {document,api,onCreated,canCreate,onDraftChange}=config,root=document.getElementById('pp-doe-design');
  const {field,section,note}=createTestForm(config,{method:'doe-design',name:'Create Design'});
  const form=document.createElement('form');
  const planning=section('Experiment'),title=field('Experiment name','text',null,planning),response=field('Response name','text',null,planning);
@@ -107,7 +107,9 @@ export function createDoeDesignView(config){
  const splitKind=field('Split-plot design','',[['full','Full factorial'],['fraction','Regular fraction']],splitSettings);
  defineInteger(wholeReplicates,1,32,2);defineInteger(subplotReplicates,1,16,1);
  hard.multiple=true;hard.size=4;
- const blocks=field('Block assignment','',[['one','One block'],['replicate','One block per replicate']],design);
+ const blocks=field('Block assignment','',[['one','One block'],['replicate','One block per replicate'],['generated','Block generators']],design);
+ const generatedBlocks=field('Block generators','text',null,design);
+ generatedBlocks.placeholder='ABC or ABC, ABD';
  const randomized=field('Randomize within blocks','checkbox',null,design);randomized.checked=true;
  const seed=field('Random seed','number',null,design);defineInteger(seed,0,0xffffffff,42);
  const planningTools=section('Quick Design and power');
@@ -125,15 +127,16 @@ export function createDoeDesignView(config){
  planActions.className='pp-actions';planActions.append(compare,power);comparison.setAttribute('aria-live','polite');
  planningTools.append(planActions,comparison);
  const loadPlan=makeButton(document,'Load selected worksheet design');
+ const saveDraft=makeButton(document,'Save draft to project'),discardDraft=makeButton(document,'Remove saved draft');
  planning.append(loadPlan);
  const footer=document.createElement('div'),status=document.createElement('p'),create=document.createElement('button');
  const preview=document.createElement('details'),summary=document.createElement('summary'),previewBody=document.createElement('div');
  summary.textContent='Preview run schedule';preview.append(summary,previewBody);
  status.setAttribute('role','status');create.type='submit';create.textContent='Create design worksheet';
  const roots=[planning,levels,design,splitSettings,surfaceSettings,planningTools,note()];
- roots.at(-1).textContent='Centers apply when all factors are continuous. Use zero centers for categorical factors.';
- footer.append(create,status);form.append(...roots,preview,footer);root.append(form);
- let ready=false,session=null,prepared=null,registration=null,saved=null,hardInitialized=false;
+ roots.at(-1).textContent='With categorical factors, each center uses the numeric midpoints and is repeated for every combination of categorical levels.';
+ footer.append(create,saveDraft,discardDraft,status);form.append(...roots,preview,footer);root.append(form);
+ let ready=false,session=null,prepared=null,registration=null,saved=null,hardInitialized=false,draft=null;
  const planningValues=()=>({...Object.fromEntries(Object.entries(planningFields).map(([key,input])=>[key,input.valueAsNumber])),objective:objective.value});
  function recipe(){
   const split=family.value==='split-plot';
@@ -165,13 +168,24 @@ export function createDoeDesignView(config){
   });
   if(split)return normalizeFactorialDesign({...common,version:6,family:'split-plot',factors:selected,generators:terms,
    centersPerBlock:0,hardFactors:[...hard.selectedOptions].map(option=>Number(option.value)),subplotReplicates:subplotReplicates.valueAsNumber});
-  return normalizeFactorialDesign({...common,version:1,factors:selected,generators:terms,centersPerBlock:centers.valueAsNumber,planning:plan});
+  const blockGenerators=blocks.value==='generated'?generatedBlocks.value.toUpperCase().split(',').map(raw=>{
+   const word=raw.trim();
+   if(!/^[A-H]{1,8}$/.test(word)||new Set(word).size!==word.length||[...word].some(value=>value>=letter(selected.length)))
+    throw new Error('Enter distinct factor letters in each block generator, such as ABC.');
+   return [...word].reduce((mask,factor)=>mask|(1<<(factor.charCodeAt(0)-65)),0);
+  }):undefined;
+  return normalizeFactorialDesign({...common,version:1,factors:selected,generators:terms,centersPerBlock:centers.valueAsNumber,planning:plan,blockGenerators});
  }
  function refresh(){
   if(session)return;
   const general=family.value==='general',pb=family.value==='plackett-burman',screening=pb||family.value==='definitive';
   const split=family.value==='split-plot',surface=surfaceFamily(family.value),ccd=family.value==='central-composite';
   limitFactors(count,screening);
+  const allowsGenerated=!general&&!screening&&!split&&!surface;
+  const option=[...blocks.options].find(item=>item.value==='generated');
+  option.hidden=option.disabled=!allowsGenerated;
+  if(!allowsGenerated&&blocks.value==='generated')blocks.value='one';
+  showField(generatedBlocks,allowsGenerated&&blocks.value==='generated');
   for(const [i,factor] of factors.entries()){
    factor.section.hidden=i>=Number(count.value);
    for(const input of [factor.low,factor.high])showField(input,!general&&!factor.section.hidden);
@@ -207,6 +221,7 @@ export function createDoeDesignView(config){
     pb?PB12_RUNS+' screening runs per replicate'+(prepared.foldover?' plus '+PB12_RUNS+' foldover runs':''):
     screening?runs.length/prepared.replicates+' runs per replicate · definitive screening':
     corners+' corners · '+(runs.length-corners)+' centers')+
+    (alias.blockAliases.length?' · '+new Set(runs.map(row=>row.block)).size+' blocks · Resolution with blocks '+alias.resolutionWithBlocks:'')+
     (alias.resolution?' · Resolution '+alias.resolution+' · Defining relation '+alias.relation.slice(1).map(({mask,sign})=>
      (sign<0?'−':'')+Array.from({length:prepared.factors.length},(_,i)=>mask&(1<<i)?letter(i):'').join('')).join(', '):'')+
     (ccd&&!prepared.inscribed&&prepared.alpha>1?' · Axial runs extend beyond the entered levels.':'');
@@ -220,6 +235,8 @@ export function createDoeDesignView(config){
     }
     const note=document.createElement('p');note.textContent='Showing '+Math.min(20,runs.length)+' of '+runs.length+' planned runs.';
     previewBody.append(note,table);
+    if(alias.blockAliases.length)previewBody.append(reportTable(document,'Block confounding',['Block contrast','Factorial terms'],
+     alias.blockAliases.map(({term,aliases})=>[term,aliases.map(item=>(item.sign<0?'−':'')+item.term).join(', ')])));
     if(ccd&&!prepared.inscribed&&prepared.alpha>1){
      const limits=prepared.factors.flatMap(({name,type},i)=>type==='continuous'?[[name,
       Math.min(...runs.map(run=>run.settings[i])).toPrecision(6),Math.max(...runs.map(run=>run.settings[i])).toPrecision(6)]]:[]);
@@ -238,13 +255,16 @@ export function createDoeDesignView(config){
     }
    }
   }catch(error){prepared=null;status.textContent=error.message;}
-  create.disabled=!ready||!prepared;compare.disabled=power.disabled=!ready||!prepared||general||split||surface;
+  saveDraft.disabled=create.disabled=!ready||!prepared;
+  discardDraft.hidden=!draft;
+  compare.disabled=power.disabled=!ready||!prepared||general||split||surface;
  }
  function applyPlan(plan){
   const kind=designFamily(plan);
   family.value=surfaceFamily(kind)?kind:kind==='split-plot'?'split-plot':kind==='general'?'general':kind==='plackett-burman'||kind==='definitive'?kind:plan.generators?.length?'fraction':'full';
   count.value=String(plan.factors.length);title.value=plan.name;response.value=plan.response;
   replicates.value=plan.replicates;centers.value=plan.centersPerBlock??0;blocks.value=plan.blocks;
+  generatedBlocks.value=(plan.blockGenerators??[]).map(mask=>plan.factors.flatMap((_,i)=>mask&(1<<i)?[letter(i)]:[]).join('')).join(', ');
   seed.value=plan.seed;randomized.checked=plan.randomize;foldover.checked=Boolean(plan.foldover);
   generators.value=(plan.generators??[]).map(({mask,sign},i)=>letter(plan.factors.length-plan.generators.length+i)+'='+
     (sign<0?'-':'')+plan.factors.flatMap((_,j)=>mask&(1<<j)?[letter(j)]:[]).join('')).join(', ');
@@ -290,6 +310,12 @@ export function createDoeDesignView(config){
     computed.curve.map(row=>[row.replicates,row.runs,percent(row.power)])));
  });
  loadPlan.addEventListener('click',()=>{if(saved)applyPlan(saved);});
+ saveDraft.addEventListener('click',()=>{
+  if(!prepared)return;
+  draft=prepared;onDraftChange();refresh();
+  status.textContent='Draft saved to this project. Save the project to reopen the draft later.';
+ });
+ discardDraft.addEventListener('click',()=>{draft=null;onDraftChange();refresh();});
  const changed=()=>{comparison.replaceChildren();refresh();};
  form.addEventListener('input',changed);form.addEventListener('change',changed);preview.addEventListener('toggle',refresh);
  form.addEventListener('submit',async event=>{
@@ -305,11 +331,19 @@ export function createDoeDesignView(config){
   try{
    const dataset=await api.register(input,{registrationKey:registration.key,signal:task.signal});
    if(session!==task||!ready)return;
-   registration=null;onCreated(dataset);
+   registration=null;
+   if(draft&&JSON.stringify(draft)===identity){draft=null;onDraftChange();}
+   onCreated(dataset);
   }catch(error){if(session===task)status.textContent=error.message;}
   finally{if(session===task){session=null;for(const input of controls)input.disabled=false;refresh();}}
  });
- return {open(dataset){saved=dataset?.source.doe?.version===9||['foldover','axial-augmentation'].includes(dataset?.source.doe?.family)?null:dataset?.source.doe??null;refresh();},show(state){
+ return {
+  getDraft:()=>draft,restoreDraft(value){draft=value??null;},
+  open(dataset){
+   saved=dataset?.source.doe?.version===9||['foldover','axial-augmentation'].includes(dataset?.source.doe?.family)?null:dataset?.source.doe??null;
+   if(draft)applyPlan(draft);else refresh();
+  },
+  show(state){
   ready=state==='ready';root.hidden=!ready;
   if(!ready){session?.abort();registration=null;}
   refresh();
@@ -427,6 +461,17 @@ export function createFactorialSetup(config){
    const kind=designFamily(recipe);
    family.value=surfaceMode(kind)==='response-surface'?'response-surface':kind==='split-plot'?'split-plot':kind==='general'?'general':kind==='definitive'?'definitive':kind==='plackett-burman'?'screening':'two-level';
    fillHardFactors(hardAssignment,[],[]);
+   const definition=next?.source.factorialDefinition;
+   if(definition){
+    fixedFamily=true;
+    count.value=String(definition.factors.length);response.value=definition.response;
+    block.value=definition.block??'';run.value=definition.run??'';
+    definition.factors.forEach(({column,levels},i)=>{
+     const entry=factors[i];entry.column.value=column;
+     [entry.low.value,entry.high.value]=levels;entry.levels.value=showLevels(levels);
+    });
+    return;
+   }
    if(!recipe)return;
    const byName=name=>columns.find(column=>column.name===name)?.id??'';
    count.value=String(recipe.factors.length);response.value=byName(recipe.response);

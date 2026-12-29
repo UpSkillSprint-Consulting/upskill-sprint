@@ -79,5 +79,5 @@ export function createTestForm({document,api,onResult},{method,name}){
    },
   };
  }
- return {field,section,fieldset,note,fill,start};
+ return {form,field,section,fieldset,note,fill,start};
 }

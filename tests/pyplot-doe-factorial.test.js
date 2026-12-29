@@ -50,7 +50,7 @@ test('Regular fractional generators report signed aliases and reject invalid des
  assert.equal(aliases.resolution,3);
  assert.deepEqual(aliases.terms.find(term=>term.term==='A').aliases,[{term:'BC',sign:-1}]);
  assert.throws(()=>design.factorialSchedule({...fraction,generators:[{mask:1,sign:1}]}),/at least two base factors/);
- assert.throws(()=>design.factorialSchedule({...recipe,factors:[{name:'Temperature',type:'categorical',low:'A',high:'B'},...recipe.factors.slice(1)]}),/needs continuous factors/);
+ assert.throws(()=>design.factorialSchedule({...recipe,factors:recipe.factors.map(({name})=>({name,type:'categorical',low:'A',high:'B'}))}),/at least one continuous factor/);
 });
 
 test('Adjusts factorial effects, curvature and pure error for the packaging reference',async()=>{
@@ -181,4 +181,119 @@ test('A regular fraction reports exact confounding when asked to fit aliased ter
  const adjusted=await run('statisticalComputation',{...request,options:{...request.options,terms:[1,2,4]}});
  assert.equal(adjusted.result.aliases.resolution,3);
  assert.equal(adjusted.result.error.df,4);
+});
+
+test('Minitab ABC blocking and mixed-factor pseudo-centers match the factorial schedule',async()=>{
+ const {factorialSchedule,factorialAliases,factorialWorksheet}=await import('../pyplot/core/doe-design.mjs');
+ const {createWorkerService}=await import('../pyplot/core/worker-service.mjs');
+ const abc={...recipe,replicates:1,centersPerBlock:0,blocks:'generated',blockGenerators:[7]};
+ const {runs}=factorialSchedule(abc);
+ assert.deepEqual(runs.map(({block,codes})=>[block,...codes]),[
+  [1,-1,-1,-1],[1,1,1,-1],[1,1,-1,1],[1,-1,1,1],
+  [2,1,-1,-1],[2,-1,1,-1],[2,-1,-1,1],[2,1,1,1],
+ ]);
+ assert.deepEqual(factorialAliases(abc).blockAliases,[{term:'B1',aliases:[{term:'ABC',sign:1}]}]);
+ assert.equal(factorialAliases(abc).resolutionWithBlocks,4);
+ assert.throws(()=>factorialSchedule({...abc,blockGenerators:[7,7]}),/independent/);
+ assert.throws(()=>factorialSchedule({...abc,generators:[{mask:3,sign:1}]}),/independent/);
+
+ const mixed={...abc,blocks:'one',centersPerBlock:2,factors:[
+  {name:'Temperature',type:'continuous',low:0,high:10},
+  {name:'Catalyst',type:'categorical',low:'absent',high:'present'},
+  {name:'Pressure',type:'continuous',low:.2,high:.3},
+ ]};
+ const schedule=factorialSchedule(mixed).runs;
+ assert.equal(schedule.length,12);
+ assert.deepEqual(schedule.slice(8).map(({point,settings})=>[point,...settings]),[
+  ['Pseudo center',5,'absent',.25],['Pseudo center',5,'present',.25],
+  ['Pseudo center',5,'absent',.25],['Pseudo center',5,'present',.25],
+ ]);
+ const input=factorialWorksheet(mixed);
+ input.rows.forEach((row,i)=>{
+  const {codes:[a,b,c],point}=schedule[i];
+  row[9]=20+2*a+3*b-c+5*(point==='Pseudo center')+(i>=10?.25:0);
+ });
+ const run=createWorkerService(),dataset=run('register',{input}),request=specification(dataset);
+ request.options.factors=mixed.factors.map(({low,high},i)=>({id:dataset.columns[6+i].id,levels:[low,high]}));
+ request.options.prediction=[5,'present',.25];
+ const {result}=await run('statisticalComputation',request);
+ assert.equal(result.used,12);
+ near(result.coefficients.find(term=>term.term==='curvature').estimate,5.125);
+ assert.equal(result.scenario.settings[1],'present');
+ const crossed=factorialSchedule({...mixed,blocks:'generated',blockGenerators:[7]}).runs;
+ assert.equal(crossed.length,16);
+ for(const block of [1,2])assert.deepEqual(crossed.filter(row=>row.block===block&&row.point==='Pseudo center').map(row=>row.settings[1]),
+  ['absent','present','absent','present']);
+});
+
+test('A custom factorial definition attaches to existing column IDs, validates rows and reopens the blocked Minitab fit',async()=>{
+ const {createWorkerService}=await import('../pyplot/core/worker-service.mjs');
+ const run=createWorkerService();
+ const rows=[[10,1,20,3,12.75],[11,1,10,1,8.75],[12,1,20,1,14.75],[13,1,10,3,8.75],
+  [21,2,10,3,9.25],[22,2,20,1,15.25],[23,2,10,1,9.25],[24,2,20,3,13.25]];
+ const dataset=run('register',{input:{name:'Imported design',source:{kind:'csv',filename:'custom.csv'},
+  columns:['Run','Block','Temperature','Speed','Yield'].map(name=>({name,type:'number'})),rows}});
+ const [runId,block,a,b,response]=dataset.columns.map(column=>column.id);
+ const scope={datasetId:dataset.id,version:dataset.version};
+ const definition={response,block,run:runId,factors:[{column:a,levels:[10,20]},{column:b,levels:[1,3]}]};
+ assert.deepEqual(run('doeDefineFactorial',{...scope,definition,action:'preview'}),{corners:8,centers:0,blocks:2,runs:8});
+ assert.throws(()=>run('doeDefineFactorial',{...scope,definition:{...definition,order:runId},action:'apply'}),/one design role/);
+ assert.equal(run('metadata',{datasetId:dataset.id,version:1}).source.factorialDefinition,undefined);
+ const attached=run('doeDefineFactorial',{...scope,definition,action:'apply'});
+ assert.equal(attached.id,dataset.id);
+ assert.equal(attached.version,2);
+ assert.equal(attached.source.filename,'custom.csv');
+ assert.deepEqual(attached.columns,dataset.columns);
+ const request={schemaVersion:1,method:'doe-factorial',methodVersion:1,
+  source:{datasetId:attached.id,version:2,datasetSchemaVersion:attached.schemaVersion,columnId:response},
+  options:{columnIds:[response,a,b,block,runId],factors:[{id:a,levels:[10,20]},{id:b,levels:[1,3]}],
+   blockColumnId:block,runColumnId:runId,order:2}};
+ const fit=await run('statisticalComputation',request);
+ for(const [term,effect] of Object.entries({A:5,B:-1,AB:-1}))near(fit.result.coefficients.find(item=>item.term===term).effect,effect);
+ near(fit.result.coefficients.find(item=>item.term==='block').estimate,-.25);
+ const replay=createWorkerService({portableImportsEnabled:true});
+ const {blob}=await run('workspacePersistence',{action:'capture',confirmed:true,configuration:{}});
+ await replay('workspacePersistence',{action:'importPortable',confirmed:true,blob});
+ assert.deepEqual(await replay('statisticalComputation',request),fit);
+});
+
+test('Experiment release locks its schedule, preserves measured and completed runs and persists revisions and a draft',async()=>{
+ const {createWorkerService}=await import('../pyplot/core/worker-service.mjs');
+ const {factorialWorksheet}=await import('../pyplot/core/doe-design.mjs');
+ const worker=createWorkerService();
+ const design={...recipe,replicates:1,centersPerBlock:0,blocks:'generated',blockGenerators:[7]};
+ const input=factorialWorksheet(design);input.rows[0][9]=40;
+ const dataset=worker('register',{input});
+ const operation=(action,version,more={})=>worker('doeExperiment',{action,datasetId:dataset.id,version,...more});
+ const initial=operation('inspect',1);
+ assert.equal(initial.experiment.state,'Scheduled');
+ assert.equal(initial.remaining,7);
+ const started=operation('start',1);
+ assert.equal(started.source.experiment.state,'In progress');
+ assert.throws(()=>operation('start',1),/changed|rerandomize/);
+ const marked=operation('record',2,{finish:[2]});
+ assert.deepEqual(marked.source.experiment.finished,[2]);
+ const page=version=>worker('explorerPage',{datasetId:dataset.id,version,offset:0,limit:10});
+ const before=await page(3);
+ await assert.rejects(worker('explorerEdit',{datasetId:dataset.id,version:3,rowIndex:0,rowId:before.rows[0].id,columnId:dataset.columns[2].id,value:9}),/locked/);
+ const randomized=await operation('rerandomize',3,{seed:99});
+ const after=await page(4);
+ assert.equal(randomized.source.experiment.seed,99);
+ assert.notDeepEqual(randomized.source.experiment.order,marked.source.experiment.order);
+ assert.deepEqual(randomized.source.experiment.order.slice(0,2),[1,2]);
+ assert.deepEqual(randomized.source.experiment.order.slice(0,4).sort(),[1,2,3,4]);
+ assert.deepEqual(after.rows.map(row=>row.id),before.rows.map(row=>row.id));
+ const recorded=operation('inspect',4);
+ assert.equal(recorded.runs.find(row=>row.id==='R1').hasResponse,true);
+ assert.throws(()=>operation('complete',4),/every run/);
+ operation('record',4,{finish:[1,3,4,5,6,7,8]});
+ const completed=operation('complete',5);
+ assert.equal(completed.source.experiment.state,'Completed');
+ assert.throws(()=>operation('rerandomize',6,{seed:1}),/Start the experiment/);
+ const replay=createWorkerService({portableImportsEnabled:true});
+ const configuration={doeDraft:{...design,name:'Draft 17'}};
+ const {blob}=await worker('workspacePersistence',{action:'capture',confirmed:true,configuration});
+ const opened=await replay('workspacePersistence',{action:'importPortable',confirmed:true,blob});
+ assert.deepEqual(opened.configuration.doeDraft,configuration.doeDraft);
+ assert.deepEqual(replay('doeExperiment',{action:'inspect',datasetId:dataset.id,version:6}).experiment,completed.source.experiment);
 });

@@ -62,6 +62,8 @@ const commands = [
   { id: 'data.prepare-analysis', category: 'Data', label: 'Prepare analysis data', target: 'pp-analysis-data', key: 'a' },
   { id: 'view.theme-gallery', category: 'Tools', label: 'Theme gallery', target: 'pp-theme-gallery', key: 'g' },
   { id: 'stat.doe', category: 'Stat', label: 'Create Factorial Design', icon: 'doe', target: 'pp-doe-design', fragment: 'doe-design' },
+  { id: 'stat.doe-define-factorial', category: 'Stat', label: 'Define Custom Factorial Design', icon: 'doe', target: 'pp-doe-define-factorial', fragment: 'doe-define-factorial' },
+  { id: 'stat.doe-experiment', category: 'Stat', label: 'Manage Factorial Experiment', icon: 'doe', target: 'pp-doe-experiment', fragment: 'doe-experiment' },
   { id: 'stat.doe-mixture-design', category: 'Stat', label: 'Create Mixture Design', icon: 'doe', target: 'pp-doe-mixture-design', fragment: 'doe-mixture-design' },
   { id: 'stat.doe-mixture', category: 'Stat', label: 'Analyze Mixture Design', icon: 'doe', target: 'pp-doe-mixture', plotType: 'doe-mixture', fragment: 'doe-mixture' },
   { id: 'stat.doe-taguchi-design', category: 'Stat', label: 'Create Taguchi Design', icon: 'doe', target: 'pp-doe-taguchi-design', fragment: 'doe-taguchi-design' },

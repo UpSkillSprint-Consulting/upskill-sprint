@@ -40,7 +40,7 @@ export function normalizeFactorialDesign(input){
  if(!input||(input.version!==1&&!screening)||!name(input.name)||!name(input.response)||
     !Array.isArray(input.factors)||!integer(input.factors.length,2,dsd?DSD_MAX_FACTORS:pb?PB12_MAX_FACTORS:8)||
     !integer(input.replicates,1,32)||!integer(input.centersPerBlock,0,64)||
-    !integer(input.seed,0,0xffffffff)||typeof input.randomize!=='boolean'||!['one','replicate'].includes(input.blocks)||
+    !integer(input.seed,0,0xffffffff)||typeof input.randomize!=='boolean'||!['one','replicate',...(input.version===1?['generated']:[])].includes(input.blocks)||
     !Array.isArray(input.generators)||input.generators.length>input.factors.length-2)
   invalid('Check the experiment, factor count, replication and run order settings.');
  if(screening&&(input.generators.length||input.centersPerBlock||typeof input.foldover!=='boolean'||dsd&&input.foldover))
@@ -66,19 +66,33 @@ export function normalizeFactorialDesign(input){
   return Object.freeze({mask:generator.mask,sign:generator.sign});
  });
  if(new Set(generators.map(value=>value.mask)).size!==generators.length)invalid('Choose distinct generator products so that main effects do not coincide.');
- if(input.centersPerBlock&&factors.some(factor=>factor.type!=='continuous'))
-  invalid('This center-point design needs continuous factors. Set centers per block to zero or use numeric factors.');
- if(input.centersPerBlock&&factors.some(({low,high})=>!(low/2+high/2>low&&low/2+high/2<high)))
+ const continuous=factors.filter(factor=>factor.type==='continuous');
+ if(input.centersPerBlock&&!continuous.length)invalid('Center points require at least one continuous factor.');
+ if(input.centersPerBlock&&continuous.some(({low,high})=>!(low/2+high/2>low&&low/2+high/2<high)))
   invalid('A center point must be numerically distinct from both levels.');
- const blockCount=input.blocks==='one'?1:input.replicates;
+ const blockGenerators=input.blocks==='generated'?checkBlockGenerators(input.blockGenerators,factors.length,base,generators):null;
+ const blockCount=blockGenerators?2**blockGenerators.length:input.blocks==='one'?1:input.replicates;
  if(dsd&&factors.some(({type,low,high})=>type==='continuous'&&!(low/2+high/2>low&&low/2+high/2<high)))
   invalid('Each continuous factor needs a distinct midpoint.');
  const baseRuns=dsd?definitiveScreening(factors).length:pb?PB12_RUNS*(input.foldover?2:1):1<<base;
- const runCount=baseRuns*input.replicates+blockCount*input.centersPerBlock;
+ const runCount=baseRuns*input.replicates+blockCount*input.centersPerBlock*2**(factors.length-continuous.length);
  if(runCount>DOE_MAX_RUNS)invalid('The design exceeds the '+DOE_MAX_RUNS+' run limit.');
  return Object.freeze({version:input.version,...(screening?{family:input.family,foldover:input.foldover}:{}),...normalizePlanning(input.planning),
   name:input.name.trim(),response,factors:Object.freeze(factors),generators:Object.freeze(generators),
-  replicates:input.replicates,centersPerBlock:input.centersPerBlock,blocks:input.blocks,seed:input.seed,randomize:input.randomize});
+  replicates:input.replicates,centersPerBlock:input.centersPerBlock,blocks:input.blocks,seed:input.seed,randomize:input.randomize,
+  ...(blockGenerators?{blockGenerators}:{})});
+}
+
+function checkBlockGenerators(words,count,base,generators){
+ if(!Array.isArray(words)||!integer(words.length,1,Math.min(base,5))||words.some(word=>!integer(word,1,(1<<count)-1)))
+  invalid('Enter one to five independent block generators, such as ABC or ABC, ABD.');
+ const span=new Set([0]);
+ for(const word of words){
+  const reduced=generators.reduce((mask,{mask:product},i)=>mask&(1<<(base+i))?mask^product^(1<<(base+i)):mask,word);
+  if(span.has(reduced))invalid('Block generators must be independent of each other and of the treatment defining relation.');
+  for(const value of [...span])span.add(value^reduced);
+ }
+ return Object.freeze([...words]);
 }
 
 function normalizeSurfaceDesign(input){
@@ -130,6 +144,8 @@ function normalizeAxialAugmentation(input){
  const recipe={version:8,family:'axial-augmentation',base,name:input.name.trim(),response:base.response,factors:base.factors,
   alpha,alphaMode:input.alphaMode,axialCenters:input.axialCenters,randomize:input.randomize,seed:input.seed};
  const original=factorialSchedule(base).runs,points=surfacePoints(recipe,{axialOnly:true});
+ const baseOrder=normalizeBaseOrder(input.baseOrder,original.length);
+ if(baseOrder)recipe.baseOrder=baseOrder;
  if(original.length+points.length>DOE_MAX_RUNS)invalid('The augmented design exceeds the '+DOE_MAX_RUNS+' run limit.');
  validateSurfaceSettings(recipe,[...original,...points]);
  return Object.freeze(recipe);
@@ -180,6 +196,12 @@ function normalizeGeneralDesign(input){
   factors:Object.freeze(factors),replicates:input.replicates,blocks:input.blocks,seed:input.seed,randomize:input.randomize});
 }
 
+function normalizeBaseOrder(order,length){
+ if(order===undefined)return undefined;
+ if(!Array.isArray(order)||order.length!==length||new Set(order).size!==length||order.some(value=>!integer(value,1,length)))
+  invalid('The source experiment needs its exact recorded run order.');
+ return Object.freeze([...order]);
+}
 function normalizeFoldover(input){
  if(input.family!=='foldover'||!name(input.name)||!integer(input.seed,0,0xffffffff)||typeof input.randomize!=='boolean'||
     ![1,3].includes(input.base?.version))invalid('Use an existing regular fraction or unfolded Plackett–Burman worksheet.');
@@ -188,10 +210,11 @@ function normalizeFoldover(input){
  if(!Array.isArray(input.flip)||!input.flip.length||new Set(input.flip).size!==input.flip.length||
     input.flip.some(index=>!integer(index,0,factors.length-1)))invalid('Select at least one distinct factor to reverse.');
  const initial=factorialSchedule(base).runs;
- if(initial.length+initial.filter(run=>run.point!=='Center').length>DOE_MAX_RUNS)
+ if(initial.length+initial.filter(run=>!['Center','Pseudo center'].includes(run.point)).length>DOE_MAX_RUNS)
   invalid('The augmented design exceeds the '+DOE_MAX_RUNS+' run limit.');
  return Object.freeze({version:5,family:'foldover',base,flip:Object.freeze([...input.flip].sort((a,b)=>a-b)),name:input.name.trim(),
-  factors,response:base.response,seed:input.seed,randomize:input.randomize});
+  factors,response:base.response,seed:input.seed,randomize:input.randomize,
+  ...(input.baseOrder===undefined?{}:{baseOrder:normalizeBaseOrder(input.baseOrder,initial.length)})});
 }
 
 export function termName(mask,count){
@@ -207,21 +230,31 @@ export function factorialAliases(recipe){
   relation.push(...relation.map(item=>({mask:item.mask^word,sign:item.sign*sign})));
  });
  const resolution=generators.length?Math.min(...relation.slice(1).map(({mask})=>countBits(mask))):null;
- return {resolution,relation,terms:Array.from({length:(1<<factors.length)-1},(_,i)=>({
+ const blockWords=[{mask:0,term:'Block'}];
+ for(const [i,word] of (recipe.blocks==='generated'?recipe.blockGenerators??[]:[]).entries()){
+  const label='B'+(i+1);
+  blockWords.push(...blockWords.map(({mask,term})=>({mask:mask^word,term:term==='Block'?label:term+' × '+label})));
+ }
+ const blockAliases=blockWords.slice(1).map(({mask,term})=>({term,
+  aliases:relation.map(word=>({term:termName(word.mask^mask,factors.length),sign:word.sign})),
+ }));
+ const resolutionWithBlocks=blockAliases.length?Math.min(resolution??Infinity,...blockWords.slice(1)
+  .flatMap(({mask})=>relation.map(word=>1+countBits(mask^word.mask)))):null;
+ return {resolution,relation,blockAliases,resolutionWithBlocks,terms:Array.from({length:(1<<factors.length)-1},(_,i)=>({
   term:termName(i+1,factors.length),
   aliases:relation.slice(1).map(({mask,sign})=>({term:termName((i+1)^mask,factors.length),sign})),
  }))};
 }
 
 // The integer RNG and Fisher–Yates order are part of recipe version 1.
-function seeded(seed){
+export function seeded(seed){
  let state=seed;
  return ()=>{
   state=(Math.imul(state,1664525)+1013904223)>>>0;
   return state/4294967296;
  };
 }
-function reorder(rows,random){
+export function reorder(rows,random){
  for(let i=rows.length-1;i>0;i--){
   const j=Math.floor(random()*(i+1));
   [rows[i],rows[j]]=[rows[j],rows[i]];
@@ -235,7 +268,9 @@ export function factorialSchedule(input){
  const general=recipe.family==='general',dsd=recipe.family==='definitive',base=factors.length-generators.length;
  const screening=dsd?definitiveScreening(factors):recipe.family==='plackett-burman'?plackettBurman12(factors.length):null;
  const count=screening?screening.length:general?factors.reduce((total,factor)=>total*factor.levels.length,1):1<<base;
- const groupCount=blocks==='one'?1:replicates;
+ const blockGenerators=recipe.blockGenerators??[];
+ const groupCount=blockGenerators.length?2**blockGenerators.length:blocks==='one'?1:replicates;
+ const categoricalIndices=factors.flatMap(({type},i)=>type==='categorical'?[i]:[]);
  const groups=Array.from({length:groupCount},()=>[]);
  let standard=0;
  function add(group,replicate,point,codes){
@@ -267,10 +302,18 @@ export function factorialSchedule(input){
     }
     const codes=Array.from({length:base},(_,i)=>corner&(1<<i)?1:-1);
     for(const {mask,sign} of generators)codes.push(codes.slice(0,base).reduce((p,c,i)=>mask&(1<<i)?p*c:p,sign));
-    add(group,rep,'Corner',codes);
+    const assigned=blockGenerators.reduce((block,word,i)=>{
+     const product=codes.reduce((sign,code,j)=>word&(1<<j)?sign*code:sign,1);
+     return product>0?block|(1<<i):block;
+    },0);
+    if(blocks!=='generated'||assigned===group)add(group,rep,'Corner',codes);
    }
   }
-  for(let i=0;i<centersPerBlock;i++)add(group,null,'Center',factors.map(()=>0));
+  for(let i=0;i<centersPerBlock;i++)for(let combination=0;combination<2**categoricalIndices.length;combination++){
+   const codes=factors.map(()=>0);
+   categoricalIndices.forEach((index,bit)=>{codes[index]=combination&(1<<bit)?1:-1;});
+   add(group,null,categoricalIndices.length?'Pseudo center':'Center',codes);
+  }
  }
  if(recipe.randomize){
   const random=seeded(recipe.seed);
@@ -279,9 +322,13 @@ export function factorialSchedule(input){
  return {recipe,runs:groups.flat().map((row,i)=>({...row,order:i+1}))};
 }
 
+export function sourceSchedule(recipe,order){
+ const {runs}=factorialSchedule(recipe);
+ return order?runs.map(run=>({...run,order:order[run.standard-1]})):runs;
+}
 function surfaceSchedule(recipe){
  const augmented=recipe.family==='axial-augmentation';
- const initial=augmented?factorialSchedule(recipe.base).runs.map(row=>({...row,stage:'Factorial'})):[];
+ const initial=augmented?sourceSchedule(recipe.base,recipe.baseOrder).map(row=>({...row,stage:'Factorial'})):[];
  const points=surfacePoints(recipe,{axialOnly:augmented}),blockCount=recipe.blocks==='replicate'?recipe.replicates:1;
  const blocks=new Map(),random=seeded(recipe.seed);
  let standard=initial.length;
@@ -331,9 +378,9 @@ function splitPlotSchedule(recipe){
 }
 
 function foldoverSchedule(recipe){
- const initial=factorialSchedule(recipe.base).runs,flipped=new Set(recipe.flip);
+ const initial=sourceSchedule(recipe.base,recipe.baseOrder),flipped=new Set(recipe.flip);
  const blocks=new Map(),random=seeded(recipe.seed);
- for(const run of initial.filter(run=>run.point!=='Center').sort((a,b)=>a.standard-b.standard)){
+ for(const run of initial.filter(run=>!['Center','Pseudo center'].includes(run.point)).sort((a,b)=>a.standard-b.standard)){
   const codes=run.codes.map((value,i)=>flipped.has(i)?-value:value);
   const settings=recipe.factors.map(({low,high},i)=>codes[i]>0?high:low);
   if(!blocks.has(run.block))blocks.set(run.block,[]);

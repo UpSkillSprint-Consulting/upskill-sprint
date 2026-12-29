@@ -5,6 +5,7 @@ import {createExplorerView} from './explorer-view.mjs';
 import {createMixtureDesignView} from './doe-mixture-setup.mjs';
 import {createTaguchiDesignView} from './doe-taguchi-setup.mjs';
 import {createDoeDesignView,createDoeFoldoverView} from './doe-setup.mjs';
+import {createCustomFactorialView,createExperimentView} from './doe-experiment-view.mjs';
 import {createDatasetManagerView} from './dataset-manager-view.mjs';
 import {createWorkspaceOperationManager} from './workspace-operation-manager.mjs';
 import {createProfileView} from './profile-view.mjs';
@@ -54,7 +55,7 @@ export function createManagedDatasetViews({document,request,cloud,onOperationCha
    if(explorer.getWorkspaceState()?.datasetPin.datasetId===deleted)explorer.adopt(null);
   }
   if(refreshAfter.has(operation)||operation==='transform'&&args.action==='execute'||operation==='manageDatasets'&&['select','delete'].includes(args.action))manager.refresh();
-  if(changedOperations.has(operation)||operation==='validationRevision'&&args.apply&&result?.dataset||
+  if(changedOperations.has(operation)||(['doeExperiment','doeDefineFactorial'].includes(operation)&&result?.id)||operation==='validationRevision'&&args.apply&&result?.dataset||
      operation==='transform'&&args.action==='execute'||operation==='manageDatasets'&&changedDatasetActions.has(args.action))changed();
   return result;
  }});
@@ -197,10 +198,14 @@ export function createManagedDatasetViews({document,request,cloud,onOperationCha
  }
  const fillSelected=createSelectedColumns(explorer.getSelectedColumns);
  const manager=createDatasetManagerView({document,api,explorer,onReveal,onWorkspaceChange(workspace){onWorkspaceChange?.(workspace);resultView?.datasets(workspace);}});
- const doeDesign=createDoeDesignView({document,api,canCreate:explorer.canSwitch,onCreated(dataset){
+ const doeDesign=createDoeDesignView({document,api,canCreate:explorer.canSwitch,onDraftChange:changed,onCreated(dataset){
   resultSurface?.closeSetup(document.getElementById('pp-doe-design'));
   manager.select({id:dataset.id,version:dataset.version},'explorer');
  }});
+ const doeWorksheetConfig={document,api,canUpdate:explorer.canSwitch,onUpdated(dataset){
+  manager.select({id:dataset.id,version:dataset.version},'explorer');
+ }};
+ const customFactorial=createCustomFactorialView(doeWorksheetConfig),experiment=createExperimentView(doeWorksheetConfig);
  const doeFoldover=createDoeFoldoverView({document,api,canCreate:explorer.canSwitch,onCreated(dataset){
   resultSurface?.closeSetup(document.getElementById('pp-doe-foldover'));
   manager.select({id:dataset.id,version:dataset.version},'explorer');
@@ -217,19 +222,19 @@ export function createManagedDatasetViews({document,request,cloud,onOperationCha
   resultSurface?.closeSetup(document.getElementById('pp-doe-taguchi-design'));
   manager.select({id:dataset.id,version:dataset.version},'explorer');
  }});
- const datasetViews=[profile,transform,selector,analysis,explorer,manager,scatterplot,probabilityWorkspace,doeDesign,doeFoldover,doeAxial,mixtureDesign,taguchiDesign,...plotSetups.values()];
+ const datasetViews=[profile,transform,selector,analysis,explorer,manager,scatterplot,probabilityWorkspace,doeDesign,customFactorial,experiment,doeFoldover,doeAxial,mixtureDesign,taguchiDesign,...plotSetups.values()];
  const persistence=createWorkspacePersistenceView({
   document,api,cloud,onNameChange:onWorkspaceName,onSaveState,canReplace:explorer.canSwitch,
   setReplacing(replacing){
    for(const id of ['pp-statistical-profile','pp-transformation','pp-variable-selector','pp-analysis-data',
-    'pp-explorer','pp-dataset-manager','pyplot-import-wizard','pp-scatterplot','pp-doe-design','pp-doe-foldover','pp-doe-axial','pp-doe-mixture-design','pp-doe-taguchi-design',probabilityWorkspace.root.id,...Array.from(plotSetups.values(),view=>view.root.id)]){
+    'pp-explorer','pp-dataset-manager','pyplot-import-wizard','pp-scatterplot','pp-doe-design','pp-doe-define-factorial','pp-doe-experiment','pp-doe-foldover','pp-doe-axial','pp-doe-mixture-design','pp-doe-taguchi-design',probabilityWorkspace.root.id,...Array.from(plotSetups.values(),view=>view.root.id)]){
     const view=document.getElementById(id);
     if(view)view.inert=replacing;
    }
    for(const area of [resultSurface?.root,resultSurface?.tabHost])if(area)area.inert=replacing;
   },
   captureConfiguration:()=>({explorer:explorer.getWorkspaceState(),selector:selector.getConfirmed()??analyses.at(-1)?.specification??null,provider:analysis.getWorkspaceState(),
-   ...(analyses.length?{analyses}:{}),
+   ...(analyses.length?{analyses}:{}),...(doeDesign.getDraft()?{doeDraft:doeDesign.getDraft()}:{}),
    ...(resultView?{results:resultView.capture(resultSurface.captureLayout())}:{})}),
   async applyConfiguration(result,current){
    onAnalysisDismiss(false);
@@ -244,6 +249,7 @@ export function createManagedDatasetViews({document,request,cloud,onOperationCha
     explorer.restoreWorkspaceState(result.configuration?.explorer??null);
     for(const view of datasetViews)view.show('ready');
     const configuration=result.configuration;
+    doeDesign.restoreDraft(configuration?.doeDraft);
     await selector.restoreWorkspaceState(configuration?.selector??configuration?.provider?.selection??analyses.at(-1)?.specification);
     if(current()){
      analysis.restoreWorkspaceState(configuration?.provider);
@@ -259,6 +265,8 @@ export function createManagedDatasetViews({document,request,cloud,onOperationCha
    const {id,plotType}=command;
    if(plotType||id==='stat.profile')resultView?.dismissPlotSetup();
    if(id==='stat.doe')doeDesign.open(activeDataset);
+   else if(id==='stat.doe-define-factorial')customFactorial.open(activeDataset);
+   else if(id==='stat.doe-experiment')experiment.open(activeDataset);
    else if(id==='stat.doe-mixture-design')mixtureDesign.open(activeDataset);
    else if(id==='stat.doe-taguchi-design')taguchiDesign.open(activeDataset);
    else if(id==='stat.doe-axial')doeAxial.open(activeDataset);

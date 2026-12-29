@@ -1,5 +1,6 @@
 import {DatasetRegistry,datasetReader,matchesRegistration,selectAnalysisData,DataError} from './dataset.mjs';
 import {prepareWorksheetFoldover} from './doe-foldover.mjs';
+import {inspectFactorialDefinition,prepareExperiment} from './doe-experiment.mjs';
 import {createDataAccess} from './data-access.mjs';
 import {createExplorerData} from './explorer-data.mjs';
 import {createValidationService} from './validation-service.mjs';
@@ -70,6 +71,34 @@ function registryDispatch(registry){
  }
  return function dispatch(operation,args={},signal,onProgress,beforeCommit) {
   switch(operation) {
+   case 'doeExperiment':
+   case 'doeDefineFactorial': {
+    const {datasetId,version,action}=args;
+    const dataset=registry.get(datasetId,version),reader=datasetReader(dataset);
+    if(signal?.aborted)throw new DataError('ABORTED','DOE operation cancelled');
+    let changes;
+    if(operation==='doeDefineFactorial'){
+     if(dataset.source.doe||!['preview','apply'].includes(action))
+      throw new DataError('INVALID_DOE_DESIGN','Select an existing worksheet without a generated design.');
+     const {definition,preview}=inspectFactorialDefinition(dataset,reader,args.definition);
+     if(action==='preview')return preview;
+     changes={factorialDefinition:definition};
+    }else{
+     const result=prepareExperiment(dataset,registry.get(datasetId,1),reader,datasetReader(registry.get(datasetId,1)),args);
+     if(action==='inspect')return result;
+     if(result.rankValues){
+      return registry.reviseStructure(datasetId,version,{change:{rewrite:{columns:[2]}},
+       read:row=>result.rankValues[row],experiment:result.experiment},{signal,beforeCommit}).then(summary);
+     }
+     changes={experiment:result.experiment};
+    }
+    const prepared=registry.prepareMetadata(datasetId,version,{},changes);
+    const commit=()=>{
+     if(signal?.aborted)throw new DataError('ABORTED','DOE operation cancelled before commit');
+     return summary(registry.commitMetadata(prepared));
+    };
+    return beforeCommit?beforeCommit().then(commit):commit();
+   }
    case 'doeAxial':
    case 'doeFoldover': {
     const {action,datasetId,version,registrationKey}=args;

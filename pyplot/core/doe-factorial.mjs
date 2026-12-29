@@ -7,6 +7,7 @@ import {PB12_MAX_FACTORS,screeningAliasCorrelations} from './doe-screening.mjs';
 import {computeDoeLikelihood,dispersionMode,doeResponseColumns,normalizeDoeResponse,readDoeResponse,summarizeDoeDispersion} from './doe-response.mjs';
 import {surfaceCode,surfaceFamily,surfaceGrid,surfaceMode,surfacePredictionSupport} from './doe-surface.mjs';
 import {computeSplitPlot} from './doe-split-plot.mjs';
+import {inspectFactorialDefinition,isFactorialCenter} from './doe-experiment.mjs';
 import {leastSquares} from './two-way-anova-model.mjs';
 import {fTail} from './anova-distributions.mjs';
 import {studentCritical,studentTail} from './scatter-fit-intervals.mjs';
@@ -177,6 +178,16 @@ export async function computeFactorial(dataset,request,{signal,onProgress,origin
   createObservationValidator(column,column.validationPolicy??dataset.validationPolicy,reader.storedType(index)));
  const recipe=dataset.source.doe;
  if(recipe?.version===9)invalid('Open Mixture Analysis for this worksheet.');
+ const definition=dataset.source.factorialDefinition;
+ if(definition){
+  if(general||screening||definitive||surface||split||columns.response.column.id!==definition.response||
+     (columns.block?.column.id??null)!==definition.block||(columns.run?.column.id??null)!==definition.run||
+     options.factors.length!==definition.factors.length||options.factors.some(({id,levels},i)=>
+      id!==definition.factors[i].column||levels.some((value,j)=>value!==definition.factors[i].levels[j])))
+   invalid('Use the declared response, factors, run ID and block for this custom factorial design.');
+  inspectFactorialDefinition(dataset,reader,definition);
+ }
+ const customOrder=definition?.order?dataset.columns.findIndex(column=>column.id===definition.order):-1;
  const schedule=recipe?factorialSchedule(recipe):null;
  const known=schedule&&new Map(schedule.runs.map(run=>[run.id,run]));
  const expectedRows=schedule&&datasetReader(original);
@@ -214,7 +225,7 @@ export async function computeFactorial(dataset,request,{signal,onProgress,origin
    invalid('Run '+(row+1)+' needs a unique run ID and a nonblank block.');
   runIds.add(run);
   const codes=coding(settings,options.factors,general,surface);
-  const center=!general&&codes.every(code=>code===0);
+  const center=!general&&isFactorialCenter(codes,options.factors);
   if(codes.some(code=>code===null)||!surface&&!general&&!definitive&&(!center||screening||split)&&codes.includes(0))
    invalid(general?'Run '+(row+1)+' contains an undeclared factor level.':
     'Run '+(row+1)+' is neither a two-level corner nor an all-factor center point.');
@@ -229,7 +240,11 @@ export async function computeFactorial(dataset,request,{signal,onProgress,origin
    plotSettings.set(key,assignment);subplotIds.add(subKey);
   }
   const value=reader.value(row,columns.response.index);
-  const provenance={row:row+1,run,order:planned?.order??row+1,block,center,codes,settings,...(split?{wholePlot,subplot}:{})};
+  const released=planned&&dataset.source.experiment?.order[planned.standard-1];
+  if(released!==undefined&&released!==null&&reader.value(row,2)!==released)
+   invalid('Restore the recorded run order before analyzing the experiment.');
+  const order=released??planned?.order??(customOrder>=0?reader.value(row,customOrder):row+1);
+  const provenance={row:row+1,run,order,block,center,codes,settings,...(split?{wholePlot,subplot}:{})};
   if(likelihood){
    const extras=columns.additional.map(item=>reader.value(row,item.index));
    const valid=[value,...extras].map((cell,i)=>responseChecks[i](cell).state==='valid');
@@ -268,7 +283,7 @@ export async function computeFactorial(dataset,request,{signal,onProgress,origin
  const supportsCenter=rows.some(row=>row.center);
  const surfaceSupport=surface?surfacePredictionSupport(rows,options.factors,recipe):null;
  const supported=codes=>!codes.includes(null)&&(surface?surfaceSupport.contains(codes):
-  general||definitive||!codes.includes(0)||supportsCenter&&codes.every(code=>code===0));
+  general||definitive||!codes.includes(0)||supportsCenter&&isFactorialCenter(codes,options.factors));
  const publishPredictor=(line,predict)=>{
   onPredictor?.({points:rows.map(row=>row.settings),predict(settings,intervals){
    const codes=coding(settings,options.factors,general,surface);
@@ -287,14 +302,14 @@ export async function computeFactorial(dataset,request,{signal,onProgress,origin
    aliases:recipe?.generators.length?factorialAliases(recipe):null}};
  }
  const matrix=rows.map(row=>terms.flatMap(term=>term.values(row)));
- const averageLine=codes=>terms.flatMap(term=>term.key==='block'?Array(term.width).fill(0):term.values({codes,center:codes.every(value=>value===0)}));
+ const averageLine=codes=>terms.flatMap(term=>term.key==='block'?Array(term.width).fill(0):term.values({codes,center:isFactorialCenter(codes,options.factors)}));
  const support=surfaceSupport;
  const grid=(evaluate,points=rows)=>options.surfaceView?surfaceGrid(options.surfaceView,options.factors,points,support,evaluate):null;
  if(likelihood){
   let scenario=null;
   if(options.prediction){
    const settings=options.prediction,codes=coding(settings,options.factors,general,surface);
-   if(codes.includes(null)||!surface&&!general&&!definitive&&codes.includes(0)&&(!codes.every(value=>value===0)||!rows.some(row=>row.center)))
+   if(codes.includes(null)||!surface&&!general&&!definitive&&codes.includes(0)&&(!isFactorialCenter(codes,options.factors)||!supportsCenter))
     invalid('Predict at declared factor levels or a supported center from the fit.');
    scenario={settings,line:averageLine(codes),...(surface?{outside:!support.contains(codes)}:{})};
   }
@@ -304,7 +319,7 @@ export async function computeFactorial(dataset,request,{signal,onProgress,origin
    return 1/(1+Math.exp(-eta));
   };
   return {schemaVersion:1,request,result:{...result,mode,sourceUsed:inputRows.length,plannedRuns:dataset.rowCount,excluded,
-   response:columns.response.column.name,...(surface?{responseSurface:true,surfaceGrid:grid(evaluated,result.diagnostics)}:{}),measurementGroups:dispersion?groups:null,
+   response:columns.response.column.name,...(recipe?.blockGenerators?{aliases:factorialAliases(recipe)}:{}),...(surface?{responseSurface:true,surfaceGrid:grid(evaluated,result.diagnostics)}:{}),measurementGroups:dispersion?groups:null,
    factors:columns.factors.map(({column},i)=>({name:column.name,levels:options.factors[i].levels}))}};
  }
  const grand=rows.reduce((total,row)=>total+row.value,0)/rows.length;
@@ -381,7 +396,7 @@ export async function computeFactorial(dataset,request,{signal,onProgress,origin
  if(onPredictor)publishPredictor(averageLine,predictLine);
  const predict=(settings,values=coding(settings,options.factors,general,surface))=>{
   if(values.some(value=>value===null))return null;
-  const center=!general&&values.every(value=>value===0);
+  const center=!general&&isFactorialCenter(values,options.factors);
   if(!surface&&!general&&!definitive&&!center&&values.includes(0))return null;
   if(!surface&&center&&!definitive&&!rows.some(row=>row.center))return null;
   // Sum-to-zero block contrasts make zero the equally weighted block average.

@@ -187,6 +187,9 @@ export function renderFactorial(document,host,data,graph,onReady,onError,onRow){
  if(slice.summary)tables.push(slice.summary);
  if(result.means.length)tables.push({caption:'Fitted main-effect means',headers:['Factor','Level','Fitted mean','CI lower','CI upper'],
   rows:result.means.map(item=>[item.factor,item.level,shown(item.estimate),shown(item.lower),shown(item.upper)])});
+ if(result.aliases?.blockAliases?.length)tables.push({caption:'Block confounding · resolution '+result.aliases.resolutionWithBlocks,
+  headers:['Block contrast','Confounded factorial terms'],rows:result.aliases.blockAliases.map(({term,aliases})=>
+   [term,aliases.map(alias=>(alias.sign<0?'−':'+')+alias.term).join(' ')])});
  if(result.screeningAliases?.length)tables.push({caption:'Screening partial aliases among eligible runs',
   headers:['Term','Compared term','Correlation'],rows:result.screeningAliases.map(({first,second,correlation})=>[first,second,shown(correlation)])});
  if(result.aliases?.resolution)tables.push({caption:'Defining aliases',headers:['Term','Aliases'],

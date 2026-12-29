@@ -21,7 +21,7 @@ import {TAGUCHI} from './doe-taguchi-design.mjs';
 import {taguchiColumns} from './doe-taguchi.mjs';
 import {OPTIMAL,optimalColumns} from './doe-optimal.mjs';
 import {OPTIMIZER,optimizerColumns} from './doe-optimizer.mjs';
-import {FACTORIAL} from './doe-design.mjs';
+import {FACTORIAL,normalizeFactorialDesign} from './doe-design.mjs';
 import {factorialColumns} from './doe-factorial.mjs';
 import {ONE_WAY_ANOVA,oneWayAnovaColumns} from './one-way-anova.mjs';
 import {ONE_SAMPLE_T,oneSampleTColumns} from './one-sample-t.mjs';
@@ -103,7 +103,7 @@ const configurationFamilies={
  provider:{normalize:providerConfiguration,pin:configuration=>configuration.selection.datasetPin}
 };
 const configurationFamilyEntries=Object.entries(configurationFamilies);
-const configurationFamilyKeys=[...Object.keys(configurationFamilies),'results','analyses'];
+const configurationFamilyKeys=[...Object.keys(configurationFamilies),'results','analyses','doeDraft'];
 function savedAnalyses(entries,registry){
  if(!Array.isArray(entries)||entries.length>MAX_SAVED_ANALYSES)
   fail('INVALID_WORKSPACE_CONFIGURATION','A workspace can keep up to '+MAX_SAVED_ANALYSES+' analysis configurations');
@@ -123,6 +123,11 @@ function validateConfiguration(input,registry){
  const validated=Object.fromEntries(configurationFamilyEntries.map(([family,{normalize}])=>[
   family,config[family]?normalize(config[family],registry):null
  ]));
+ if(config.doeDraft!=null){
+  if(![1,2,3,4,6,7].includes(config.doeDraft.version))
+   fail('INVALID_WORKSPACE_CONFIGURATION','Choose a supported factorial design draft.');
+  validated.doeDraft=normalizeFactorialDesign(config.doeDraft);
+ }
  if(config.results!=null)validated.results=normalizeResultWorkspace(config.results,
   request=>validateStatisticalProfileRequest(request,registry),(request,snapshot)=>validateHistogramSource(request,snapshot,registry),
   request=>validateScatterSource(request,registry.get(request.source.datasetId,request.source.version)),
