@@ -542,6 +542,1106 @@
       "evidence": [
         "specialistFoundationAudit"
       ]
+    },
+    {
+      "id": "ML00",
+      "workstream": "ml-studio",
+      "stage": "R0",
+      "title": "Reconcile main and roadmap; approve scope",
+      "ownerRole": "I",
+      "requires": [],
+      "status": "proposed",
+      "acceptance": "Pin main, all open PR paths, exact current phase blockers, ownership, approval and work package claims; refresh this plan without altering existing verified statuses. Establish the exact-head PR claim label/lease and record hot paths from actual merge history. Produce one blocker ledger for all transitive prerequisites of ML-GATE-P6 and ML-GATE-P9: ID, status, actual evidence/head and accountable owner, disposition/impact, signed owner approval or precise separately reviewed proposed exception. Unresolved blockers remain blocking; this revision approves no exception. Reconcile reservation patterns with current checkout and explicitly declare genuinely new shared paths.",
+      "writeGlobs": [
+        "docs/upskillsprint-plotly/PyPlot_ML_Studio_Master_Implementation_Plan.md",
+        "docs/upskillsprint-plotly/PyPlot_ML_Studio_Execution_Register.json",
+        "docs/upskillsprint-plotly/PyPlot_ML_Studio_Audit_Remediation.md",
+        "docs/upskillsprint-plotly/ROADMAP.md",
+        "docs/upskillsprint-plotly/DEPENDENCY_MATRIX.json",
+        "docs/upskillsprint-plotly/MASTER_REQUIREMENTS.json",
+        "docs/upskillsprint-plotly/STATISTICAL_TOOL_REGISTRY.json",
+        "tests/pyplot-ml-plan-register.test.js"
+      ],
+      "sharedWriteReservations": [
+        "docs/upskillsprint-plotly/PyPlot_ML_Studio_Master_Implementation_Plan.md",
+        "docs/upskillsprint-plotly/PyPlot_ML_Studio_Execution_Register.json",
+        "docs/upskillsprint-plotly/PyPlot_ML_Studio_Audit_Remediation.md",
+        "docs/upskillsprint-plotly/ROADMAP.md",
+        "docs/upskillsprint-plotly/DEPENDENCY_MATRIX.json",
+        "docs/upskillsprint-plotly/MASTER_REQUIREMENTS.json",
+        "docs/upskillsprint-plotly/STATISTICAL_TOOL_REGISTRY.json"
+      ],
+      "evidence": [
+        "mlStudioPlan",
+        "mlStudioRemediation",
+        "mlStudioExecution"
+      ]
+    },
+    {
+      "id": "ML-GATE-R1",
+      "workstream": "ml-studio",
+      "stage": "R0",
+      "title": "Authorize isolated synthetic spike",
+      "ownerRole": "Owner",
+      "requires": [
+        "ML00"
+      ],
+      "status": "proposed",
+      "acceptance": "Owner records narrowly scoped prototype authorization, no production route, real user data, deployment or Phase 6/9 bypass.",
+      "writeGlobs": [],
+      "sharedWriteReservations": [],
+      "evidence": [
+        "mlStudioPlan",
+        "mlStudioRemediation",
+        "mlStudioExecution"
+      ]
+    },
+    {
+      "id": "ML02",
+      "workstream": "ml-studio",
+      "stage": "R1",
+      "title": "Runtime and capacity qualification spike",
+      "ownerRole": "A",
+      "requires": [
+        "ML-GATE-R1"
+      ],
+      "status": "proposed",
+      "acceptance": "On real Chromium and WebKit local immutable assets, qualify separate worker, CSP, package compatibility, cancellation, warm reuse, memory and performance scenarios; record exact runtime hashes and unsupported paths. No production code exposure. All synthetic prototype files remain under scripts/pyplot-ml-experiments/runtime/ (excluded by the actual public staging function); no production assets or route. Verify staging copies none.",
+      "writeGlobs": [
+        "scripts/pyplot-ml-experiments/runtime/**",
+        "scripts/benchmark-pyplot-ml-runtime.mjs",
+        "tests/pyplot-ml-runtime-spike*.test.js"
+      ],
+      "sharedWriteReservations": [],
+      "evidence": [
+        "mlStudioPlan",
+        "mlStudioRemediation",
+        "mlStudioExecution"
+      ]
+    },
+    {
+      "id": "ML03",
+      "workstream": "ml-studio",
+      "stage": "R1",
+      "title": "Structured pipeline UX prototype",
+      "ownerRole": "B",
+      "requires": [
+        "ML-GATE-R1"
+      ],
+      "status": "proposed",
+      "acceptance": "Synthetic-only keyboard/mobile prototype supports ordered numeric/categorical lanes, feature stage and model, inspector and experiment sections; no live results or production entry. All synthetic prototype files remain under scripts/pyplot-ml-experiments/ux/ (excluded by the actual public staging function); no production assets or route. Verify staging copies none.",
+      "writeGlobs": [
+        "scripts/pyplot-ml-experiments/ux/**",
+        "tests/pyplot-ml-ux-prototype*.test.js"
+      ],
+      "sharedWriteReservations": [],
+      "evidence": [
+        "mlStudioPlan",
+        "mlStudioRemediation",
+        "mlStudioExecution"
+      ]
+    },
+    {
+      "id": "ML-GATE-P6",
+      "workstream": "ml-studio",
+      "stage": "R2a",
+      "title": "Authorize production runtime foundation",
+      "ownerRole": "Owner",
+      "requires": [
+        "ML02",
+        "phase-2B",
+        "phase-5"
+      ],
+      "status": "proposed",
+      "acceptance": "Owner records Phase 6 entry prerequisites and qualified runtime scope; blockers prevent production foundation unless explicitly revised via separately reviewed canonical change control. Require ML00 transitive blocker dispositions and current independent evidence; if an exception is sought, it must be an owner-signed limited matrix/roadmap change, never an annotation that silently bypasses dependencies.",
+      "writeGlobs": [],
+      "sharedWriteReservations": [],
+      "evidence": [
+        "mlStudioPlan",
+        "mlStudioRemediation",
+        "mlStudioExecution"
+      ]
+    },
+    {
+      "id": "ML01",
+      "workstream": "ml-studio",
+      "stage": "R2a",
+      "title": "Freeze minimal ML runtime and schema contracts",
+      "ownerRole": "I",
+      "requires": [
+        "ML-GATE-P6",
+        "ML03"
+      ],
+      "status": "proposed",
+      "acceptance": "Versioned typed dataset, roles, request/result, cancellation, capabilities, split and ledger contracts backed by actual R1 fixtures; explicit unsupported inputs, size bounds and migration/compatibility rules; no future catalog freeze.",
+      "writeGlobs": [
+        "pyplot/core/ml/contracts/**",
+        "tests/pyplot-ml-contract*.test.js",
+        "tests/fixtures/pyplot-reference/ml/contracts/**"
+      ],
+      "sharedWriteReservations": [],
+      "evidence": [
+        "mlStudioPlan",
+        "mlStudioRemediation",
+        "mlStudioExecution"
+      ]
+    },
+    {
+      "id": "ML04",
+      "workstream": "ml-studio",
+      "stage": "R2b",
+      "title": "Session-owned worker and security foundation",
+      "ownerRole": "I",
+      "requires": [
+        "ML01"
+      ],
+      "status": "proposed",
+      "acceptance": "Separate persistent ML job lane, queue, cooperative/forced cancellation, timeout, memory/dataset ownership, revocation/epoch/cleanup, immutable asset integrity and measured runtime budgets; report-only then enforced CSP on app and worker prior to exposure. Implement path-claim CI validation and real-browser trigger coverage, ensure test assets excluded from public staging; validate unclaimed-write/overlap rejection. Own real-worker minimal Ridge reference probe (synthetic typed columns, fixed split, pinned CPython expected predictions/metrics/tolerance, browser fixture in tests/fixtures/pyplot-reference/ml/runtime/ridge-probe.json and tests/pyplot-ml-runtime-probe.test.js); this is a contract adapter probe, not the ML08 training feature. Publish asset/security/runtime evidence, including staging exclusion. Adopt exact reservation claims only for files actually touched.",
+      "writeGlobs": [
+        "pyplot/core/ml/runtime/**",
+        "scripts/pyplot-ml-runtime-*.mjs",
+        "tests/pyplot-ml-runtime*.test.js",
+        "tests/fixtures/pyplot-reference/ml/runtime/**",
+        "netlify.toml",
+        ".github/workflows/**",
+        "scripts/pyplot-shell-browser.mjs",
+        "docs/upskillsprint-plotly/WORKSPACE_INVENTORY.json",
+        "pyplot/core/session.mjs",
+        "pyplot/access.js",
+        "pyplot/index.html",
+        "package.json",
+        "package-lock.json",
+        "vendor/**",
+        "scripts/stage-public-site.mjs",
+        "scripts/build-*.mjs"
+      ],
+      "sharedWriteReservations": [
+        "netlify.toml",
+        ".github/workflows/**",
+        "scripts/pyplot-shell-browser.mjs",
+        "docs/upskillsprint-plotly/WORKSPACE_INVENTORY.json",
+        "pyplot/core/session.mjs",
+        "pyplot/access.js",
+        "pyplot/index.html",
+        "package.json",
+        "package-lock.json",
+        "vendor/**",
+        "scripts/stage-public-site.mjs",
+        "scripts/build-*.mjs"
+      ],
+      "evidence": [
+        "mlStudioPlan",
+        "mlStudioRemediation",
+        "mlStudioExecution"
+      ]
+    },
+    {
+      "id": "ML-GATE-P9",
+      "workstream": "ml-studio",
+      "stage": "R2b",
+      "title": "Authorize Phase 9 production integration",
+      "ownerRole": "Owner",
+      "requires": [
+        "ML04",
+        "phase-6",
+        "phase-7",
+        "phase-8"
+      ],
+      "status": "proposed",
+      "acceptance": "Owner records existing Phase 9 entry prerequisites and any consumer/external/activation blockers; no phase-9-exit dependency; no implicit exception. Require ML00/revalidated phase blocker ledger and explicit evidence/owner decisions; no unsigned exception or blanket approval.",
+      "writeGlobs": [],
+      "sharedWriteReservations": [],
+      "evidence": [
+        "mlStudioPlan",
+        "mlStudioRemediation",
+        "mlStudioExecution"
+      ]
+    },
+    {
+      "id": "ML06",
+      "workstream": "ml-studio",
+      "stage": "R2b",
+      "title": "Shared integration seams and frozen experiment ledger",
+      "ownerRole": "I",
+      "requires": [
+        "ML-GATE-P9"
+      ],
+      "status": "proposed",
+      "acceptance": "Implement bounded typed columnar projection, row identity and split planner reuse, immutable evaluation ledger and snapshot persistence, shared feature manifest/result hooks and one coordinated outer schema version. Validate old projects and 20 candidates occupying one result slot. Establish manifest-driven extension seams and a single top-level browser fixture dispatcher with nested slice fixture discovery; verify fixed-holdout target mutation and 50k compact index archival limits; preserve Quantile360 fixtures. Consume and run ML04 Ridge probe via real role/projection, split and frozen result contract; fixture reference unchanged or separately reviewed. Prove no train/score on restore; staged prototypes/fixtures excluded. No duplicate role or split contract.",
+      "writeGlobs": [
+        "pyplot/core/ml/data/**",
+        "pyplot/core/ml/splits/**",
+        "pyplot/core/ml/persistence/**",
+        "pyplot/core/ml/integration/**",
+        "pyplot/core/ml/contracts/**",
+        "tests/pyplot-ml-foundation*.test.js",
+        "tests/fixtures/pyplot-reference/ml/foundation/**",
+        "pyplot/core/analysis-tool-registry.mjs",
+        "pyplot/core/analysis-configuration.mjs",
+        "pyplot/core/worksheet-plot-setups.mjs",
+        "pyplot/core/result-workspace-contract.mjs",
+        "pyplot/core/result-workspace-view.mjs",
+        "pyplot/core/workspace-persistence.mjs",
+        "pyplot/core/chart-axis-bounds.mjs",
+        "pyplot/core/result-chart-view.mjs",
+        "scripts/pyplot-shell-browser.mjs",
+        "scripts/pyplot-fixtures/ml-manifest.mjs",
+        "docs/upskillsprint-plotly/WORKSPACE_INVENTORY.json",
+        "pyplot/core/variable-schemas.mjs",
+        "pyplot/core/variable-selection-contract.mjs",
+        "pyplot/core/variable-selection-service.mjs",
+        "pyplot/core/analysis-data-*.mjs",
+        "pyplot/core/worker-service.mjs",
+        "pyplot/core/worker-client.mjs",
+        "pyplot/core/worker-entry.mjs",
+        "pyplot/core/dataset.worker.mjs",
+        "pyplot/core/data-access.mjs",
+        "pyplot/core/dataset.mjs",
+        "pyplot/core/workspace-operations.mjs",
+        "pyplot/core/workspace-operation-manager.mjs",
+        "pyplot/core/quantile-holdout.mjs",
+        "pyplot/core/validation-values.mjs"
+      ],
+      "sharedWriteReservations": [
+        "pyplot/core/analysis-tool-registry.mjs",
+        "pyplot/core/analysis-configuration.mjs",
+        "pyplot/core/worksheet-plot-setups.mjs",
+        "pyplot/core/result-workspace-contract.mjs",
+        "pyplot/core/result-workspace-view.mjs",
+        "pyplot/core/workspace-persistence.mjs",
+        "pyplot/core/chart-axis-bounds.mjs",
+        "pyplot/core/result-chart-view.mjs",
+        "scripts/pyplot-shell-browser.mjs",
+        "scripts/pyplot-fixtures/ml-manifest.mjs",
+        "docs/upskillsprint-plotly/WORKSPACE_INVENTORY.json",
+        "pyplot/core/variable-schemas.mjs",
+        "pyplot/core/variable-selection-contract.mjs",
+        "pyplot/core/variable-selection-service.mjs",
+        "pyplot/core/analysis-data-*.mjs",
+        "pyplot/core/worker-service.mjs",
+        "pyplot/core/worker-client.mjs",
+        "pyplot/core/worker-entry.mjs",
+        "pyplot/core/dataset.worker.mjs",
+        "pyplot/core/data-access.mjs",
+        "pyplot/core/dataset.mjs",
+        "pyplot/core/workspace-operations.mjs",
+        "pyplot/core/workspace-operation-manager.mjs",
+        "pyplot/core/quantile-holdout.mjs",
+        "pyplot/core/validation-values.mjs"
+      ],
+      "evidence": [
+        "mlStudioPlan",
+        "mlStudioRemediation",
+        "mlStudioExecution"
+      ],
+      "newSharedPaths": [
+        "scripts/pyplot-fixtures/ml-manifest.mjs"
+      ]
+    },
+    {
+      "id": "ML-GATE-R3",
+      "workstream": "ml-studio",
+      "stage": "R3",
+      "title": "Prove real-runtime contract conformance",
+      "ownerRole": "Q",
+      "requires": [
+        "ML06"
+      ],
+      "status": "proposed",
+      "acceptance": "Independent reviewer verifies actual browser end-to-end fixture, worker/worksheet isolation, split invariants, no retrain on restore, schema/version migration, security enforcement, exact-head reference parity; freeze only core seams before production UI. Gate consumes ML04-owned tests/fixtures/pyplot-reference/ml/runtime/ridge-probe.json and tests/pyplot-ml-runtime-probe.test.js plus ML06 end-to-end integration witness; reviewer Q verifies only, does not implement; no ML08 dependency.",
+      "writeGlobs": [],
+      "sharedWriteReservations": [],
+      "evidence": [
+        "mlStudioPlan",
+        "mlStudioRemediation",
+        "mlStudioExecution"
+      ]
+    },
+    {
+      "id": "ML05",
+      "workstream": "ml-studio",
+      "stage": "R4",
+      "title": "Smart Pipeline Builder",
+      "ownerRole": "B",
+      "requires": [
+        "ML-GATE-R3"
+      ],
+      "status": "proposed",
+      "acceptance": "Ordered drag/drop or keyboard controls for numeric/categorical preprocessing, combined feature stages and one estimator; inspector manual/tune-ready fields, validation and accessible layout using frozen contracts. Own and test scoped stylesheet pyplot/core/ml/ui/builder/builder.css within the already owned namespace; no edits to global CSS.",
+      "writeGlobs": [
+        "pyplot/core/ml/ui/builder/**",
+        "tests/pyplot-ml-builder*.test.js",
+        "scripts/pyplot-fixtures/ml/builder*.mjs"
+      ],
+      "sharedWriteReservations": [],
+      "evidence": [
+        "mlStudioPlan",
+        "mlStudioRemediation",
+        "mlStudioExecution"
+      ],
+      "scopedStylesheet": "pyplot/core/ml/ui/builder/builder.css"
+    },
+    {
+      "id": "ML07",
+      "workstream": "ml-studio",
+      "stage": "R4",
+      "title": "Guided data and evaluation setup",
+      "ownerRole": "B",
+      "requires": [
+        "ML-GATE-R3"
+      ],
+      "status": "proposed",
+      "acceptance": "Target/role editing, typed diagnostics, row exclusions, group/time/gap controls, identifier/weight policy and accessible split previews; target-dependent diagnostics training-only. Own and test scoped stylesheet pyplot/core/ml/ui/setup/setup.css within the already owned namespace; no edits to global CSS.",
+      "writeGlobs": [
+        "pyplot/core/ml/ui/setup/**",
+        "tests/pyplot-ml-setup*.test.js",
+        "scripts/pyplot-fixtures/ml/setup*.mjs"
+      ],
+      "sharedWriteReservations": [],
+      "evidence": [
+        "mlStudioPlan",
+        "mlStudioRemediation",
+        "mlStudioExecution"
+      ],
+      "scopedStylesheet": "pyplot/core/ml/ui/setup/setup.css"
+    },
+    {
+      "id": "ML08",
+      "workstream": "ml-studio",
+      "stage": "R4",
+      "title": "Leak-free regression engine",
+      "ownerRole": "A",
+      "requires": [
+        "ML-GATE-R3"
+      ],
+      "status": "proposed",
+      "acceptance": "Manual baseline and Ridge with mixed preprocessing; fold-local transforms and target policies, random/group/time/group+time splits, fit/predict and evaluation provenance, feature names, budget preflight and reference fixtures. Include DummyRegressor, LinearRegression and Ridge; applicable holdout uncertainty or explicit reason unavailable; freeze holdout before training diagnostics.",
+      "writeGlobs": [
+        "pyplot/core/ml/slices/regression-base/engine/**",
+        "tests/pyplot-ml-regression-engine*.test.js",
+        "tests/fixtures/pyplot-reference/ml/regression-base/**"
+      ],
+      "sharedWriteReservations": [],
+      "evidence": [
+        "mlStudioPlan",
+        "mlStudioRemediation",
+        "mlStudioExecution"
+      ]
+    },
+    {
+      "id": "ML09",
+      "workstream": "ml-studio",
+      "stage": "R4",
+      "title": "Regression results and diagnostic views",
+      "ownerRole": "B",
+      "requires": [
+        "ML-GATE-R3"
+      ],
+      "status": "proposed",
+      "acceptance": "Consume typed runtime-backed result fixtures, render CV/holdout/baseline distinction, predicted vs actual/residuals, fold distribution and ledger warning, empty/error/cancel and frozen result display. Own and test scoped stylesheet pyplot/core/ml/slices/regression-base/ui/results.css within the already owned namespace; no edits to global CSS.",
+      "writeGlobs": [
+        "pyplot/core/ml/slices/regression-base/ui/**",
+        "tests/pyplot-ml-regression-ui*.test.js",
+        "scripts/pyplot-fixtures/ml/regression*.mjs"
+      ],
+      "sharedWriteReservations": [],
+      "evidence": [
+        "mlStudioPlan",
+        "mlStudioRemediation",
+        "mlStudioExecution"
+      ],
+      "scopedStylesheet": "pyplot/core/ml/slices/regression-base/ui/results.css"
+    },
+    {
+      "id": "ML10",
+      "workstream": "ml-studio",
+      "stage": "R5",
+      "title": "Integrate first full manual regression slice",
+      "ownerRole": "I",
+      "requires": [
+        "ML05",
+        "ML07",
+        "ML08",
+        "ML09"
+      ],
+      "status": "proposed",
+      "acceptance": "Real data flow through staged builder to manual regression and frozen restore, browser parity, worksheets responsive, feature default-off, scoped independent evidence; owner may authorize later activation separately. Integrate/import the three scoped UI stylesheets without editing their owned files; own shared stylesheet only; activation requires explicit ML-GATE-R5-ACTIVATION separate from development.",
+      "writeGlobs": [
+        "pyplot/core/ml/integration/**",
+        "pyplot/ml-studio.css",
+        "tests/pyplot-ml-integration*.test.js",
+        "pyplot/index.html",
+        "pyplot/core/application-shell.mjs",
+        "pyplot/core/application-commands.mjs",
+        "pyplot/core/application-icons.mjs",
+        "pyplot/core/tool-windows.mjs",
+        "pyplot/application.css",
+        "scripts/pyplot-shell-browser.mjs",
+        "docs/upskillsprint-plotly/WORKSPACE_INVENTORY.json"
+      ],
+      "sharedWriteReservations": [
+        "pyplot/index.html",
+        "pyplot/core/application-shell.mjs",
+        "pyplot/core/application-commands.mjs",
+        "pyplot/core/application-icons.mjs",
+        "pyplot/core/tool-windows.mjs",
+        "pyplot/application.css",
+        "scripts/pyplot-shell-browser.mjs",
+        "docs/upskillsprint-plotly/WORKSPACE_INVENTORY.json",
+        "pyplot/ml-studio.css"
+      ],
+      "evidence": [
+        "mlStudioPlan",
+        "mlStudioRemediation",
+        "mlStudioExecution"
+      ],
+      "newSharedPaths": [
+        "pyplot/ml-studio.css"
+      ]
+    },
+    {
+      "id": "ML-GATE-R5-ACTIVATION",
+      "workstream": "ml-studio",
+      "stage": "R5",
+      "title": "Authorize first regression release activation",
+      "ownerRole": "Owner",
+      "requires": [
+        "ML10"
+      ],
+      "status": "proposed",
+      "acceptance": "Owner explicitly approves exact-head independent review (Q did not implement assessed slice), enforced production-like app/worker CSP and authorization, no raw-data exfil, reference/device and rollback evidence; separate recorded scope/activation decision. Default off until all evidence and owner approval; later default-off development does not require activation.",
+      "writeGlobs": [],
+      "sharedWriteReservations": [],
+      "evidence": [
+        "mlStudioPlan",
+        "mlStudioRemediation",
+        "mlStudioExecution"
+      ]
+    },
+    {
+      "id": "ML11",
+      "workstream": "ml-studio",
+      "stage": "R6",
+      "title": "Histogram gradient boosting first tree slice",
+      "ownerRole": "A/B (one slice owner)",
+      "requires": [
+        "ML10"
+      ],
+      "status": "proposed",
+      "acceptance": "Qualify HistGradientBoostingRegressor against real browser/CPython fixture with native missing support, monotonic constraints only where certified, early stopping off by default and explicit sparse/dense, memory and split bounds. Independent UI/manifest, persistence and end-to-end evidence; no universal default or unsupported outputs.",
+      "writeGlobs": [
+        "pyplot/core/ml/slices/regression-hgb/**",
+        "tests/pyplot-ml-regression-hgb-*.test.js",
+        "tests/fixtures/pyplot-reference/ml/regression-hgb/**",
+        "scripts/pyplot-fixtures/ml/regression-hgb-*.mjs"
+      ],
+      "sharedWriteReservations": [],
+      "evidence": [
+        "mlStudioPlan",
+        "mlStudioRemediation",
+        "mlStudioExecution"
+      ]
+    },
+    {
+      "id": "ML11.01",
+      "workstream": "ml-studio",
+      "stage": "R6",
+      "title": "Lasso and ElasticNet",
+      "ownerRole": "A/B (one slice owner)",
+      "requires": [
+        "ML10"
+      ],
+      "status": "proposed",
+      "acceptance": "Qualify regularization, convergence, scaling, positive alpha/l1_ratio, baseline and model-specific budget. Independent engine, UI, frozen snapshot/manifest, capability flag, CPython/browser fixture and reviewer disposition; unavailable disabled.",
+      "writeGlobs": [
+        "pyplot/core/ml/slices/regression-linear/**",
+        "tests/pyplot-ml-regression-linear-*.test.js",
+        "tests/fixtures/pyplot-reference/ml/regression-linear/**",
+        "scripts/pyplot-fixtures/ml/regression-linear-*.mjs"
+      ],
+      "sharedWriteReservations": [],
+      "evidence": [
+        "mlStudioPlan",
+        "mlStudioRemediation",
+        "mlStudioExecution"
+      ]
+    },
+    {
+      "id": "ML11.02",
+      "workstream": "ml-studio",
+      "stage": "R6",
+      "title": "Random forest regression",
+      "ownerRole": "A/B (one slice owner)",
+      "requires": [
+        "ML10"
+      ],
+      "status": "proposed",
+      "acceptance": "Qualify RF random seed, sparse/dense limits, tree budgets, feature lineage and bounded fit. Independent engine, UI, frozen snapshot/manifest, capability flag, CPython/browser fixture and reviewer disposition; unavailable disabled.",
+      "writeGlobs": [
+        "pyplot/core/ml/slices/regression-forest/**",
+        "tests/pyplot-ml-regression-forest-*.test.js",
+        "tests/fixtures/pyplot-reference/ml/regression-forest/**",
+        "scripts/pyplot-fixtures/ml/regression-forest-*.mjs"
+      ],
+      "sharedWriteReservations": [],
+      "evidence": [
+        "mlStudioPlan",
+        "mlStudioRemediation",
+        "mlStudioExecution"
+      ]
+    },
+    {
+      "id": "ML11.03",
+      "workstream": "ml-studio",
+      "stage": "R6",
+      "title": "Support vector regression",
+      "ownerRole": "A/B (one slice owner)",
+      "requires": [
+        "ML10"
+      ],
+      "status": "proposed",
+      "acceptance": "Qualify SVR kernels, scale, positive C/gamma, sample/feature cost bounds. Independent engine, UI, frozen snapshot/manifest, capability flag, CPython/browser fixture and reviewer disposition; unavailable disabled.",
+      "writeGlobs": [
+        "pyplot/core/ml/slices/regression-svr/**",
+        "tests/pyplot-ml-regression-svr-*.test.js",
+        "tests/fixtures/pyplot-reference/ml/regression-svr/**",
+        "scripts/pyplot-fixtures/ml/regression-svr-*.mjs"
+      ],
+      "sharedWriteReservations": [],
+      "evidence": [
+        "mlStudioPlan",
+        "mlStudioRemediation",
+        "mlStudioExecution"
+      ]
+    },
+    {
+      "id": "ML11.04",
+      "workstream": "ml-studio",
+      "stage": "R6",
+      "title": "Neural-network regression",
+      "ownerRole": "A/B (one slice owner)",
+      "requires": [
+        "ML10"
+      ],
+      "status": "proposed",
+      "acceptance": "Qualify MLP sizes/solvers, convergence, seed, early stopping disabled unless approved inner split. Independent engine, UI, frozen snapshot/manifest, capability flag, CPython/browser fixture and reviewer disposition; unavailable disabled.",
+      "writeGlobs": [
+        "pyplot/core/ml/slices/regression-mlp/**",
+        "tests/pyplot-ml-regression-mlp-*.test.js",
+        "tests/fixtures/pyplot-reference/ml/regression-mlp/**",
+        "scripts/pyplot-fixtures/ml/regression-mlp-*.mjs"
+      ],
+      "sharedWriteReservations": [],
+      "evidence": [
+        "mlStudioPlan",
+        "mlStudioRemediation",
+        "mlStudioExecution"
+      ]
+    },
+    {
+      "id": "ML11.05",
+      "workstream": "ml-studio",
+      "stage": "R6",
+      "title": "Extended numeric preprocessing",
+      "ownerRole": "A/B (one slice owner)",
+      "requires": [
+        "ML10"
+      ],
+      "status": "proposed",
+      "acceptance": "Qualify KNN/robust/minmax, power/quantile, polynomial, spline and bins; fold-local fit and expansion/cost/positive input bounds. Independent engine, UI, frozen snapshot/manifest, capability flag, CPython/browser fixture and reviewer disposition; unavailable disabled.",
+      "writeGlobs": [
+        "pyplot/core/ml/slices/prep-numeric/**",
+        "tests/pyplot-ml-prep-numeric-*.test.js",
+        "tests/fixtures/pyplot-reference/ml/prep-numeric/**",
+        "scripts/pyplot-fixtures/ml/prep-numeric-*.mjs"
+      ],
+      "sharedWriteReservations": [],
+      "evidence": [
+        "mlStudioPlan",
+        "mlStudioRemediation",
+        "mlStudioExecution"
+      ]
+    },
+    {
+      "id": "ML11.06",
+      "workstream": "ml-studio",
+      "stage": "R6",
+      "title": "Extended categorical preprocessing",
+      "ownerRole": "A/B (one slice owner)",
+      "requires": [
+        "ML10"
+      ],
+      "status": "proposed",
+      "acceptance": "Qualify ordinal and one-hot frequency/unknown/missing settings; fold-local shape, stable lineage and cardinality limits. Independent engine, UI, frozen snapshot/manifest, capability flag, CPython/browser fixture and reviewer disposition; unavailable disabled.",
+      "writeGlobs": [
+        "pyplot/core/ml/slices/prep-categorical/**",
+        "tests/pyplot-ml-prep-categorical-*.test.js",
+        "tests/fixtures/pyplot-reference/ml/prep-categorical/**",
+        "scripts/pyplot-fixtures/ml/prep-categorical-*.mjs"
+      ],
+      "sharedWriteReservations": [],
+      "evidence": [
+        "mlStudioPlan",
+        "mlStudioRemediation",
+        "mlStudioExecution"
+      ]
+    },
+    {
+      "id": "ML11.07",
+      "workstream": "ml-studio",
+      "stage": "R6",
+      "title": "Feature selection and reduction",
+      "ownerRole": "A/B (one slice owner)",
+      "requires": [
+        "ML10"
+      ],
+      "status": "proposed",
+      "acceptance": "Qualify VarianceThreshold, PCA/SVD, task-specific SelectKBest, SelectFromModel; fold-local fit, shape and k/width/task validation; classification use only after qualified classification slice. Independent engine, UI, frozen snapshot/manifest, capability flag, CPython/browser fixture and reviewer disposition; unavailable disabled.",
+      "writeGlobs": [
+        "pyplot/core/ml/slices/prep-selection/**",
+        "tests/pyplot-ml-prep-selection-*.test.js",
+        "tests/fixtures/pyplot-reference/ml/prep-selection/**",
+        "scripts/pyplot-fixtures/ml/prep-selection-*.mjs"
+      ],
+      "sharedWriteReservations": [],
+      "evidence": [
+        "mlStudioPlan",
+        "mlStudioRemediation",
+        "mlStudioExecution"
+      ]
+    },
+    {
+      "id": "ML12",
+      "workstream": "ml-studio",
+      "stage": "R6",
+      "title": "Advanced regression diagnostics",
+      "ownerRole": "A/B (one slice owner)",
+      "requires": [
+        "ML10"
+      ],
+      "status": "proposed",
+      "acceptance": "Residual plots, error by segment, feature count and linear coefficients/non-inference labeling, target inverse conventions, monotonic/extrapolation diagnostics where qualified; metric uncertainty explicit.",
+      "writeGlobs": [
+        "pyplot/core/ml/slices/regression-diagnostics/**",
+        "tests/pyplot-ml-regression-diagnostics*.test.js",
+        "tests/fixtures/pyplot-reference/ml/regression-diagnostics/**",
+        "scripts/pyplot-fixtures/ml/regression-diagnostics*.mjs"
+      ],
+      "sharedWriteReservations": [],
+      "evidence": [
+        "mlStudioPlan",
+        "mlStudioRemediation",
+        "mlStudioExecution"
+      ]
+    },
+    {
+      "id": "ML13",
+      "workstream": "ml-studio",
+      "stage": "R6",
+      "title": "Binary classification full slice",
+      "ownerRole": "A/B (one slice owner)",
+      "requires": [
+        "ML10"
+      ],
+      "status": "proposed",
+      "acceptance": "Categorical/boolean labels, train-only class diagnostics, stratified/group/time splits, baseline/logistic + qualified trees/SVC/MLP, class ordering, F1/AUC/PR, threshold fixed before holdout, rare class failure and frozen restore.",
+      "writeGlobs": [
+        "pyplot/core/ml/slices/classification/**",
+        "tests/pyplot-ml-classification*.test.js",
+        "tests/fixtures/pyplot-reference/ml/classification/**",
+        "scripts/pyplot-fixtures/ml/classification*.mjs"
+      ],
+      "sharedWriteReservations": [],
+      "evidence": [
+        "mlStudioPlan",
+        "mlStudioRemediation",
+        "mlStudioExecution"
+      ]
+    },
+    {
+      "id": "ML14",
+      "workstream": "ml-studio",
+      "stage": "R6",
+      "title": "Multiclass and operating thresholds",
+      "ownerRole": "A/B (one slice owner)",
+      "requires": [
+        "ML13"
+      ],
+      "status": "proposed",
+      "acceptance": "Macro/micro/weighted conventions and OvR/OVO ROC-AUC, confusion and probability/calibration diagnostics; train/validation-only threshold and cost selection, no unsupported internal split.",
+      "writeGlobs": [
+        "pyplot/core/ml/slices/classification-diagnostics/**",
+        "tests/pyplot-ml-classification-diagnostics*.test.js",
+        "tests/fixtures/pyplot-reference/ml/classification-diagnostics/**",
+        "scripts/pyplot-fixtures/ml/classification-diagnostics*.mjs"
+      ],
+      "sharedWriteReservations": [],
+      "evidence": [
+        "mlStudioPlan",
+        "mlStudioRemediation",
+        "mlStudioExecution"
+      ]
+    },
+    {
+      "id": "ML15",
+      "workstream": "ml-studio",
+      "stage": "R6",
+      "title": "Manual and randomized/grid tuning full slice",
+      "ownerRole": "A/B (one slice owner)",
+      "requires": [
+        "ML10"
+      ],
+      "status": "proposed",
+      "acceptance": "Typed conditional per-node search ranges, count preview and budgets, deterministic fold-local CV, candidate errors, completed trial history and cancel without false winner; model capability-specific tuning, classification only after ML13 qualification.",
+      "writeGlobs": [
+        "pyplot/core/ml/slices/tuning/**",
+        "tests/pyplot-ml-tuning*.test.js",
+        "tests/fixtures/pyplot-reference/ml/tuning/**",
+        "scripts/pyplot-fixtures/ml/tuning*.mjs"
+      ],
+      "sharedWriteReservations": [],
+      "evidence": [
+        "mlStudioPlan",
+        "mlStudioRemediation",
+        "mlStudioExecution"
+      ]
+    },
+    {
+      "id": "ML16",
+      "workstream": "ml-studio",
+      "stage": "R6",
+      "title": "Nested evaluation and experiment comparison",
+      "ownerRole": "A/B (one slice owner)",
+      "requires": [
+        "ML15"
+      ],
+      "status": "proposed",
+      "acceptance": "Nested or repeated CV with grouping/time invariants and separate candidate selection vs evaluation, baseline comparison and justified uncertainty; observed split ledger, no reusing holdout for selection.",
+      "writeGlobs": [
+        "pyplot/core/ml/slices/comparison/**",
+        "tests/pyplot-ml-comparison*.test.js",
+        "tests/fixtures/pyplot-reference/ml/comparison/**",
+        "scripts/pyplot-fixtures/ml/comparison*.mjs"
+      ],
+      "sharedWriteReservations": [],
+      "evidence": [
+        "mlStudioPlan",
+        "mlStudioRemediation",
+        "mlStudioExecution"
+      ]
+    },
+    {
+      "id": "ML17",
+      "workstream": "ml-studio",
+      "stage": "R6",
+      "title": "Scoring and explicit model reconstruction",
+      "ownerRole": "A/B (one slice owner)",
+      "requires": [
+        "ML10"
+      ],
+      "status": "proposed",
+      "acceptance": "Single-row and batch prediction with schema validation and per-row errors; explicit reconstruction from pinned recipe/training rows and probe tolerance without holdout rescore; separate final refit ID and no borrowed metrics.",
+      "writeGlobs": [
+        "pyplot/core/ml/slices/scoring/**",
+        "tests/pyplot-ml-scoring*.test.js",
+        "tests/fixtures/pyplot-reference/ml/scoring/**",
+        "scripts/pyplot-fixtures/ml/scoring*.mjs"
+      ],
+      "sharedWriteReservations": [],
+      "evidence": [
+        "mlStudioPlan",
+        "mlStudioRemediation",
+        "mlStudioExecution"
+      ]
+    },
+    {
+      "id": "ML18",
+      "workstream": "ml-studio",
+      "stage": "R6",
+      "title": "Reproducible export and prediction publication",
+      "ownerRole": "A/B (one slice owner)",
+      "requires": [
+        "ML17"
+      ],
+      "status": "proposed",
+      "acceptance": "Versioned recipe/layout, runnable pinned Python + environment, split/provenance and frozen report export; safe qualified model format or clearly unavailable; Joblib export only if qualified/trusted, no import; batch/publish with explicit permissions.",
+      "writeGlobs": [
+        "pyplot/core/ml/slices/export/**",
+        "tests/pyplot-ml-export*.test.js",
+        "tests/fixtures/pyplot-reference/ml/export/**",
+        "scripts/pyplot-fixtures/ml/export*.mjs"
+      ],
+      "sharedWriteReservations": [],
+      "evidence": [
+        "mlStudioPlan",
+        "mlStudioRemediation",
+        "mlStudioExecution"
+      ]
+    },
+    {
+      "id": "ML19",
+      "workstream": "ml-studio",
+      "stage": "R6",
+      "title": "Linear and tree explanations",
+      "ownerRole": "A/B (one slice owner)",
+      "requires": [
+        "ML17"
+      ],
+      "status": "proposed",
+      "acceptance": "Real browser qualified SHAP tree/linear global and local views with output/class/link and target scale, names and row mapping, resource caps, held-out samples opt-in; numerical additivity tests, no unavailable fabricated plots.",
+      "writeGlobs": [
+        "pyplot/core/ml/slices/shap/**",
+        "tests/pyplot-ml-shap*.test.js",
+        "tests/fixtures/pyplot-reference/ml/shap/**",
+        "scripts/pyplot-fixtures/ml/shap*.mjs"
+      ],
+      "sharedWriteReservations": [],
+      "evidence": [
+        "mlStudioPlan",
+        "mlStudioRemediation",
+        "mlStudioExecution"
+      ]
+    },
+    {
+      "id": "ML20",
+      "workstream": "ml-studio",
+      "stage": "R6",
+      "title": "Independent permutation importance and inspection",
+      "ownerRole": "A/B (one slice owner)",
+      "requires": [
+        "ML17"
+      ],
+      "status": "proposed",
+      "acceptance": "Bounded permutation importance separately named and evaluated on permitted partition; correlation/causality caveats, independent real-browser/reference and persistence evidence. It must work with ML19 blocked or absent. Any optional SHAP-specific extension is enabled only with qualified ML19 and its own measured capability; never fake SHAP.",
+      "writeGlobs": [
+        "pyplot/core/ml/slices/explainability/**",
+        "tests/pyplot-ml-explainability*.test.js",
+        "tests/fixtures/pyplot-reference/ml/explainability/**",
+        "scripts/pyplot-fixtures/ml/explainability*.mjs"
+      ],
+      "sharedWriteReservations": [],
+      "evidence": [
+        "mlStudioPlan",
+        "mlStudioRemediation",
+        "mlStudioExecution"
+      ]
+    },
+    {
+      "id": "ML-GATE-R6-SCOPE",
+      "workstream": "ml-studio",
+      "stage": "R6",
+      "title": "Resolve qualified and unavailable optional supervised capabilities",
+      "ownerRole": "Owner",
+      "requires": [
+        "ML10",
+        "ML17"
+      ],
+      "status": "proposed",
+      "acceptance": "Owner with independent reviewer records each conditional capability as included only on qualified exact-head package evidence, or intentionally excluded/unavailable with blocked/unqualified evidence and rationale. Never mark unsupported feature verified or infer owner approval. ML21/ML22 may review only explicitly scoped reduced bundle, clearly disclosing excluded capabilities and requiring new compatibility/review for scope expansion.",
+      "writeGlobs": [],
+      "sharedWriteReservations": [],
+      "evidence": [
+        "mlStudioPlan",
+        "mlStudioRemediation",
+        "mlStudioExecution"
+      ],
+      "conditionalRequires": [
+        {
+          "package": "ML11",
+          "when": "included in supervised release scope",
+          "otherwise": "Owner-signed excluded/unavailable disposition + evidence; feature remains disabled"
+        },
+        {
+          "package": "ML11.01",
+          "when": "included in supervised release scope",
+          "otherwise": "Owner-signed excluded/unavailable disposition + evidence; feature remains disabled"
+        },
+        {
+          "package": "ML11.02",
+          "when": "included in supervised release scope",
+          "otherwise": "Owner-signed excluded/unavailable disposition + evidence; feature remains disabled"
+        },
+        {
+          "package": "ML11.03",
+          "when": "included in supervised release scope",
+          "otherwise": "Owner-signed excluded/unavailable disposition + evidence; feature remains disabled"
+        },
+        {
+          "package": "ML11.04",
+          "when": "included in supervised release scope",
+          "otherwise": "Owner-signed excluded/unavailable disposition + evidence; feature remains disabled"
+        },
+        {
+          "package": "ML11.05",
+          "when": "included in supervised release scope",
+          "otherwise": "Owner-signed excluded/unavailable disposition + evidence; feature remains disabled"
+        },
+        {
+          "package": "ML11.06",
+          "when": "included in supervised release scope",
+          "otherwise": "Owner-signed excluded/unavailable disposition + evidence; feature remains disabled"
+        },
+        {
+          "package": "ML11.07",
+          "when": "included in supervised release scope",
+          "otherwise": "Owner-signed excluded/unavailable disposition + evidence; feature remains disabled"
+        },
+        {
+          "package": "ML19",
+          "when": "included in supervised release scope",
+          "otherwise": "Owner-signed excluded/unavailable disposition + evidence; feature remains disabled"
+        }
+      ]
+    },
+    {
+      "id": "ML21",
+      "workstream": "ml-studio",
+      "stage": "R7",
+      "title": "Cross-slice compatibility evidence",
+      "ownerRole": "I",
+      "requires": [
+        "ML12",
+        "ML14",
+        "ML16",
+        "ML18",
+        "ML20",
+        "ML-GATE-R6-SCOPE"
+      ],
+      "status": "proposed",
+      "acceptance": "Not first integration: both merge orders, combined manifest compatibility, old and new project roundtrip, mixed result slots, performance/security/accessibility, overall compatibility suite at exact head. Refresh shared paths and check both merge orders for independent slices. Include ML11 catalog subpackages and ML19 only if qualified and included by ML-GATE-R6-SCOPE; accept documented unavailable/excluded SHAP with owner-approved reduced scope; verify ML20 independent, no placeholder result.",
+      "writeGlobs": [
+        "tests/pyplot-ml-combined*.test.js",
+        "scripts/pyplot-fixtures/ml/combined*.mjs"
+      ],
+      "sharedWriteReservations": [],
+      "evidence": [
+        "mlStudioPlan",
+        "mlStudioRemediation",
+        "mlStudioExecution"
+      ]
+    },
+    {
+      "id": "ML22",
+      "workstream": "ml-studio",
+      "stage": "R8",
+      "title": "Independent supervised release decision",
+      "ownerRole": "Q",
+      "requires": [
+        "ML21"
+      ],
+      "status": "proposed",
+      "acceptance": "Independent exact-head review with evidence, defects, security/activation gates and owner disposition; full supervised bundle distinguished from individually qualified slices; no automatic activation. Report exact approved release scope and excluded/unavailable capabilities. Complete bundle may be called fully qualified only if all claimed capabilities separately proved; activation separately owner-authorized.",
+      "writeGlobs": [],
+      "sharedWriteReservations": [],
+      "evidence": [
+        "mlStudioPlan",
+        "mlStudioRemediation",
+        "mlStudioExecution"
+      ]
+    },
+    {
+      "id": "ML-GATE-ADVANCED",
+      "workstream": "ml-studio",
+      "stage": "R6+",
+      "title": "Authorize separate advanced/unsupervised work",
+      "ownerRole": "Owner",
+      "requires": [
+        "ML10"
+      ],
+      "status": "proposed",
+      "acceptance": "Owner scopes separate default-off branch and qualifications; no dependence on full supervised release, each optional addition separately reviewed.",
+      "writeGlobs": [],
+      "sharedWriteReservations": [],
+      "evidence": [
+        "mlStudioPlan",
+        "mlStudioRemediation",
+        "mlStudioExecution"
+      ]
+    },
+    {
+      "id": "ML23",
+      "workstream": "ml-studio",
+      "stage": "R6+",
+      "title": "Optional advanced supervised estimators",
+      "ownerRole": "A/B (one slice owner)",
+      "requires": [
+        "ML-GATE-ADVANCED"
+      ],
+      "status": "proposed",
+      "acceptance": "Qualify optional estimator/ensemble independently, explicit constraints and worker/runtime delivery; remote compute/Optuna require separate scope, dependencies and approval; no implied support.",
+      "writeGlobs": [
+        "pyplot/core/ml/slices/advanced/**",
+        "tests/pyplot-ml-advanced*.test.js"
+      ],
+      "sharedWriteReservations": [],
+      "evidence": [
+        "mlStudioPlan",
+        "mlStudioRemediation",
+        "mlStudioExecution"
+      ]
+    },
+    {
+      "id": "ML24",
+      "workstream": "ml-studio",
+      "stage": "R6+",
+      "title": "Independent clustering vertical slice",
+      "ownerRole": "A/B (one slice owner)",
+      "requires": [
+        "ML-GATE-ADVANCED"
+      ],
+      "status": "proposed",
+      "acceptance": "Versioned no-target contract, K-means and qualified alternatives, cluster diagnostics/stability and frozen snapshot, avoid duplicating roadmap ownership; explicit independent review.",
+      "writeGlobs": [
+        "pyplot/core/ml/slices/clustering/**",
+        "tests/pyplot-ml-clustering*.test.js"
+      ],
+      "sharedWriteReservations": [],
+      "evidence": [
+        "mlStudioPlan",
+        "mlStudioRemediation",
+        "mlStudioExecution"
+      ]
+    },
+    {
+      "id": "ML25",
+      "workstream": "ml-studio",
+      "stage": "R6+",
+      "title": "Independent anomaly detection slice",
+      "ownerRole": "A/B (one slice owner)",
+      "requires": [
+        "ML24"
+      ],
+      "status": "proposed",
+      "acceptance": "Reuse qualified unsupervised core, IsolationForest/LOF if qualified, outlier score/threshold and drift caveats, no fabricated labels or automatic decisions.",
+      "writeGlobs": [
+        "pyplot/core/ml/slices/anomaly/**",
+        "tests/pyplot-ml-anomaly*.test.js"
+      ],
+      "sharedWriteReservations": [],
+      "evidence": [
+        "mlStudioPlan",
+        "mlStudioRemediation",
+        "mlStudioExecution"
+      ]
+    },
+    {
+      "id": "ML26",
+      "workstream": "ml-studio",
+      "stage": "R6+",
+      "title": "Separate unsupervised qualification",
+      "ownerRole": "Q",
+      "requires": [
+        "ML25"
+      ],
+      "status": "proposed",
+      "acceptance": "Review exact-head compatibility and authorization separately; no dependency on ML23 or ML22, owner activation separate.",
+      "writeGlobs": [],
+      "sharedWriteReservations": [],
+      "evidence": [
+        "mlStudioPlan",
+        "mlStudioRemediation",
+        "mlStudioExecution"
+      ]
     }
   ]
 }

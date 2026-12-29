@@ -99,6 +99,10 @@ This is a cross-phase UI workstream, not evidence of implementation or closure o
 | 10 | Saved Analyses and Reporting | Dashboards, reusable analyses, report generation | Planned |
 | 11 | Final Product Qualification | Integrated acceptance and operational readiness | Planned |
 
+### Proposed Phase 9 workstream — ML Studio
+
+Read the [ML Studio master implementation plan v1.2](PyPlot_ML_Studio_Master_Implementation_Plan.md), the [24 original + 8 re-audit finding remediation matrix](PyPlot_ML_Studio_Audit_Remediation.md), and the [agent execution register](PyPlot_ML_Studio_Execution_Register.json). The [canonical dependency matrix](DEPENDENCY_MATRIX.json) alone defines package and gate ordering, including Phase 6 and Phase 9 entry prerequisites. ML00 is reconciliation only; a separately approved, isolated R1 runtime/UX spike precedes production contracts. The first integrated regression slice is ML10; later capabilities are independent default-off vertical slices, not deferred to a single integration. R1 prototypes stay under excluded scripts/pyplot-ml-experiments/; verify actual path reservations. ML-GATE-R5-ACTIVATION is a separate owner activation gate and later optional capabilities (including SHAP) require explicit scoped disposition via ML-GATE-R6-SCOPE. No existing roadmap status, priority, phase prerequisite or deployment authorization is changed. Owner approval and independent evidence are required before progression/activation.
+
 ## Phase 1 — Data foundation and outstanding acceptance
 
 Build the data foundation before production plotting tools. Keep ingestion, storage, transformation and analysis data access independent of rendering libraries. Inspect existing repository architecture, dependencies, routes, design system, authentication, Supabase and Netlify configuration before selecting implementations.
