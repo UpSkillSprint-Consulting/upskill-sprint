@@ -1,5 +1,5 @@
 {
-  "schema_version": 2,
+  "schema_version": 3,
   "status": "proposed_for_owner_review",
   "repository": "UpSkillSprint-Consulting/upskill-sprint",
   "workstream": "Phase 9 / ML Studio",
@@ -20,8 +20,11 @@
     "limitations": [
       "Snapshot, not live claims or current work permission",
       "Audit measurements are reported, not independently rerun",
-      "All packages/gates proposed; no runtime qualification or deployment"
-    ]
+      "All packages/gates proposed; no runtime qualification or deployment",
+      "Claude reports 1251 tests passed at v1.1; this re-audit revision requires fresh exact-head CI. No owner gate approved."
+    ],
+    "reaudit_head": "172ff13dbee911c2c11f71f9523d8f31c3b82966",
+    "reaudit_date": "2026-12-29"
   },
   "canonical_dependency_source": "docs/upskillsprint-plotly/DEPENDENCY_MATRIX.json",
   "package_ids": [
@@ -37,6 +40,13 @@
     "ML09",
     "ML10",
     "ML11",
+    "ML11.01",
+    "ML11.02",
+    "ML11.03",
+    "ML11.04",
+    "ML11.05",
+    "ML11.06",
+    "ML11.07",
     "ML12",
     "ML13",
     "ML14",
@@ -58,6 +68,8 @@
     "ML-GATE-P6",
     "ML-GATE-P9",
     "ML-GATE-R3",
+    "ML-GATE-R5-ACTIVATION",
+    "ML-GATE-R6-SCOPE",
     "ML-GATE-ADVANCED"
   ],
   "roles": {
@@ -122,11 +134,22 @@
     "docs/upskillsprint-plotly/PyPlot_ML_Studio_Master_Implementation_Plan.md",
     "docs/upskillsprint-plotly/PyPlot_ML_Studio_Execution_Register.json",
     "docs/upskillsprint-plotly/PyPlot_ML_Studio_Audit_Remediation.md",
-    "pyplot/core/variable-roles.mjs",
     "pyplot/core/result-workspace-contract.mjs",
     "pyplot/core/result-workspace-view.mjs",
-    "pyplot/core/workspace-operation-contract.mjs",
-    "scripts/pyplot-fixtures/ml-manifest.mjs"
+    "scripts/pyplot-fixtures/ml-manifest.mjs",
+    "pyplot/core/session.mjs",
+    "pyplot/access.js",
+    "pyplot/core/variable-schemas.mjs",
+    "pyplot/core/variable-selection-contract.mjs",
+    "pyplot/core/variable-selection-service.mjs",
+    "pyplot/core/worker-service.mjs",
+    "pyplot/core/worker-client.mjs",
+    "pyplot/core/worker-entry.mjs",
+    "pyplot/core/workspace-operations.mjs",
+    "pyplot/core/workspace-operation-manager.mjs",
+    "pyplot/core/quantile-holdout.mjs",
+    "pyplot/core/validation-values.mjs",
+    "pyplot/ml-studio.css"
   ],
   "claim_protocol": {
     "source": "Open draft/active PR body and current changed paths, plus a single integration queue; never this static register",
@@ -137,7 +160,8 @@
       "Integrator serializes overlapping claims; if collision, do not write; request narrower scope or wait",
       "Claim exact paths even if not in known hot list; if path or contract changes, update claim before editing",
       "Renew lease on activity; expired lease requires integrator review, not automatic takeover",
-      "After rebase or dependency merge check paths and CI at new exact head; release only on merge or explicit handoff/closure"
+      "After rebase or dependency merge check paths and CI at new exact head; release only on merge or explicit handoff/closure",
+      "Validate reservations against actual checkout; literal newly introduced shared files explicitly declared by owning package, and claimed before creation."
     ],
     "lease_hours": 24,
     "template": {
@@ -163,7 +187,9 @@
     "fixture_policy": "Synthetic prototype only until runtime qualified. No fabricated production output.",
     "review": "Independent reviewer checks reference fixtures, leakage, security and combined merge orders; no own implementation review",
     "shared_files_target": "Aim for at most two shared files per later slice through extension seams; not a hard cap; exceptions explicitly claimed",
-    "release": "Default off, independently qualify slices, owner explicitly decides activation; combined supervised and optional unsupervised separate",
-    "canonical_update": "Change dependencies in matrix only, then run governance test. No duplicated graph or package status here."
+    "release": "Default off. ML-GATE-R5-ACTIVATION is required to enable first release but not to develop later slices. ML-GATE-R6-SCOPE is required for combined release qualification; conditional capabilities incl. SHAP may be excluded only by evidence and owner-signed scope, not skipped silently. Independent supervised and unsupervised activation.",
+    "canonical_update": "Change dependencies in matrix only, then run governance test. No duplicated graph or package status here.",
+    "reserved_paths": "Each prospective shared reservation must exist in current checkout (glob must match), or be a literal expressly marked newSharedPaths by its one owning package in the canonical matrix. New shared file may be absent only until created; no wildcard exemption and no dummy file creation.",
+    "prototype_policy": "R1 prototype files under scripts/pyplot-ml-experiments/runtime/ or ux/ only; real staging test with synthetic markers proves each excluded. No publicly staged root experiments/ or pyplot fixtures."
   }
 }

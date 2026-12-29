@@ -1,5 +1,7 @@
 const assert = require('node:assert/strict');
-const { readFileSync, existsSync } = require('node:fs');
+const { readFileSync, existsSync, globSync } = require('node:fs');
+const { mkdtemp, mkdir, writeFile, rm, readFile } = require('node:fs/promises');
+const { tmpdir } = require('node:os');
 const { resolve, join } = require('node:path');
 const { test } = require('node:test');
 
@@ -19,9 +21,10 @@ const nodes = new Map(matrix.nodes.map(n => [n.id, n]));
 const ids = rows => rows.map(n => n.id);
 const unique = list => assert.equal(new Set(list).size, list.length);
 const range = (prefix, n, first = 1) => Array.from({length:n}, (_, i) => prefix + String(i+first).padStart(2, '0'));
-const packageIds = range('ML', 27, 0);
-const gateIds = ['ML-GATE-R1','ML-GATE-P6','ML-GATE-P9','ML-GATE-R3','ML-GATE-ADVANCED'];
-const findings = [...range('C-', 3), ...range('H-', 9), ...range('M-', 10), ...range('L-', 2)];
+const catalogIds = range('ML11.', 7);
+const packageIds = [...range('ML', 27, 0), ...catalogIds];
+const gateIds = ['ML-GATE-R1','ML-GATE-P6','ML-GATE-P9','ML-GATE-R3','ML-GATE-ADVANCED','ML-GATE-R5-ACTIVATION','ML-GATE-R6-SCOPE'];
+const findings = [...range('C-', 3), ...range('H-', 9), ...range('M-', 10), ...range('L-', 2), ...range('R-', 8)];
 const reachable = (start, target, seen = new Set()) => {
   assert.ok(nodes.has(start), start);
   if (start === target) return true;
@@ -45,7 +48,11 @@ test('ML package and gate IDs are complete; canonical graph is acyclic', () => {
     if (visited.has(id)) return;
     active.add(id);
     unique(nodes.get(id).requires);
-    nodes.get(id).requires.forEach(visit);
+    const node = nodes.get(id);
+    // Validate the maximum (all optional capabilities included) graph too.
+    const conditional = (node.conditionalRequires || []).map(c => c.package);
+    unique([...node.requires, ...conditional]);
+    [...node.requires, ...conditional].forEach(visit);
     active.delete(id); visited.add(id);
   }
   ids(matrix.nodes).forEach(visit);
@@ -64,15 +71,15 @@ test('R1 precedes production contracts, phase entry and R3 conformance protect U
 });
 
 test('independent post-MVP vertical slices and optional track are dependency-limited', () => {
-  for (const id of range('ML', 10, 11)) assert.ok(reachable(id,'ML10'), id);
-  for (const [a,b] of [['ML13','ML11'],['ML17','ML15'],['ML15','ML13'],['ML19','ML15'],['ML26','ML23'],['ML26','ML22']]) assert.ok(!reachable(a,b), a+' unnecessarily depends on '+b);
-  for (const id of ['ML11','ML12','ML14','ML16','ML18','ML20']) assert.ok(reachable('ML21',id));
+  for (const id of [...range('ML', 10, 11), ...catalogIds]) assert.ok(reachable(id,'ML10'), id);
+  for (const [a,b] of [['ML13','ML11'],['ML17','ML15'],['ML15','ML13'],['ML19','ML15'],['ML20','ML19'],['ML21','ML19'],['ML26','ML23'],['ML26','ML22']]) assert.ok(!reachable(a,b), a+' unnecessarily depends on '+b);
+  for (const id of ['ML12','ML14','ML16','ML18','ML20','ML-GATE-R6-SCOPE']) assert.ok(reachable('ML21',id));
   assert.ok(reachable('ML22','ML21'));
   for (const id of ['ML23','ML24','ML25','ML26']) assert.ok(reachable(id,'ML-GATE-ADVANCED'));
 });
 
 test('all audit findings have nonempty acceptance and valid traceability', () => {
-  const rows = [...audit.matchAll(/^\| ([CHML]-\d{2}) \| ([^|]+) \| ([^|]+) \| ([^|]+) \| ([^|]+) \|$/gm)];
+  const rows = [...audit.matchAll(/^\| ([CHMLR]-\d{2}) \| ([^|]+) \| ([^|]+) \| ([^|]+) \| ([^|]+) \|$/gm)];
   assert.deepEqual(rows.map(r => r[1]).sort(), findings.sort());
   for (const [,id,severity,change,packages,acceptance] of rows) {
     assert.ok(severity.trim() && change.trim() && acceptance.trim(),id);
@@ -102,7 +109,7 @@ test('prospective shared reservations, claims, role separation and documentation
       assert.ok(Object.hasOwn(req.evidence,e),e);
       assert.ok(existsSync(join(root,req.evidence[e])),e);
     }
-    assert.match(plan, new RegExp('^\\| '+n.id+' \\|','m'),n.id);
+    assert.ok(plan.split('\n').some(line => line.startsWith('| '+n.id+' |')),n.id);
     // Proposed package does not claim live qualification or activation.
     if (n.status === 'proposed') assert.ok(!n.head && !n.activationEvidence,n.id);
   }
@@ -131,4 +138,96 @@ test('canonical governance baseline and pre-existing audit rows remain consisten
     assert.ok(row.evidence.length && row.evidence.every(e=>Object.hasOwn(req.evidence,e)), row.id);
     assert.ok(['proposed','implemented','verified','externally-blocked','activated'].includes(row.status),row.id);
   }
+});
+
+
+test('re-audit release scope, early probe, catalog and styling are independently claimable', () => {
+  const r5 = nodes.get('ML-GATE-R5-ACTIVATION');
+  assert.deepEqual(r5.requires,['ML10']);
+  assert.equal(r5.ownerRole,'Owner');
+  assert.match(r5.acceptance,/independent review/);
+  assert.match(r5.acceptance,/CSP/);
+  assert.match(r5.acceptance,/rollback/);
+  assert.ok(!reachable('ML11','ML-GATE-R5-ACTIVATION'));
+  assert.deepEqual(nodes.get('ML20').requires,['ML17']);
+  const scope = nodes.get('ML-GATE-R6-SCOPE');
+  assert.equal(scope.ownerRole,'Owner');
+  assert.deepEqual(scope.conditionalRequires.map(c=>c.package).sort(), ['ML11',...catalogIds,'ML19'].sort());
+  scope.conditionalRequires.forEach(c => {
+    assert.match(c.when,/included/);
+    assert.match(c.otherwise,/Owner-signed/);
+    assert.ok(!reachable('ML21',c.package),c.package+' must not block explicitly reduced scope');
+  });
+  assert.ok(reachable('ML21','ML-GATE-R6-SCOPE'));
+  for (const id of catalogIds) assert.deepEqual(nodes.get(id).requires,['ML10']);
+  const catalog = [nodes.get('ML11'),...catalogIds.map(id=>nodes.get(id))];
+  unique(catalog.flatMap(n=>n.writeGlobs));
+  assert.match(nodes.get('ML04').acceptance,/runtime\/ridge-probe\.json/);
+  assert.match(nodes.get('ML-GATE-R3').acceptance,/runtime\/ridge-probe\.json/);
+  assert.ok(reachable('ML-GATE-R3','ML04'));
+  assert.ok(!reachable('ML-GATE-R3','ML08'));
+  for (const id of ['ML05','ML07','ML09']) {
+    const node = nodes.get(id);
+    assert.ok(node.scopedStylesheet.endsWith('.css'));
+    assert.ok(node.writeGlobs.some(glob=>glob.endsWith('/**') && node.scopedStylesheet.startsWith(glob.slice(0,-2))));
+    assert.ok(!node.sharedWriteReservations.includes('pyplot/ml-studio.css'));
+  }
+  unique(['ML05','ML07','ML09'].map(id=>nodes.get(id).scopedStylesheet));
+});
+
+function validateReservationPaths(mlRows, shared, pathMatches) {
+  const prospective = new Map();
+  for (const n of mlRows) {
+    for (const path of n.newSharedPaths || []) {
+      assert.ok(!/[?*\[\]{}]/.test(path), 'New shared path must be a literal: '+path);
+      assert.ok(n.sharedWriteReservations.includes(path) && n.writeGlobs.includes(path), n.id+' missing reservation '+path);
+      assert.ok(!prospective.has(path),'Multiple owners declare new shared path '+path);
+      prospective.set(path,n.id);
+    }
+  }
+  for (const path of shared) {
+    assert.ok(pathMatches(path) || prospective.has(path),'Reserved path does not exist and is not explicitly new: '+path);
+  }
+  for (const path of prospective.keys()) assert.ok(shared.includes(path),'Unregistered new reservation: '+path);
+}
+
+test('missing reservation and wildcard prospective exemption fail closed', () => {
+  assert.throws(()=>validateReservationPaths([],['missing.mjs'],()=>false),/does not exist/);
+  assert.throws(()=>validateReservationPaths([{ id:'ML99', newSharedPaths:['fake/**'], sharedWriteReservations:['fake/**'], writeGlobs:['fake/**']}],['fake/**'],()=>false),/literal/);
+  assert.doesNotThrow(()=>validateReservationPaths([{ id:'ML99', newSharedPaths:['literal.mjs'], sharedWriteReservations:['literal.mjs'],writeGlobs:['literal.mjs']}],['literal.mjs'],()=>false));
+});
+
+test('all shared reservations match this checkout or have one explicit new-file owner', () => {
+  validateReservationPaths(ml,execution.shared_paths_require_reservation,path => {
+    return /[?*\[\]{}]/.test(path) ? globSync(path,{cwd:root}).length > 0 : existsSync(join(root,path));
+  });
+  const roots = {
+    ML04: ['pyplot/core/session.mjs','pyplot/access.js','package.json','package-lock.json','scripts/stage-public-site.mjs','scripts/build-*.mjs'],
+    ML06: ['pyplot/core/variable-schemas.mjs','pyplot/core/variable-selection-contract.mjs','pyplot/core/analysis-data-*.mjs','pyplot/core/worker-service.mjs','pyplot/core/workspace-operations.mjs','pyplot/core/quantile-holdout.mjs']
+  };
+  for (const [id,paths] of Object.entries(roots)) for (const path of paths) assert.ok(nodes.get(id).sharedWriteReservations.includes(path), id+': '+path);
+  for (const path of ['pyplot/core/variable-roles.mjs','pyplot/core/workspace-operation-contract.mjs']) assert.ok(!execution.shared_paths_require_reservation.includes(path),path);
+});
+
+test('actual public staging excludes both private synthetic ML prototype namespaces', async () => {
+  const { stagePublicSite } = await import('../scripts/stage-public-site.mjs');
+  const temp = await mkdtemp(join(tmpdir(),'pyplot-ml-staging-'));
+  const source = join(temp,'source'), destination = join(temp,'publish');
+  const prototypes = [
+    ['ML02', 'scripts/pyplot-ml-experiments/runtime/probe.html'],
+    ['ML03', 'scripts/pyplot-ml-experiments/ux/mock.html']
+  ];
+  try {
+    for (const [id,path] of prototypes) {
+      assert.ok(nodes.get(id).writeGlobs.some(glob=>glob.endsWith('/**') && path.startsWith(glob.slice(0,-2))),id);
+      await mkdir(join(source,path,'..'),{recursive:true});
+      await writeFile(join(source,path),'synthetic private prototype');
+    }
+    await mkdir(join(source,'pyplot','core'),{recursive:true});
+    await writeFile(join(source,'pyplot','public.html'),'public control');
+    await stagePublicSite(source,destination);
+    for (const [,path] of prototypes) assert.ok(!existsSync(join(destination,path)), 'Published '+path);
+    assert.ok(!existsSync(join(destination,'scripts')));
+    assert.equal(await readFile(join(destination,'pyplot','public.html'),'utf8'),'public control');
+  } finally { await rm(temp,{recursive:true,force:true}); }
 });
