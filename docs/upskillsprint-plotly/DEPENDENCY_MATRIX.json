@@ -550,7 +550,7 @@
       "title": "Reconcile main and roadmap; approve scope",
       "ownerRole": "I",
       "requires": [],
-      "status": "proposed",
+      "status": "implemented",
       "acceptance": "Pin main, all open PR paths, exact current phase blockers, ownership, approval and work package claims; refresh this plan without altering existing verified statuses. Establish the exact-head PR claim label/lease and record hot paths from actual merge history. Produce one blocker ledger for all transitive prerequisites of ML-GATE-P6 and ML-GATE-P9: ID, status, actual evidence/head and accountable owner, disposition/impact, signed owner approval or precise separately reviewed proposed exception. Unresolved blockers remain blocking; this revision approves no exception. Reconcile reservation patterns with current checkout and explicitly declare genuinely new shared paths.",
       "writeGlobs": [
         "docs/upskillsprint-plotly/PyPlot_ML_Studio_Master_Implementation_Plan.md",
@@ -560,6 +560,8 @@
         "docs/upskillsprint-plotly/DEPENDENCY_MATRIX.json",
         "docs/upskillsprint-plotly/MASTER_REQUIREMENTS.json",
         "docs/upskillsprint-plotly/STATISTICAL_TOOL_REGISTRY.json",
+        "docs/upskillsprint-plotly/ML00_BASELINE.md",
+        "docs/upskillsprint-plotly/ML00_BLOCKER_LEDGER.json",
         "tests/pyplot-ml-plan-register.test.js"
       ],
       "sharedWriteReservations": [
@@ -574,7 +576,9 @@
       "evidence": [
         "mlStudioPlan",
         "mlStudioRemediation",
-        "mlStudioExecution"
+        "mlStudioExecution",
+        "mlStudioBaseline",
+        "mlStudioBlockers"
       ]
     },
     {

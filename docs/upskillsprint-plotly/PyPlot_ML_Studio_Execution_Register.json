@@ -151,7 +151,13 @@
     "pyplot/core/workspace-operation-manager.mjs",
     "pyplot/core/quantile-holdout.mjs",
     "pyplot/core/validation-values.mjs",
-    "pyplot/ml-studio.css"
+    "pyplot/ml-studio.css",
+    "pyplot/core/plot-formatting.mjs",
+    "pyplot/core/chart-legend-source.mjs",
+    "pyplot/core/scatter-guides-view.mjs",
+    "tests/pyplot-result-workspace.test.js",
+    "tests/pyplot-application-design.test.js",
+    "scripts/pyplot-fixtures/scatterplot-browser.mjs"
   ],
   "claim_protocol": {
     "source": "Open draft/active PR body and current changed paths, plus a single integration queue; never this static register",

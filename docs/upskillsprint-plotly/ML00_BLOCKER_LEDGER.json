@@ -1,0 +1,1278 @@
+{
+  "schemaVersion": 1,
+  "package": "ML00",
+  "snapshotDate": "2026-12-29",
+  "baseline": "f80045c824837ba3bfeb11edb4de84c1d2d8ee78",
+  "note": "Snapshot for owner decisions. The dependency matrix remains the only source of status and order. A proposed disposition is a recommendation, not an approval.",
+  "dispositions": {
+    "accept-with-evidence": "Merged work appears to meet the requirement; the owner reviews the evidence and accepts it.",
+    "carry-to-activation": "Engineering evidence exists; the external check must finish before activation.",
+    "limited-exception": "The phase exit is not met; building default-off ML work needs an owner-approved matrix change.",
+    "none-needed": "Already verified."
+  },
+  "rows": [
+    {
+      "id": "checkpoint-459",
+      "neededBy": [
+        "ML-GATE-P6",
+        "ML-GATE-P9"
+      ],
+      "registerStatus": "verified",
+      "acceptance": "Named-theme service checkpoint with exact PR head CI",
+      "impact": "consumer-blocking",
+      "finding": "Verified in the register.",
+      "remaining": "None.",
+      "evidence": {
+        "pullRequests": [
+          {
+            "number": 459,
+            "head": "503c9aae103938505f3744f1f76f8d98ea5917d8",
+            "checks": "skipped=1, success=22"
+          }
+        ],
+        "documents": []
+      },
+      "accountableOwner": "PyPlot qualification lead and owner",
+      "proposedDisposition": "none-needed",
+      "ownerDecision": null
+    },
+    {
+      "id": "checkpoint-472",
+      "neededBy": [
+        "ML-GATE-P6",
+        "ML-GATE-P9"
+      ],
+      "registerStatus": "verified",
+      "acceptance": "Merged workspace baseline for the owner-authorized numerical inventory",
+      "impact": "consumer-blocking",
+      "finding": "Verified in the register.",
+      "remaining": "None.",
+      "evidence": {
+        "pullRequests": [
+          {
+            "number": 472,
+            "head": "16ad2c733a9774767b4545ca07d666b3cf0e5138",
+            "checks": "skipped=1, success=22"
+          }
+        ],
+        "documents": []
+      },
+      "accountableOwner": "PyPlot qualification lead and owner",
+      "proposedDisposition": "none-needed",
+      "ownerDecision": null
+    },
+    {
+      "id": "phase-1",
+      "neededBy": [
+        "ML-GATE-P6",
+        "ML-GATE-P9"
+      ],
+      "registerStatus": "proposed",
+      "acceptance": "Phase 1 exit as defined by the roadmap",
+      "impact": "external-qualification",
+      "finding": "Data engine, import, provider and persistence are merged and in use.",
+      "remaining": "Nine open Phase 1 gates in MASTER_REQUIREMENTS.json: P1-PARSERS, P1-CAPACITY, P1-AUDIT, P1-107, P1-133, P1-188, P1-226, P1-CLOUD, P1-PORTABLE. ML Studio must stay within current import and capacity limits.",
+      "evidence": {
+        "pullRequests": [
+          {
+            "number": 437,
+            "head": "8e725c3918f7c1079fe76a16e7d760b32b4bf4f8",
+            "checks": "neutral=1, success=21"
+          },
+          {
+            "number": 440,
+            "head": "168cc8b87f56e31f28a615844c4344148023091e",
+            "checks": "neutral=1, success=8"
+          },
+          {
+            "number": 441,
+            "head": "b8988835b312776efd1b451e8b0528be6e95e339",
+            "checks": "neutral=1, success=15"
+          },
+          {
+            "number": 442,
+            "head": "b8fe6634fd0e309286260ff70ccde453c4cf4a82",
+            "checks": "neutral=1, success=16"
+          },
+          {
+            "number": 443,
+            "head": "697ec50839da8fd892e07c7a91b479fdc03fb53a",
+            "checks": "neutral=1, success=17"
+          },
+          {
+            "number": 444,
+            "head": "73ddf20321bd3167e05daa2daaec0952ee4b068b",
+            "checks": "neutral=1, success=18"
+          },
+          {
+            "number": 445,
+            "head": "d730257c626b066e979b0f7578ca7302287978f3",
+            "checks": "neutral=1, success=19"
+          },
+          {
+            "number": 446,
+            "head": "f89038e0d36c768bbe2966571e530db72a2ff721",
+            "checks": "neutral=1, success=20"
+          },
+          {
+            "number": 447,
+            "head": "64418cf95dc017d46e068624d30dbb4c34bd9703",
+            "checks": "neutral=1, success=21"
+          },
+          {
+            "number": 448,
+            "head": "3a1885c6dd3e00a360e22926c4f5e2958c6a3099",
+            "checks": "neutral=1, success=22"
+          },
+          {
+            "number": 449,
+            "head": "18cf53b793dcc7b4759359a09ef77362cc402f73",
+            "checks": "success=27"
+          },
+          {
+            "number": 452,
+            "head": "b9f98bbe19eea29549f92f156b3850a9a2e8b8a5",
+            "checks": "skipped=1, success=22"
+          },
+          {
+            "number": 454,
+            "head": "dd5f1bd5e06e927bfa82c402039a070de739df97",
+            "checks": "skipped=1, success=22"
+          }
+        ],
+        "documents": [
+          "docs/upskillsprint-plotly/PHASE_1_11_ACTIVATION_AND_ROLLBACK.md"
+        ]
+      },
+      "accountableOwner": "PyPlot engineering and release owner",
+      "proposedDisposition": "limited-exception",
+      "ownerDecision": null
+    },
+    {
+      "id": "phase-2",
+      "neededBy": [
+        "ML-GATE-P6",
+        "ML-GATE-P9"
+      ],
+      "registerStatus": "proposed",
+      "acceptance": "Phase 2 exit as defined by the roadmap",
+      "impact": "external-qualification",
+      "finding": "Theme catalog, adapter, gallery and saved themes are merged.",
+      "remaining": "Phase 2 exit has no recorded acceptance. It also depends on phase-1, 2A.11 and 2A.14.",
+      "evidence": {
+        "pullRequests": [
+          {
+            "number": 455,
+            "head": "831b17fa639c220b10f07853ff1dfe7ce75c54af",
+            "checks": "skipped=1, success=22"
+          },
+          {
+            "number": 456,
+            "head": "0e7fd44304af62e1196b10c4216d7e0980fa85e4",
+            "checks": "skipped=1, success=22"
+          },
+          {
+            "number": 457,
+            "head": "1d3e12cacab3ef15bf363d45e4402938ba2af996",
+            "checks": "skipped=1, success=22"
+          },
+          {
+            "number": 458,
+            "head": "11719a2d4d4cd57c6213c6f2c3a86cfce2660795",
+            "checks": "skipped=1, success=22"
+          },
+          {
+            "number": 459,
+            "head": "503c9aae103938505f3744f1f76f8d98ea5917d8",
+            "checks": "skipped=1, success=22"
+          },
+          {
+            "number": 466,
+            "head": "6b1f58af9d2b57f2c3c913de0b2efa09f42b6431",
+            "checks": "skipped=1, success=22"
+          },
+          {
+            "number": 467,
+            "head": "0040ea2d00d64dc209a110e3ae2ef527c9253d00",
+            "checks": "skipped=1, success=25"
+          }
+        ],
+        "documents": [
+          "docs/upskillsprint-plotly/PHASE_2A_EXIT_AUDIT.md"
+        ]
+      },
+      "accountableOwner": "PyPlot qualification lead and owner",
+      "proposedDisposition": "limited-exception",
+      "ownerDecision": null
+    },
+    {
+      "id": "phase-3",
+      "neededBy": [
+        "ML-GATE-P6",
+        "ML-GATE-P9"
+      ],
+      "registerStatus": "proposed",
+      "acceptance": "Phase 3 exit as defined by the roadmap",
+      "impact": "external-qualification",
+      "finding": "Shared formatting and the scatterplot designer are merged.",
+      "remaining": "Exit acceptance; real Safari, hardware print and screen-reader checks.",
+      "evidence": {
+        "pullRequests": [
+          {
+            "number": 475,
+            "head": "efbcc4edaff9f2cbff16dc5608aca7404b6125ec",
+            "checks": "skipped=1, success=23"
+          },
+          {
+            "number": 476,
+            "head": "761c123359d3671f4ae35cf72f905179ef17554b",
+            "checks": "skipped=1, success=23"
+          }
+        ],
+        "documents": [
+          "docs/upskillsprint-plotly/PHASE_3_DESIGNER_FORMATTING.md",
+          "docs/upskillsprint-plotly/PHASE_3_SCATTERPLOT.md"
+        ]
+      },
+      "accountableOwner": "PyPlot qualification lead and owner",
+      "proposedDisposition": "limited-exception",
+      "ownerDecision": null
+    },
+    {
+      "id": "phase-4",
+      "neededBy": [
+        "ML-GATE-P6",
+        "ML-GATE-P9"
+      ],
+      "registerStatus": "proposed",
+      "acceptance": "Phase 4 exit as defined by the roadmap",
+      "impact": "external-qualification",
+      "finding": "Marginal histograms, more marginal types and the marginal plot are merged. ML Studio does not use them.",
+      "remaining": "No current record compares delivered combinations with the phase scope; exit acceptance.",
+      "evidence": {
+        "pullRequests": [
+          {
+            "number": 478,
+            "head": "1b6cae0dd7af8250356391ffe2d894f179e300b8",
+            "checks": "skipped=1, success=23"
+          },
+          {
+            "number": 486,
+            "head": "009aca49b6fd7eb80d09f0d2c690777253855432",
+            "checks": "skipped=1, success=23"
+          },
+          {
+            "number": 493,
+            "head": "f7404b7adc3a55c836f4e2f89965791f1dc8a452",
+            "checks": "skipped=1, success=23"
+          }
+        ],
+        "documents": [
+          "docs/upskillsprint-plotly/PHASE_4_MARGINAL_HISTOGRAMS.md"
+        ]
+      },
+      "accountableOwner": "PyPlot qualification lead and owner",
+      "proposedDisposition": "limited-exception",
+      "ownerDecision": null
+    },
+    {
+      "id": "phase-5",
+      "neededBy": [
+        "ML-GATE-P6",
+        "ML-GATE-P9"
+      ],
+      "registerStatus": "proposed",
+      "acceptance": "Phase 5 exit as defined by the roadmap",
+      "impact": "external-qualification",
+      "finding": "Nine of ten listed graph types are in the app.",
+      "remaining": "Dot plot is not in the app; exit acceptance. ML Studio does not need the dot plot.",
+      "evidence": {
+        "pullRequests": [
+          {
+            "number": 474,
+            "head": "ff2b5d30eceecd7fd7b0e7ad17292b6a9103ed34",
+            "checks": "skipped=1, success=23"
+          },
+          {
+            "number": 476,
+            "head": "761c123359d3671f4ae35cf72f905179ef17554b",
+            "checks": "skipped=1, success=23"
+          },
+          {
+            "number": 499,
+            "head": "4879ebb96dbd8c0ee0e6323738e21b7a1ac0db30",
+            "checks": "skipped=1, success=23"
+          },
+          {
+            "number": 503,
+            "head": "b423375bd3b7d5260d3ff0527bfa43144db79c58",
+            "checks": "skipped=1, success=23"
+          },
+          {
+            "number": 507,
+            "head": "bad8ba4db8fda5bf62d02cc10d30d63696442741",
+            "checks": "skipped=1, success=23"
+          },
+          {
+            "number": 509,
+            "head": "1cd159f6e910c56374c4b3739682ec1cca839bb9",
+            "checks": "skipped=1, success=23"
+          },
+          {
+            "number": 511,
+            "head": "87e28a4fed8bc5d112da98b5e399cf7eafbd7ad9",
+            "checks": "skipped=1, success=23"
+          },
+          {
+            "number": 518,
+            "head": "73b4e8d7c6e47cfc5c38cb4d662b55e0ce94ad29",
+            "checks": "skipped=1, success=23"
+          }
+        ],
+        "documents": []
+      },
+      "accountableOwner": "PyPlot qualification lead and owner",
+      "proposedDisposition": "limited-exception",
+      "ownerDecision": null
+    },
+    {
+      "id": "phase-6",
+      "neededBy": [
+        "ML-GATE-P9"
+      ],
+      "registerStatus": "proposed",
+      "acceptance": "Phase 6 exit as defined by the roadmap",
+      "impact": "external-qualification",
+      "finding": "Six of 17 listed methods have their own tools: descriptive, correlation, t, ANOVA, multiple comparisons and distributions. Frequencies and covariance appear in the statistical profile.",
+      "remaining": "No general tools found for cross-tabs, Z, proportion, variance, chi-square, nonparametric, GLM, power or sample size. DOE has power planning only. The Python runtime is not started; ML02 would supply its evidence.",
+      "evidence": {
+        "pullRequests": [
+          {
+            "number": 507,
+            "head": "bad8ba4db8fda5bf62d02cc10d30d63696442741",
+            "checks": "skipped=1, success=23"
+          },
+          {
+            "number": 526,
+            "head": "bc115dcacc7e6ba6ee887b8d3ea020cd125d9623",
+            "checks": "skipped=1, success=23"
+          },
+          {
+            "number": 536,
+            "head": "87d639e0643c6b9ca214f245cf2fb7a987492c05",
+            "checks": "skipped=1, success=23"
+          },
+          {
+            "number": 586,
+            "head": "35c65d25d1d0e5474fcc13b4318b64c3a7e2051c",
+            "checks": "neutral=1, skipped=1, success=25"
+          },
+          {
+            "number": 587,
+            "head": "bc2e0f93c151e86885a1483956c4022feec29fb2",
+            "checks": "neutral=1, skipped=1, success=25"
+          },
+          {
+            "number": 588,
+            "head": "ceeec07a52bb3f273017bf70e75aeb8f04cc850f",
+            "checks": "neutral=1, skipped=1, success=25"
+          },
+          {
+            "number": 590,
+            "head": "ea53419c1b1977dc9843d333c2b625decd52b963",
+            "checks": "neutral=1, skipped=1, success=25"
+          },
+          {
+            "number": 592,
+            "head": "611ca1b0efa76058e8a146f04104a9bd3d3db232",
+            "checks": "neutral=1, skipped=1, success=25"
+          }
+        ],
+        "documents": []
+      },
+      "accountableOwner": "PyPlot qualification lead and owner",
+      "proposedDisposition": "limited-exception",
+      "ownerDecision": null
+    },
+    {
+      "id": "phase-7",
+      "neededBy": [
+        "ML-GATE-P9"
+      ],
+      "registerStatus": "proposed",
+      "acceptance": "Phase 7 exit as defined by the roadmap",
+      "impact": "external-qualification",
+      "finding": "Seven of 11 listed charts are in the app: I-MR, Xbar-R, Xbar-S, C, U, P and NP.",
+      "remaining": "G, T, EWMA and CUSUM are not in the app; Phase I and II lifecycle (C13) was not assessed. ML Studio does not need these.",
+      "evidence": {
+        "pullRequests": [
+          {
+            "number": 559,
+            "head": "9d25940b5297df5e742cb98fae10df7b151de453",
+            "checks": "skipped=1, success=23"
+          },
+          {
+            "number": 561,
+            "head": "d5900dc99e01d69fcf0ce0e04d886217fafe6f16",
+            "checks": "skipped=1, success=23"
+          },
+          {
+            "number": 562,
+            "head": "03dd320d4f5b550b41991eaaa2e66e619555af1b",
+            "checks": "skipped=1, success=23"
+          },
+          {
+            "number": 564,
+            "head": "4de9042b033d281754ad4621977c57859f54c331",
+            "checks": "skipped=1, success=23"
+          },
+          {
+            "number": 569,
+            "head": "28023020b3d06c50c975358ac041ef4ae7eb3779",
+            "checks": "skipped=1, success=23"
+          },
+          {
+            "number": 571,
+            "head": "8b1da86f75ae1b4dbac2fc08281e26523445c082",
+            "checks": "skipped=1, success=23"
+          },
+          {
+            "number": 573,
+            "head": "d2eb5db14b58487c1a6785ff822cb12fdf4f24ad",
+            "checks": "skipped=1, success=23"
+          }
+        ],
+        "documents": []
+      },
+      "accountableOwner": "PyPlot qualification lead and owner",
+      "proposedDisposition": "limited-exception",
+      "ownerDecision": null
+    },
+    {
+      "id": "phase-8",
+      "neededBy": [
+        "ML-GATE-P9"
+      ],
+      "registerStatus": "proposed",
+      "acceptance": "Phase 8 exit as defined by the roadmap",
+      "impact": "external-qualification",
+      "finding": "Three of ten listed methods are in the app: normal, nonnormal and between/within capability.",
+      "remaining": "Attribute capability and all six measurement-system studies are not in the app. ML Studio does not need these.",
+      "evidence": {
+        "pullRequests": [
+          {
+            "number": 538,
+            "head": "142daaf0e0216ee15d122a53c67b41175a2c8e4b",
+            "checks": "skipped=1, success=23"
+          }
+        ],
+        "documents": []
+      },
+      "accountableOwner": "PyPlot qualification lead and owner",
+      "proposedDisposition": "limited-exception",
+      "ownerDecision": null
+    },
+    {
+      "id": "phase-2A",
+      "neededBy": [
+        "ML-GATE-P6",
+        "ML-GATE-P9"
+      ],
+      "registerStatus": "proposed",
+      "acceptance": "Phase 2A exit as defined by the roadmap",
+      "impact": "external-qualification",
+      "finding": "All 17 packages have merged work or a recorded review.",
+      "remaining": "Exit acceptance; external checks from 2A.14 to 2A.16.",
+      "evidence": {
+        "pullRequests": [
+          {
+            "number": 461,
+            "head": "c727316e622a06876f45a482de541546fa047efe",
+            "checks": "success=4"
+          },
+          {
+            "number": 462,
+            "head": "4cd59eb9465dcfc0b34c49223fc1a109544d1113",
+            "checks": "skipped=1, success=22"
+          },
+          {
+            "number": 463,
+            "head": "8239e6cbf5caff3d97bbe71160337a4f5541def7",
+            "checks": "skipped=1, success=22"
+          },
+          {
+            "number": 464,
+            "head": "252d1e43a1639738f4ffa2b912491bc01a2fb875",
+            "checks": "skipped=1, success=22"
+          },
+          {
+            "number": 465,
+            "head": "9e8cc8df7d86f68cd12b10cf1e9ec14b7f02fc76",
+            "checks": "skipped=1, success=22"
+          },
+          {
+            "number": 466,
+            "head": "6b1f58af9d2b57f2c3c913de0b2efa09f42b6431",
+            "checks": "skipped=1, success=22"
+          },
+          {
+            "number": 467,
+            "head": "0040ea2d00d64dc209a110e3ae2ef527c9253d00",
+            "checks": "skipped=1, success=25"
+          }
+        ],
+        "documents": [
+          "docs/upskillsprint-plotly/PHASE_2A_EXIT_AUDIT.md"
+        ]
+      },
+      "accountableOwner": "PyPlot qualification lead and owner",
+      "proposedDisposition": "limited-exception",
+      "ownerDecision": null
+    },
+    {
+      "id": "phase-2B",
+      "neededBy": [
+        "ML-GATE-P6",
+        "ML-GATE-P9"
+      ],
+      "registerStatus": "proposed",
+      "acceptance": "Phase 2B exit as defined by the roadmap",
+      "impact": "external-qualification",
+      "finding": "All eight packages are implemented in the register.",
+      "remaining": "Exit acceptance; Phase 2 and 2A exits.",
+      "evidence": {
+        "pullRequests": [
+          {
+            "number": 473,
+            "head": "812f41b893f3fa3b8a84150bd8e791a2035d7d44",
+            "checks": "success=2"
+          },
+          {
+            "number": 474,
+            "head": "ff2b5d30eceecd7fd7b0e7ad17292b6a9103ed34",
+            "checks": "skipped=1, success=23"
+          }
+        ],
+        "documents": [
+          "docs/upskillsprint-plotly/PHASE_2B_08_QUALIFICATION.md"
+        ]
+      },
+      "accountableOwner": "PyPlot qualification lead and owner",
+      "proposedDisposition": "limited-exception",
+      "ownerDecision": null
+    },
+    {
+      "id": "2A.01",
+      "neededBy": [
+        "ML-GATE-P6",
+        "ML-GATE-P9"
+      ],
+      "registerStatus": "implemented",
+      "acceptance": "Inventory routes, modules, commands, feature parity, baseline screenshots, CI and unresolved predecessor gates",
+      "impact": "consumer-blocking",
+      "finding": "Merged with an evidence record.",
+      "remaining": "Owner acceptance.",
+      "evidence": {
+        "pullRequests": [
+          {
+            "number": 461,
+            "head": "c727316e622a06876f45a482de541546fa047efe",
+            "checks": "success=4"
+          }
+        ],
+        "documents": [
+          "docs/upskillsprint-plotly/PHASE_2A_01_BASELINE.md"
+        ]
+      },
+      "accountableOwner": "PyPlot qualification lead and owner",
+      "proposedDisposition": "accept-with-evidence",
+      "ownerDecision": null
+    },
+    {
+      "id": "2A.02",
+      "neededBy": [
+        "ML-GATE-P6",
+        "ML-GATE-P9"
+      ],
+      "registerStatus": "implemented",
+      "acceptance": "Application design tokens and semantic SVG registry",
+      "impact": "consumer-blocking",
+      "finding": "Merged with an evidence record.",
+      "remaining": "Owner acceptance.",
+      "evidence": {
+        "pullRequests": [
+          {
+            "number": 462,
+            "head": "4cd59eb9465dcfc0b34c49223fc1a109544d1113",
+            "checks": "skipped=1, success=22"
+          }
+        ],
+        "documents": [
+          "docs/upskillsprint-plotly/PHASE_2A_02_DESIGN_FOUNDATION.md"
+        ]
+      },
+      "accountableOwner": "PyPlot qualification lead and owner",
+      "proposedDisposition": "accept-with-evidence",
+      "ownerDecision": null
+    },
+    {
+      "id": "2A.03",
+      "neededBy": [
+        "ML-GATE-P6",
+        "ML-GATE-P9"
+      ],
+      "registerStatus": "implemented",
+      "acceptance": "Command/capability registry, authorization and keyboard routing",
+      "impact": "consumer-blocking",
+      "finding": "Merged with an evidence record.",
+      "remaining": "Owner acceptance.",
+      "evidence": {
+        "pullRequests": [
+          {
+            "number": 463,
+            "head": "8239e6cbf5caff3d97bbe71160337a4f5541def7",
+            "checks": "skipped=1, success=22"
+          }
+        ],
+        "documents": [
+          "docs/upskillsprint-plotly/PHASE_2A_03_COMMAND_ROUTING.md"
+        ]
+      },
+      "accountableOwner": "PyPlot qualification lead and owner",
+      "proposedDisposition": "accept-with-evidence",
+      "ownerDecision": null
+    },
+    {
+      "id": "2A.04",
+      "neededBy": [
+        "ML-GATE-P6",
+        "ML-GATE-P9"
+      ],
+      "registerStatus": "proposed",
+      "acceptance": "Shell, compact menus, toolbar, resizable panes and status bar",
+      "impact": "consumer-blocking",
+      "finding": "Shell, menus, toolbar, panes and status bar merged. The register still says proposed.",
+      "remaining": "Owner acceptance; register status update.",
+      "evidence": {
+        "pullRequests": [
+          {
+            "number": 465,
+            "head": "9e8cc8df7d86f68cd12b10cf1e9ec14b7f02fc76",
+            "checks": "skipped=1, success=22"
+          }
+        ],
+        "documents": [
+          "docs/upskillsprint-plotly/PHASE_2A_SHELL_INTEGRATION.md"
+        ]
+      },
+      "accountableOwner": "PyPlot qualification lead and owner",
+      "proposedDisposition": "accept-with-evidence",
+      "ownerDecision": null
+    },
+    {
+      "id": "2A.05",
+      "neededBy": [
+        "ML-GATE-P6",
+        "ML-GATE-P9"
+      ],
+      "registerStatus": "proposed",
+      "acceptance": "Project navigator and stable identity mapping",
+      "impact": "consumer-blocking",
+      "finding": "Navigator and stable dataset identities merged. The register still says proposed.",
+      "remaining": "Owner acceptance; register status update.",
+      "evidence": {
+        "pullRequests": [
+          {
+            "number": 465,
+            "head": "9e8cc8df7d86f68cd12b10cf1e9ec14b7f02fc76",
+            "checks": "skipped=1, success=22"
+          }
+        ],
+        "documents": [
+          "docs/upskillsprint-plotly/PHASE_2A_SHELL_INTEGRATION.md"
+        ]
+      },
+      "accountableOwner": "PyPlot qualification lead and owner",
+      "proposedDisposition": "accept-with-evidence",
+      "ownerDecision": null
+    },
+    {
+      "id": "2A.06",
+      "neededBy": [
+        "ML-GATE-P6",
+        "ML-GATE-P9"
+      ],
+      "registerStatus": "proposed",
+      "acceptance": "Worksheet integration, virtual grid, tabs and safe editing",
+      "impact": "consumer-blocking",
+      "finding": "Worksheet grid and tabs merged; structural row and column edits followed in #467.",
+      "remaining": "Owner acceptance; register status update.",
+      "evidence": {
+        "pullRequests": [
+          {
+            "number": 465,
+            "head": "9e8cc8df7d86f68cd12b10cf1e9ec14b7f02fc76",
+            "checks": "skipped=1, success=22"
+          },
+          {
+            "number": 467,
+            "head": "0040ea2d00d64dc209a110e3ae2ef527c9253d00",
+            "checks": "skipped=1, success=25"
+          },
+          {
+            "number": 611,
+            "head": "29a913aae515379ab390d531cb232587c00d6532",
+            "checks": "neutral=1, skipped=1, success=25"
+          }
+        ],
+        "documents": [
+          "docs/upskillsprint-plotly/PHASE_2A_SHELL_INTEGRATION.md",
+          "docs/upskillsprint-plotly/PHASE_2A_EXIT_AUDIT.md"
+        ]
+      },
+      "accountableOwner": "PyPlot qualification lead and owner",
+      "proposedDisposition": "accept-with-evidence",
+      "ownerDecision": null
+    },
+    {
+      "id": "2A.07",
+      "neededBy": [
+        "ML-GATE-P6",
+        "ML-GATE-P9"
+      ],
+      "registerStatus": "proposed",
+      "acceptance": "Import, validation, profiling and transformation migration",
+      "impact": "consumer-blocking",
+      "finding": "Import, validation, profiling and transformation in the shell merged. The register still says proposed.",
+      "remaining": "Owner acceptance; register status update.",
+      "evidence": {
+        "pullRequests": [
+          {
+            "number": 465,
+            "head": "9e8cc8df7d86f68cd12b10cf1e9ec14b7f02fc76",
+            "checks": "skipped=1, success=22"
+          }
+        ],
+        "documents": [
+          "docs/upskillsprint-plotly/PHASE_2A_SHELL_INTEGRATION.md"
+        ]
+      },
+      "accountableOwner": "PyPlot qualification lead and owner",
+      "proposedDisposition": "accept-with-evidence",
+      "ownerDecision": null
+    },
+    {
+      "id": "2A.08",
+      "neededBy": [
+        "ML-GATE-P6",
+        "ML-GATE-P9"
+      ],
+      "registerStatus": "proposed",
+      "acceptance": "Results manager, tab lifecycle and renderer cleanup",
+      "impact": "consumer-blocking",
+      "finding": "Results manager and tab lifecycle merged. The register still says proposed.",
+      "remaining": "Owner acceptance; register status update.",
+      "evidence": {
+        "pullRequests": [
+          {
+            "number": 466,
+            "head": "6b1f58af9d2b57f2c3c913de0b2efa09f42b6431",
+            "checks": "skipped=1, success=22"
+          }
+        ],
+        "documents": [
+          "docs/upskillsprint-plotly/PHASE_2A_RESULTS_WORKSPACE.md"
+        ]
+      },
+      "accountableOwner": "PyPlot qualification lead and owner",
+      "proposedDisposition": "accept-with-evidence",
+      "ownerDecision": null
+    },
+    {
+      "id": "2A.09",
+      "neededBy": [
+        "ML-GATE-P6",
+        "ML-GATE-P9"
+      ],
+      "registerStatus": "proposed",
+      "acceptance": "Shared dialog and analysis configuration interfaces",
+      "impact": "consumer-blocking",
+      "finding": "Shared dialog and analysis configuration merged. The register still says proposed.",
+      "remaining": "Owner acceptance; register status update.",
+      "evidence": {
+        "pullRequests": [
+          {
+            "number": 465,
+            "head": "9e8cc8df7d86f68cd12b10cf1e9ec14b7f02fc76",
+            "checks": "skipped=1, success=22"
+          }
+        ],
+        "documents": [
+          "docs/upskillsprint-plotly/PHASE_2A_SHELL_INTEGRATION.md"
+        ]
+      },
+      "accountableOwner": "PyPlot qualification lead and owner",
+      "proposedDisposition": "accept-with-evidence",
+      "ownerDecision": null
+    },
+    {
+      "id": "2A.10",
+      "neededBy": [
+        "ML-GATE-P6",
+        "ML-GATE-P9"
+      ],
+      "registerStatus": "proposed",
+      "acceptance": "Contextual Graph Options inspector and full-edit synchronization",
+      "impact": "consumer-blocking",
+      "finding": "Graph Options inspector and full editing merged. The register still says proposed.",
+      "remaining": "Owner acceptance; register status update.",
+      "evidence": {
+        "pullRequests": [
+          {
+            "number": 466,
+            "head": "6b1f58af9d2b57f2c3c913de0b2efa09f42b6431",
+            "checks": "skipped=1, success=22"
+          }
+        ],
+        "documents": [
+          "docs/upskillsprint-plotly/PHASE_2A_RESULTS_WORKSPACE.md"
+        ]
+      },
+      "accountableOwner": "PyPlot qualification lead and owner",
+      "proposedDisposition": "accept-with-evidence",
+      "ownerDecision": null
+    },
+    {
+      "id": "2A.11",
+      "neededBy": [
+        "ML-GATE-P6",
+        "ML-GATE-P9"
+      ],
+      "registerStatus": "proposed",
+      "acceptance": "Theme integration and remaining Phase 2 UI acceptance",
+      "impact": "consumer-blocking",
+      "finding": "Theme integration merged; favorites, exchange and print followed in #467.",
+      "remaining": "Owner acceptance; register status update.",
+      "evidence": {
+        "pullRequests": [
+          {
+            "number": 466,
+            "head": "6b1f58af9d2b57f2c3c913de0b2efa09f42b6431",
+            "checks": "skipped=1, success=22"
+          },
+          {
+            "number": 467,
+            "head": "0040ea2d00d64dc209a110e3ae2ef527c9253d00",
+            "checks": "skipped=1, success=25"
+          }
+        ],
+        "documents": [
+          "docs/upskillsprint-plotly/PHASE_2A_RESULTS_WORKSPACE.md",
+          "docs/upskillsprint-plotly/PHASE_2A_EXIT_AUDIT.md"
+        ]
+      },
+      "accountableOwner": "PyPlot qualification lead and owner",
+      "proposedDisposition": "accept-with-evidence",
+      "ownerDecision": null
+    },
+    {
+      "id": "2A.12",
+      "neededBy": [
+        "ML-GATE-P6",
+        "ML-GATE-P9"
+      ],
+      "registerStatus": "proposed",
+      "acceptance": "Project persistence, view preferences, migration and restore",
+      "impact": "consumer-blocking",
+      "finding": "Project save, restore and migration merged. The register still says proposed.",
+      "remaining": "Owner acceptance; register status update.",
+      "evidence": {
+        "pullRequests": [
+          {
+            "number": 466,
+            "head": "6b1f58af9d2b57f2c3c913de0b2efa09f42b6431",
+            "checks": "skipped=1, success=22"
+          }
+        ],
+        "documents": [
+          "docs/upskillsprint-plotly/PHASE_2A_RESULTS_WORKSPACE.md"
+        ]
+      },
+      "accountableOwner": "PyPlot qualification lead and owner",
+      "proposedDisposition": "accept-with-evidence",
+      "ownerDecision": null
+    },
+    {
+      "id": "2A.13",
+      "neededBy": [
+        "ML-GATE-P6",
+        "ML-GATE-P9"
+      ],
+      "registerStatus": "implemented",
+      "acceptance": "Shared operation management and cancellation",
+      "impact": "consumer-blocking",
+      "finding": "Merged with an evidence record.",
+      "remaining": "Owner acceptance.",
+      "evidence": {
+        "pullRequests": [
+          {
+            "number": 464,
+            "head": "252d1e43a1639738f4ffa2b912491bc01a2fb875",
+            "checks": "skipped=1, success=22"
+          }
+        ],
+        "documents": [
+          "docs/upskillsprint-plotly/PHASE_2A_13_OPERATION_MANAGEMENT.md"
+        ]
+      },
+      "accountableOwner": "PyPlot qualification lead and owner",
+      "proposedDisposition": "accept-with-evidence",
+      "ownerDecision": null
+    },
+    {
+      "id": "2A.14",
+      "neededBy": [
+        "ML-GATE-P6",
+        "ML-GATE-P9"
+      ],
+      "registerStatus": "proposed",
+      "acceptance": "Responsive and accessibility qualification",
+      "impact": "external-qualification",
+      "finding": "Chromium, Playwright WebKit, keyboard, narrow layout and automated accessibility checks recorded.",
+      "remaining": "Real Safari and hands-on screen-reader checks.",
+      "evidence": {
+        "pullRequests": [
+          {
+            "number": 466,
+            "head": "6b1f58af9d2b57f2c3c913de0b2efa09f42b6431",
+            "checks": "skipped=1, success=22"
+          },
+          {
+            "number": 467,
+            "head": "0040ea2d00d64dc209a110e3ae2ef527c9253d00",
+            "checks": "skipped=1, success=25"
+          },
+          {
+            "number": 605,
+            "head": "5cd4d9035ab4951f1040adcb27b37238ad69dfcd",
+            "checks": "neutral=1, skipped=1, success=25"
+          }
+        ],
+        "documents": [
+          "docs/upskillsprint-plotly/PHASE_2A_RESULTS_WORKSPACE.md",
+          "docs/upskillsprint-plotly/PHASE_2A_EXIT_AUDIT.md"
+        ]
+      },
+      "accountableOwner": "PyPlot qualification lead and owner",
+      "proposedDisposition": "carry-to-activation",
+      "ownerDecision": null
+    },
+    {
+      "id": "2A.15",
+      "neededBy": [
+        "ML-GATE-P6",
+        "ML-GATE-P9"
+      ],
+      "registerStatus": "proposed",
+      "acceptance": "Feature parity, security, performance and current-main regression",
+      "impact": "external-qualification",
+      "finding": "Exit audit and remediation merged with exact-head checks.",
+      "remaining": "Hosted qualification of an exact commit; calibrated performance budgets.",
+      "evidence": {
+        "pullRequests": [
+          {
+            "number": 467,
+            "head": "0040ea2d00d64dc209a110e3ae2ef527c9253d00",
+            "checks": "skipped=1, success=25"
+          },
+          {
+            "number": 468,
+            "head": "361d9344faea88356b37b09a3a45fd6d4ce178fe",
+            "checks": "skipped=1, success=22"
+          },
+          {
+            "number": 469,
+            "head": "7b108d5664080ebce84ae281360732faa3ff6952",
+            "checks": "success=2"
+          }
+        ],
+        "documents": [
+          "docs/upskillsprint-plotly/PHASE_2A_EXIT_AUDIT.md"
+        ]
+      },
+      "accountableOwner": "PyPlot qualification lead and owner",
+      "proposedDisposition": "carry-to-activation",
+      "ownerDecision": null
+    },
+    {
+      "id": "2A.16",
+      "neededBy": [
+        "ML-GATE-P6",
+        "ML-GATE-P9"
+      ],
+      "registerStatus": "proposed",
+      "acceptance": "All 17 specialist audits, remediation and re-audit",
+      "impact": "external-qualification",
+      "finding": "Seventeen internal discipline reviews recorded.",
+      "remaining": "Independent human approval.",
+      "evidence": {
+        "pullRequests": [
+          {
+            "number": 467,
+            "head": "0040ea2d00d64dc209a110e3ae2ef527c9253d00",
+            "checks": "skipped=1, success=25"
+          }
+        ],
+        "documents": [
+          "docs/upskillsprint-plotly/PHASE_2A_EXIT_AUDIT.md"
+        ]
+      },
+      "accountableOwner": "PyPlot qualification lead and owner",
+      "proposedDisposition": "carry-to-activation",
+      "ownerDecision": null
+    },
+    {
+      "id": "2A.17",
+      "neededBy": [
+        "ML-GATE-P6",
+        "ML-GATE-P9"
+      ],
+      "registerStatus": "proposed",
+      "acceptance": "Owner visual acceptance of both approved states",
+      "impact": "external-qualification",
+      "finding": "Exit audit records that the owner approved the written design and screenshots as the basis for signoff on 2026-12-13.",
+      "remaining": "Owner confirms the signoff itself; close gate 2A-VISUAL.",
+      "evidence": {
+        "pullRequests": [
+          {
+            "number": 467,
+            "head": "0040ea2d00d64dc209a110e3ae2ef527c9253d00",
+            "checks": "skipped=1, success=25"
+          }
+        ],
+        "documents": [
+          "docs/upskillsprint-plotly/PHASE_2A_EXIT_AUDIT.md"
+        ]
+      },
+      "accountableOwner": "PyPlot qualification lead and owner",
+      "proposedDisposition": "accept-with-evidence",
+      "ownerDecision": null
+    },
+    {
+      "id": "2B.01",
+      "neededBy": [
+        "ML-GATE-P6",
+        "ML-GATE-P9"
+      ],
+      "registerStatus": "implemented",
+      "acceptance": "Inventory existing numerical routines and reference fixtures; define reuse boundaries and tool inventory",
+      "impact": "consumer-blocking",
+      "finding": "Merged with an evidence record.",
+      "remaining": "Owner acceptance.",
+      "evidence": {
+        "pullRequests": [
+          {
+            "number": 473,
+            "head": "812f41b893f3fa3b8a84150bd8e791a2035d7d44",
+            "checks": "success=2"
+          }
+        ],
+        "documents": [
+          "docs/upskillsprint-plotly/PHASE_2B_01_NUMERICAL_INVENTORY.md"
+        ]
+      },
+      "accountableOwner": "PyPlot qualification lead and owner",
+      "proposedDisposition": "accept-with-evidence",
+      "ownerDecision": null
+    },
+    {
+      "id": "2B.02",
+      "neededBy": [
+        "ML-GATE-P6",
+        "ML-GATE-P9"
+      ],
+      "registerStatus": "implemented",
+      "acceptance": "Versioned computation request/result schemas, typed data and numerical conventions",
+      "impact": "consumer-blocking",
+      "finding": "Merged with an evidence record.",
+      "remaining": "Owner acceptance.",
+      "evidence": {
+        "pullRequests": [
+          {
+            "number": 474,
+            "head": "ff2b5d30eceecd7fd7b0e7ad17292b6a9103ed34",
+            "checks": "skipped=1, success=23"
+          }
+        ],
+        "documents": [
+          "docs/upskillsprint-plotly/PHASE_2B_02_STATISTICAL_CONTRACTS.md"
+        ]
+      },
+      "accountableOwner": "PyPlot qualification lead and owner",
+      "proposedDisposition": "accept-with-evidence",
+      "ownerDecision": null
+    },
+    {
+      "id": "2B.03",
+      "neededBy": [
+        "ML-GATE-P6",
+        "ML-GATE-P9"
+      ],
+      "registerStatus": "implemented",
+      "acceptance": "Worker execution adapter, cancellation, deterministic seeds, resource and error contracts",
+      "impact": "consumer-blocking",
+      "finding": "Merged with an evidence record.",
+      "remaining": "Owner acceptance.",
+      "evidence": {
+        "pullRequests": [
+          {
+            "number": 474,
+            "head": "ff2b5d30eceecd7fd7b0e7ad17292b6a9103ed34",
+            "checks": "skipped=1, success=23"
+          }
+        ],
+        "documents": [
+          "docs/upskillsprint-plotly/PHASE_2B_02_STATISTICAL_CONTRACTS.md"
+        ]
+      },
+      "accountableOwner": "PyPlot qualification lead and owner",
+      "proposedDisposition": "accept-with-evidence",
+      "ownerDecision": null
+    },
+    {
+      "id": "2B.04",
+      "neededBy": [
+        "ML-GATE-P6",
+        "ML-GATE-P9"
+      ],
+      "registerStatus": "implemented",
+      "acceptance": "Minimal validated primitives needed by first graph consumers: summaries, quantiles, bins, paired alignment and distributions as required",
+      "impact": "consumer-blocking",
+      "finding": "Merged with an evidence record.",
+      "remaining": "Owner acceptance.",
+      "evidence": {
+        "pullRequests": [
+          {
+            "number": 474,
+            "head": "ff2b5d30eceecd7fd7b0e7ad17292b6a9103ed34",
+            "checks": "skipped=1, success=23"
+          }
+        ],
+        "documents": [
+          "docs/upskillsprint-plotly/PHASE_2B_02_STATISTICAL_CONTRACTS.md"
+        ]
+      },
+      "accountableOwner": "PyPlot qualification lead and owner",
+      "proposedDisposition": "accept-with-evidence",
+      "ownerDecision": null
+    },
+    {
+      "id": "2B.05",
+      "neededBy": [
+        "ML-GATE-P6",
+        "ML-GATE-P9"
+      ],
+      "registerStatus": "implemented",
+      "acceptance": "Independent reference harness, method-specific tolerances, edge/property/metamorphic tests",
+      "impact": "consumer-blocking",
+      "finding": "Merged with an evidence record.",
+      "remaining": "Owner acceptance.",
+      "evidence": {
+        "pullRequests": [
+          {
+            "number": 474,
+            "head": "ff2b5d30eceecd7fd7b0e7ad17292b6a9103ed34",
+            "checks": "skipped=1, success=23"
+          }
+        ],
+        "documents": [
+          "docs/upskillsprint-plotly/PHASE_2B_05_REFERENCE_HARNESS.md"
+        ]
+      },
+      "accountableOwner": "PyPlot qualification lead and owner",
+      "proposedDisposition": "accept-with-evidence",
+      "ownerDecision": null
+    },
+    {
+      "id": "2B.06",
+      "neededBy": [
+        "ML-GATE-P6",
+        "ML-GATE-P9"
+      ],
+      "registerStatus": "implemented",
+      "acceptance": "Renderer capability matrix and qualified lazy-loading strategy",
+      "impact": "consumer-blocking",
+      "finding": "Merged with an evidence record.",
+      "remaining": "Owner acceptance.",
+      "evidence": {
+        "pullRequests": [
+          {
+            "number": 474,
+            "head": "ff2b5d30eceecd7fd7b0e7ad17292b6a9103ed34",
+            "checks": "skipped=1, success=23"
+          }
+        ],
+        "documents": [
+          "docs/upskillsprint-plotly/PHASE_2B_06_RENDERER_CAPABILITIES.md"
+        ]
+      },
+      "accountableOwner": "PyPlot qualification lead and owner",
+      "proposedDisposition": "accept-with-evidence",
+      "ownerDecision": null
+    },
+    {
+      "id": "2B.07",
+      "neededBy": [
+        "ML-GATE-P6",
+        "ML-GATE-P9"
+      ],
+      "registerStatus": "implemented",
+      "acceptance": "End-to-end reference consumer, provenance, restore/edit and result schema compatibility",
+      "impact": "consumer-blocking",
+      "finding": "Merged with an evidence record.",
+      "remaining": "Owner acceptance.",
+      "evidence": {
+        "pullRequests": [
+          {
+            "number": 474,
+            "head": "ff2b5d30eceecd7fd7b0e7ad17292b6a9103ed34",
+            "checks": "skipped=1, success=23"
+          }
+        ],
+        "documents": [
+          "docs/upskillsprint-plotly/PHASE_2B_07_REFERENCE_CONSUMER.md"
+        ]
+      },
+      "accountableOwner": "PyPlot qualification lead and owner",
+      "proposedDisposition": "accept-with-evidence",
+      "ownerDecision": null
+    },
+    {
+      "id": "2B.08",
+      "neededBy": [
+        "ML-GATE-P6",
+        "ML-GATE-P9"
+      ],
+      "registerStatus": "implemented",
+      "acceptance": "Exact-head regression, performance, specialist audit and remediation",
+      "impact": "consumer-blocking",
+      "finding": "Merged with an evidence record.",
+      "remaining": "Owner acceptance. Human specialist review stays with release.",
+      "evidence": {
+        "pullRequests": [
+          {
+            "number": 474,
+            "head": "ff2b5d30eceecd7fd7b0e7ad17292b6a9103ed34",
+            "checks": "skipped=1, success=23"
+          }
+        ],
+        "documents": [
+          "docs/upskillsprint-plotly/PHASE_2B_08_QUALIFICATION.md"
+        ]
+      },
+      "accountableOwner": "PyPlot qualification lead and owner",
+      "proposedDisposition": "accept-with-evidence",
+      "ownerDecision": null
+    }
+  ]
+}
