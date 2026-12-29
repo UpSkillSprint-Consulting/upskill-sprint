@@ -1,0 +1,193 @@
+{
+  "schemaVersion": 1,
+  "runtime": "pyodide",
+  "version": "314.0.8",
+  "python": "3.14.2",
+  "assets": [
+    {
+      "name": "pyodide.mjs",
+      "file": "pyodide.mjs",
+      "group": "core",
+      "url": "https://cdn.jsdelivr.net/pyodide/v314.0.8/full/pyodide.mjs",
+      "bytes": 17758,
+      "sha256": "1bb8cc14f9405aaa7cd4e00c12edd0a8539de9cc026618d6ee5a9663f367dc70",
+      "license": "MPL-2.0"
+    },
+    {
+      "name": "pyodide.asm.mjs",
+      "file": "pyodide.asm.mjs",
+      "group": "core",
+      "url": "https://cdn.jsdelivr.net/pyodide/v314.0.8/full/pyodide.asm.mjs",
+      "bytes": 1250259,
+      "sha256": "22514b8be6980e28a02c8b1d6387ce8dfe666fc4edf8d547cff5dce29ff4d972",
+      "license": "MPL-2.0"
+    },
+    {
+      "name": "pyodide.asm.wasm",
+      "file": "pyodide.asm.wasm",
+      "group": "core",
+      "url": "https://cdn.jsdelivr.net/pyodide/v314.0.8/full/pyodide.asm.wasm",
+      "bytes": 9597892,
+      "sha256": "e14d49ceca9b4a0e274ea918f3a898de2d3880b6e5573a6cfe1a2267ecc70329",
+      "license": "MPL-2.0"
+    },
+    {
+      "name": "python_stdlib.zip",
+      "file": "python_stdlib.zip",
+      "group": "core",
+      "url": "https://cdn.jsdelivr.net/pyodide/v314.0.8/full/python_stdlib.zip",
+      "bytes": 2545550,
+      "sha256": "2bd3394a145bfbbe5bbc9d9d6ab9136abbb986c6fef6c142b3a2962227aa5c28",
+      "license": "PSF-2.0"
+    },
+    {
+      "name": "pyodide-lock.json",
+      "file": "pyodide-lock.json",
+      "group": "core",
+      "url": "https://cdn.jsdelivr.net/pyodide/v314.0.8/full/pyodide-lock.json",
+      "bytes": 119077,
+      "sha256": "5dc2fc119108bc148c7457dc86e7675b5c87e1cafd420b9c34c1eaef7b36c010",
+      "license": "MPL-2.0"
+    },
+    {
+      "name": "numpy",
+      "version": "2.4.6",
+      "file": "numpy-2.4.6-cp314-cp314-pyemscripten_2026_0_wasm32.whl",
+      "group": "ml",
+      "url": "https://cdn.jsdelivr.net/pyodide/v314.0.8/full/numpy-2.4.6-cp314-cp314-pyemscripten_2026_0_wasm32.whl",
+      "bytes": 2960568,
+      "sha256": "a292c1f5d7d8a2208cd5e94fc467604c131cabcd2fc14fed6eefde121e7fabdf",
+      "license": "BSD-3-Clause"
+    },
+    {
+      "name": "scipy",
+      "version": "1.18.0",
+      "file": "scipy-1.18.0-cp314-cp314-pyemscripten_2026_0_wasm32.whl",
+      "group": "ml",
+      "url": "https://cdn.jsdelivr.net/pyodide/v314.0.8/full/scipy-1.18.0-cp314-cp314-pyemscripten_2026_0_wasm32.whl",
+      "bytes": 14029750,
+      "sha256": "17ee329a957863516d1bb6a6aaa0c60576fac027e9cd3d43de27f58b5b599b50",
+      "license": "BSD-3-Clause"
+    },
+    {
+      "name": "scikit-learn",
+      "version": "1.8.0",
+      "file": "scikit_learn-1.8.0-cp314-cp314-pyemscripten_2026_0_wasm32.whl",
+      "group": "ml",
+      "url": "https://cdn.jsdelivr.net/pyodide/v314.0.8/full/scikit_learn-1.8.0-cp314-cp314-pyemscripten_2026_0_wasm32.whl",
+      "bytes": 4449204,
+      "sha256": "432f560f54c5283d13e9d7c11dddc8bdf2f15aec326cc1d7314f600786154181",
+      "license": "BSD-3-Clause"
+    },
+    {
+      "name": "joblib",
+      "version": "1.5.3",
+      "file": "joblib-1.5.3-py3-none-any.whl",
+      "group": "ml",
+      "url": "https://cdn.jsdelivr.net/pyodide/v314.0.8/full/joblib-1.5.3-py3-none-any.whl",
+      "bytes": 180317,
+      "sha256": "fb2860ff70d0b6b43a3df5e3ce52d3a938ad2fcacd80a3f2f3f37e930843e607",
+      "license": "BSD-3-Clause"
+    },
+    {
+      "name": "threadpoolctl",
+      "version": "3.6.0",
+      "file": "threadpoolctl-3.6.0-py3-none-any.whl",
+      "group": "ml",
+      "url": "https://cdn.jsdelivr.net/pyodide/v314.0.8/full/threadpoolctl-3.6.0-py3-none-any.whl",
+      "bytes": 18638,
+      "sha256": "3521783ffb6bf212e03fb67ec1955af206d6ba7ea09ac21f200875077bbbe7c2",
+      "license": "BSD-3-Clause"
+    },
+    {
+      "name": "pandas",
+      "version": "3.0.2",
+      "file": "pandas-3.0.2-cp314-cp314-pyemscripten_2026_0_wasm32.whl",
+      "group": "explain",
+      "url": "https://cdn.jsdelivr.net/pyodide/v314.0.8/full/pandas-3.0.2-cp314-cp314-pyemscripten_2026_0_wasm32.whl",
+      "bytes": 4177749,
+      "sha256": "45ff57772cc2f366a8582c7d3097cc4e6676342ecd5a3c08184a43462d5a02ae",
+      "license": "BSD-3-Clause"
+    },
+    {
+      "name": "python-dateutil",
+      "version": "2.9.0.post0",
+      "file": "python_dateutil-2.9.0.post0-py2.py3-none-any.whl",
+      "group": "explain",
+      "url": "https://cdn.jsdelivr.net/pyodide/v314.0.8/full/python_dateutil-2.9.0.post0-py2.py3-none-any.whl",
+      "bytes": 229892,
+      "sha256": "9b13365edf9c188f570baf9c540bbb3029ada2a2dacb9694b3659941693ee9e5",
+      "license": "Apache-2.0 OR BSD-3-Clause"
+    },
+    {
+      "name": "six",
+      "version": "1.17.0",
+      "file": "six-1.17.0-py2.py3-none-any.whl",
+      "group": "explain",
+      "url": "https://cdn.jsdelivr.net/pyodide/v314.0.8/full/six-1.17.0-py2.py3-none-any.whl",
+      "bytes": 11050,
+      "sha256": "228c50f73aa7addf2c2ccf2979c256802a59ab69cad8152b31b9443cc8140f42",
+      "license": "MIT"
+    },
+    {
+      "name": "pytz",
+      "version": "2026.1.post1",
+      "file": "pytz-2026.1.post1-py2.py3-none-any.whl",
+      "group": "explain",
+      "url": "https://cdn.jsdelivr.net/pyodide/v314.0.8/full/pytz-2026.1.post1-py2.py3-none-any.whl",
+      "bytes": 510489,
+      "sha256": "b8249d6450146e0b61e6d710dc02ebb35a904796c4c2f97fe87d4ac5872db36a",
+      "license": "MIT"
+    },
+    {
+      "name": "tqdm",
+      "version": "4.67.3",
+      "file": "tqdm-4.67.3-py3-none-any.whl",
+      "group": "explain",
+      "url": "https://cdn.jsdelivr.net/pyodide/v314.0.8/full/tqdm-4.67.3-py3-none-any.whl",
+      "bytes": 78374,
+      "sha256": "68e0f4945f9f6fc5ef23c3eb198fb3df7363559b21523f0e65a82583f1e614e8",
+      "license": "MPL-2.0 AND MIT"
+    },
+    {
+      "name": "packaging",
+      "version": "26.1",
+      "file": "packaging-26.1-py3-none-any.whl",
+      "group": "explain",
+      "url": "https://cdn.jsdelivr.net/pyodide/v314.0.8/full/packaging-26.1-py3-none-any.whl",
+      "bytes": 95852,
+      "sha256": "565acbbea54da30348b6d68b6a54373e6f777987db9f1db6966b4b3a5060d303",
+      "license": "Apache-2.0 OR BSD-2-Clause"
+    },
+    {
+      "name": "cloudpickle",
+      "version": "3.1.2",
+      "file": "cloudpickle-3.1.2-py3-none-any.whl",
+      "group": "explain",
+      "url": "https://cdn.jsdelivr.net/pyodide/v314.0.8/full/cloudpickle-3.1.2-py3-none-any.whl",
+      "bytes": 22228,
+      "sha256": "2e98667189dc634623d01f42ed32a624df38cd2043ca293111484da8ee4fc4a9",
+      "license": "BSD-3-Clause"
+    },
+    {
+      "name": "shap",
+      "version": "0.54.1",
+      "file": "shap-0.54.1-cp314-cp314-pyemscripten_2026_0_wasm32.whl",
+      "group": "explain",
+      "url": "https://files.pythonhosted.org/packages/b5/63/ce2ca5c85e32525706b7439efc07ad79683162bd50563385018f14bf9bec/shap-0.54.1-cp314-cp314-pyemscripten_2026_0_wasm32.whl",
+      "bytes": 489012,
+      "sha256": "6924c0c77962b434b9bb475a387c24e07bac6b118c8300575176e5d34d5d1c77",
+      "license": "MIT"
+    },
+    {
+      "name": "slicer",
+      "version": "0.0.8",
+      "file": "slicer-0.0.8-py3-none-any.whl",
+      "group": "explain",
+      "url": "https://files.pythonhosted.org/packages/63/81/9ef641ff4e12cbcca30e54e72fb0951a2ba195d0cda0ba4100e532d929db/slicer-0.0.8-py3-none-any.whl",
+      "bytes": 15251,
+      "sha256": "6c206258543aecd010d497dc2eca9d2805860a0b3758673903456b7df7934dc3",
+      "license": "MIT"
+    }
+  ]
+}
