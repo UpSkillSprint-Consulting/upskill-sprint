@@ -193,7 +193,7 @@ export async function computeOptimizer(dataset,request,{original,signal,onProgre
  }
  const observed=predictors.flatMap(predictor=>predictor.points);
  const baseFields=formatFields(models[0],dataset.columns);
- const centers=models[0].method===FACTORIAL&&(models[0].options.family??'two-level')==='two-level'?
+ const centers=models[0].method===FACTORIAL&&['two-level','screening'].includes(models[0].options.family??'two-level')?
   predictors[0].centers:[];
  // A pseudo-center combines every numeric midpoint with an observed categorical combination.
  const otherCenters=centers.length?predictors.slice(1).map(predictor=>new Set(predictor.centers.map(point=>JSON.stringify(point)))):[];

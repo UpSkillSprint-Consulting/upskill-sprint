@@ -31,6 +31,7 @@ export function prepareFactorialStage(dataset,{name,flip,seed,randomize,alphaMod
   return [...dataset.columns.map((_,column)=>reader.value(i,column)),...(axial?['Factorial']:replicate?['Original']:[])];
  });
  const newRuns=runs.slice(previous.length);
+ const aliasRows=rows=>base.family==='plackett-burman'?rows.filter(row=>row.point==='Screening'||row.point==='Foldover'):rows;
  for(const run of newRuns)data.push([...cells(run),...Array(dataset.columnCount-names.length).fill(null),...(axial?['Axial']:replicate?[run.stage]:[])]);
  const released=dataset.source.experiment;
  const experiment=released?normalizeExperiment({...released,state:'In progress',
@@ -43,6 +44,6 @@ export function prepareFactorialStage(dataset,{name,flip,seed,randomize,alphaMod
    ...(replicate?{}:axial?{alpha:recipe.alpha,limits:base.factors.flatMap(({name,low,high},i)=>{
     const values=newRuns.map(run=>run.settings[i]);
     return Math.min(...values)<low||Math.max(...values)>high?[[name,Math.min(...values),Math.max(...values)]]:[];
-   })}:{before:screeningMainAlias(previous.map(run=>run.codes),base.factors),after:screeningMainAlias(runs.map(run=>run.codes),base.factors)})},
+   })}:{before:screeningMainAlias(aliasRows(previous).map(run=>run.codes),base.factors),after:screeningMainAlias(aliasRows(runs).map(run=>run.codes),base.factors)})},
  };
 }

@@ -96,7 +96,7 @@ export function normalizeFactorialOptions(input,response){
   invalid('Choose a model factor for the diagnostic.');
  if(prediction!==undefined&&(!Array.isArray(prediction)||prediction.length!==factors.length||
     prediction.some((value,i)=>surface?surfaceCode(factors[i].levels,value)===null:!factors[i].levels.includes(value)&&
-      !((family==='two-level'||definitive)&&number(value)&&factors[i].levels.every(number)&&
+      !((family==='two-level'||screening)&&number(value)&&factors[i].levels.every(number)&&
         value===(factors[i].levels[0]/2+factors[i].levels[1]/2)))))
   invalid('Choose a recorded factor level or the exact numeric center for prediction.');
  if(surfaceView!==undefined){
@@ -110,7 +110,7 @@ export function normalizeFactorialOptions(input,response){
  return {columnIds,factors:factors.map(({id,levels})=>({id,levels:[...levels]})),blockColumnId,runColumnId,order,confidence,
   ...(split?{splitPlot:{...splitPlot,hardFactors:[...splitPlot.hardFactors].sort((a,b)=>a-b)}}:{}),
   ...(surfaceView?{surfaceView:{axes:[...surfaceView.axes],held:[...surfaceView.held],plot:surfaceView.plot}}:{}),
-  ...(responseOptions?{responseMode,responseOptions}:{}),curvature:family==='two-level'&&curvature,...(input.family?{family}:{}),...(terms===undefined?{}:{terms:[...terms].sort((a,b)=>bits(a)-bits(b)||a-b)}),
+  ...(responseOptions?{responseMode,responseOptions}:{}),curvature:(family==='two-level'||family==='screening')&&curvature,...(input.family?{family}:{}),...(terms===undefined?{}:{terms:[...terms].sort((a,b)=>bits(a)-bits(b)||a-b)}),
   ...(squares===undefined?{}:{squares:[...squares].sort((a,b)=>a-b)}),...(diagnostics===undefined?{}:{diagnostics:[...diagnostics]}),...(diagnosticFactor===undefined?{}:{diagnosticFactor}),
   ...(prediction===undefined?{}:{prediction:[...prediction]})};
 }
@@ -227,7 +227,7 @@ export async function computeFactorial(dataset,request,{signal,onProgress,origin
   runIds.add(run);
   const codes=coding(settings,options.factors,general,surface);
   const center=!general&&isFactorialCenter(codes,options.factors);
-  if(codes.some(code=>code===null)||!surface&&!general&&!definitive&&(!center||screening||split)&&codes.includes(0))
+  if(codes.some(code=>code===null)||!surface&&!general&&!definitive&&(!center||split)&&codes.includes(0))
    invalid(general?'Run '+(row+1)+' contains an undeclared factor level.':
     'Run '+(row+1)+' is neither a two-level corner nor an all-factor center point.');
   if(split){
@@ -433,7 +433,7 @@ export async function computeFactorial(dataset,request,{signal,onProgress,origin
   predictedRSquared:totalSS>0&&press!==null?Math.max(0,1-press/totalSS):null,
   warning:infer?null:df<=0?'The model is saturated. Ordinary p-values and intervals need residual degrees of freedom.':'Residual variation is zero at working precision. Ordinary p-values and intervals are unavailable.',
   aliases:recipe&&!surface&&!screening&&!definitive&&recipe.family!=='foldover'?factorialAliases(recipe):null,
-  screeningAliases:screening||definitive||recipe?.family==='foldover'?screeningAliasCorrelations(rows.map(row=>row.codes),[
+  screeningAliases:screening||definitive||recipe?.family==='foldover'?screeningAliasCorrelations(rows.filter(row=>!screening||!row.center).map(row=>row.codes),[
    ...factorialTerms(columns.factors.length,2),...(definitive?options.factors.flatMap(({levels},i)=>levels.every(number)?[-(1<<i)]:[]):[])
   ])
    .filter(pair=>pair.correlation===null||Math.abs(pair.correlation)>1e-12)

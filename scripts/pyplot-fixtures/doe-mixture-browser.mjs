@@ -143,7 +143,8 @@ export async function checkDoeMixture(browser,origin){
   await setup.getByText('16 planned runs · 16 distinct blends',{exact:true}).waitFor();
   await close.press('Enter');
   await ui.locator('.pp-result-tabs').getByRole('tab',{name:/Edge strength/}).press('Enter');
-  await coefficients.waitFor();
-  assert.equal(await coefficients.textContent(),edgeFit);
+  const restoredEdges=coefficients.filter({hasText:'Component D'});
+  await restoredEdges.waitFor();
+  assert.equal(await restoredEdges.textContent(),edgeFit);
  }finally{await page.close();}
 }

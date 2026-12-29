@@ -202,8 +202,8 @@ export function createManagedDatasetViews({document,request,cloud,onOperationCha
   resultSurface?.closeSetup(document.getElementById('pp-doe-design'));
   manager.select({id:dataset.id,version:dataset.version},'explorer');
  }});
- const doeWorksheetConfig={document,api,canUpdate:explorer.canSwitch,onUpdated(dataset){
-  manager.select({id:dataset.id,version:dataset.version},'explorer');
+ const doeWorksheetConfig={document,api,canUpdate:explorer.canSwitch,onUpdated(dataset,method){
+  manager.select({id:dataset.id,version:dataset.version},method==='doe-experiment'?null:'explorer');
  }};
  const customFactorial=createCustomFactorialView(doeWorksheetConfig),experiment=createExperimentView(doeWorksheetConfig);
  const doeFoldover=createDoeFoldoverView({document,api,canCreate:explorer.canSwitch,onCreated(dataset){

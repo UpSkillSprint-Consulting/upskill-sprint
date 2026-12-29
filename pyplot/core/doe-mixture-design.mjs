@@ -146,8 +146,8 @@ function mixtureCandidates(recipe){
   const geometry=mixtureVertices(recipe);
   vertices=geometry.vertices;
   for(const vertex of vertices)add(vertex,'Extreme vertex');
-  if(degree===2&&recipe.boundaryBlends==='edge-midpoints'){
-   for(const edge of mixtureEdges(vertices,geometry.planes))add(average(edge),'Edge midpoint');
+  if(degree===2&&recipe.boundaryBlends!=='face-centroids'){
+   for(const edge of mixtureEdges(vertices,geometry.planes))add(average(edge),recipe.boundaryBlends==='edge-midpoint-center'?'Region centroid':'Edge midpoint');
   }else if(degree===2){
    // Replay schedules recorded with the original face-centroid rule.
    for(const plane of geometry.planes){
@@ -194,7 +194,7 @@ function liftedLevels(values,{min=1,max=4,positive=false}={}){
  return [...values];
 }
 
-export function normalizeMixtureDesign(input,missingBoundaryBlends='edge-midpoints'){
+export function normalizeMixtureDesign(input,missingBoundaryBlends){
  if(input?.version!==9||!MIXTURE_FAMILIES.some(([family])=>family===input.family)||!label(input.name)||!label(input.response)||
     !MIXTURE_UNITS.some(([units])=>units===input.units)||!integer(input.replicates,1,12)||!integer(input.seed,0,0xffffffff)||
     typeof input.randomize!=='boolean'||!['one','replicate'].includes(input.blocks)||typeof input.augment!=='boolean')
@@ -206,8 +206,9 @@ export function normalizeMixtureDesign(input,missingBoundaryBlends='edge-midpoin
   refuse('The region centroid applies to extreme-vertices designs.');
  if(!integer(degree,1,input.family==='extreme-vertices'?2:10))refuse('Choose a supported mixture design degree.');
  const edgeDesign=input.family==='extreme-vertices'&&degree===2;
- const {boundaryBlends=missingBoundaryBlends}=input;
- if(edgeDesign&&!['edge-midpoints','face-centroids'].includes(boundaryBlends)||
+ const twoComponents=region.components.length===2;
+ const {boundaryBlends=missingBoundaryBlends??(twoComponents?'edge-midpoint-center':'edge-midpoints')}=input;
+ if(edgeDesign&&!['edge-midpoints','face-centroids',...(twoComponents?['edge-midpoint-center']:[])].includes(boundaryBlends)||
     !edgeDesign&&input.boundaryBlends!==undefined)refuse('Choose a supported degree-two boundary blend rule.');
  if(input.family!=='extreme-vertices'&&(region.constraints.length||region.components.some(({high})=>high!==1)))
   refuse('Use extreme vertices for upper bounds or linear constraints. Simplex designs accept lower bounds.');

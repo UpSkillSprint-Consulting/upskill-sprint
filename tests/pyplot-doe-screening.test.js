@@ -17,6 +17,54 @@ test('Plackett–Burman 12 balances eleven factors and full foldover clears main
  assert.throws(()=>plackettBurman12(12),/two to eleven/);
 });
 
+test('Plackett–Burman center runs follow Minitab across replicates, categories and foldover',async()=>{
+ const {factorialSchedule,factorialWorksheet}=await import('../pyplot/core/doe-design.mjs');
+ const {screeningPower,DEFAULT_DOE_PLANNING}=await import('../pyplot/core/doe-planning.mjs');
+ const {createWorkerService}=await import('../pyplot/core/worker-service.mjs');
+ const factors=['A','B','C'].map(name=>({name,type:'continuous',low:-1,high:1}));
+ const base={version:3,family:'plackett-burman',name:'Screening centers',response:'Yield',factors,generators:[],
+  centersPerBlock:2,replicates:2,foldover:false,randomize:false,seed:7,blocks:'one'};
+ const {runs}=factorialSchedule(base);
+ assert.equal(runs.length,28);
+ assert.deepEqual(runs.filter(run=>run.point==='Center').map(run=>[run.standard,run.block,run.replicate,run.settings]),
+  [[13,1,1,[0,0,0]],[14,1,1,[0,0,0]],[27,1,2,[0,0,0]],[28,1,2,[0,0,0]]]);
+ const blocked={...base,blocks:'replicate'};
+ assert.deepEqual(factorialSchedule(blocked).runs.filter(run=>run.point==='Center').map(run=>run.block),[1,1,2,2]);
+ const mixed={...base,replicates:1,factors:[factors[0],{name:'B',type:'categorical',low:'Off',high:'On'},
+  {...factors[2],low:10,high:20}]};
+ const {runs:folded}=factorialSchedule({...mixed,foldover:true,separateFoldoverBlocks:true});
+ const {runs:augmented}=factorialSchedule({version:5,family:'foldover',base:mixed,flip:[0,1,2],separateFoldoverBlocks:true,
+  name:'Added screening block',seed:7,randomize:false});
+ for(const design of [folded,augmented]){
+  assert.equal(design.length,32);
+  for(const block of [1,2])
+   assert.deepEqual(design.filter(run=>run.block===block&&run.point==='Pseudo center').map(run=>run.settings),
+    [[0,'Off',15],[0,'On',15],[0,'Off',15],[0,'On',15]]);
+ }
+ assert.throws(()=>factorialSchedule({...base,factors:factors.map(({name})=>({name,type:'categorical',low:'Off',high:'On'}))}),/continuous factor/);
+ const power=screeningPower(blocked,DEFAULT_DOE_PLANNING);
+ assert.equal(power.df,22);
+ assert.equal(power.curve.find(row=>row.replicates===2).runs,28);
+ assert.ok(Math.abs(power.curve.find(row=>row.replicates===2).power-power.power)<1e-12);
+
+ const input=factorialWorksheet(blocked);
+ for(const row of input.rows){
+  const [a,b,c]=row.slice(6,9);
+  row[9]=50+2*a-3*b+c+4*Number(row[4]==='Center')+row[3]+.25*a*b;
+ }
+ const api=createWorkerService(),dataset=api('register',{input}),ids=dataset.columns.map(column=>column.id);
+ const request={schemaVersion:1,method:'doe-factorial',methodVersion:1,
+  source:{datasetId:dataset.id,version:1,datasetSchemaVersion:dataset.schemaVersion,columnId:ids[9]},
+  options:{family:'screening',columnIds:[ids[9],...ids.slice(6,9),ids[3],ids[0]],order:1,curvature:true,
+   factors:ids.slice(6,9).map(id=>({id,levels:[-1,1]})),blockColumnId:ids[3],runColumnId:ids[0],prediction:[0,0,0]}};
+ const {result}=await api('statisticalComputation',request);
+ assert.equal(result.used,28);
+ assert.equal(result.error.df,22);
+ assert.ok(Math.abs(result.error.ss-4/3)<1e-10);
+ assert.ok(Math.abs(result.coefficients.find(row=>row.term==='curvature').estimate-4)<1e-10);
+ assert.ok(Math.abs(result.scenario.estimate-55.5)<1e-10);
+});
+
 test('Screening worksheet preserves foldover and reproduces the pinned eleven-factor fit',async()=>{
  const {factorialWorksheet,factorialSchedule}=await import('../pyplot/core/doe-design.mjs');
  const {createWorkerService}=await import('../pyplot/core/worker-service.mjs');

@@ -118,9 +118,16 @@ test('Degree-two extreme vertices recover Minitab edge midpoints and a four-comp
   {weights:[1,0,0,0],max:.65},{weights:[0,1,1,0],max:.9},
  ]});
  assert.deepEqual(keys(redundant.runs.map(run=>run.point)),keys(prism.map(run=>run.point)));
- assert.equal(mixtureSchedule({...plan,components:components.slice(0,2),replicates:1}).runs.length,3);
+ const twoComponent={...plan,components:[{name:'A',low:.12,high:.72},components[1]],replicates:1};
+ const two=mixtureSchedule(twoComponent);
+ assert.deepEqual(keys(two.runs.map(run=>run.point)),keys([[.12,.88],[.72,.28],[.42,.58]]));
+ assert.equal(two.runs[2].kind,'Region centroid');
+ assert.deepEqual(mixtureSchedule({...twoComponent,regionCentroid:true}).runs,two.runs);
+ assert.equal(mixtureSchedule({...twoComponent,boundaryBlends:'edge-midpoints'}).runs[2].kind,'Edge midpoint');
 
  const api=createWorkerService();
+ const midpointDataset=api('register',{input:mixtureWorksheet(twoComponent)});
+ const earlierMidpointDataset=api('register',{input:mixtureWorksheet({...twoComponent,name:'Earlier two-component design',boundaryBlends:'edge-midpoints'})});
  const register=(input,model)=>{
   const table=mixtureWorksheet(input),{runs}=mixtureSchedule(input);
   runs.forEach(({point:[a,b,c,d],replicate},i)=>{
@@ -155,6 +162,10 @@ test('Degree-two extreme vertices recover Minitab edge midpoints and a four-comp
  }}});
  const restored=createWorkerService({portableImportsEnabled:true});
  const {configuration}=await restored('workspacePersistence',{action:'importPortable',confirmed:true,blob:archive.blob});
+ for(const [dataset,label] of [[midpointDataset,'Region centroid'],[earlierMidpointDataset,'Edge midpoint']]){
+  const data=await restored('metadata',{datasetId:dataset.id,version:dataset.version});
+  assert.equal(mixtureSchedule(data.source.doe).runs[2].kind,label);
+ }
  for(const [i,doc] of configuration.results.documents.entries()){
   assert.deepEqual(await restored('statisticalComputation',doc.request),fits[i]);
  }

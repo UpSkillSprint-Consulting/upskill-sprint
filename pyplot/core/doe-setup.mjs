@@ -93,7 +93,8 @@ export function createDoeDesignView(config){
  separateFoldover.checked=true;
  generators.placeholder='For example D=ABC or D=-AB, E=AC';
  const replicates=field('Replicates','number',null,design),centers=field('Centers per block','number',null,design);
- defineInteger(replicates,1,32,2);defineInteger(centers,0,64,4);
+ const screeningCenters=field('Screening center runs per replicate','number',null,design);
+ defineInteger(replicates,1,32,2);defineInteger(centers,0,64,4);defineInteger(screeningCenters,0,64,0);
  const surfaceSettings=section('Response-surface design');
  const alphaMode=field('Alpha mode','',[...alphaModes,['orthogonal','Orthogonal blocks']],surfaceSettings),alpha=field('Custom alpha','number',null,surfaceSettings);
  Object.assign(alpha,{min:1,max:4,value:2,step:'any',required:true});
@@ -158,7 +159,7 @@ export function createDoeDesignView(config){
   const plan=planningValues();
   if(family.value==='plackett-burman'||family.value==='definitive')return normalizeFactorialDesign({...common,
    version:family.value==='definitive'?4:3,family:family.value,factors:selected,planning:plan,
-   generators:[],centersPerBlock:0,foldover:family.value==='plackett-burman'&&foldover.checked,
+   generators:[],centersPerBlock:family.value==='plackett-burman'?screeningCenters.valueAsNumber:0,foldover:family.value==='plackett-burman'&&foldover.checked,
    ...(family.value==='plackett-burman'&&foldover.checked&&separateFoldover.checked?{separateFoldoverBlocks:true}:{})});
   const equations=family.value==='full'||split&&splitKind.value==='full'?[]:generators.value.toUpperCase().replaceAll(/\s/g,'').split(',');
   const base=selected.length-equations.length;
@@ -208,7 +209,7 @@ export function createDoeDesignView(config){
   surfaceSettings.hidden=!ccd;
   for(const input of [alphaMode,inscribed,separateAxial,axialCenters])showField(input,ccd);
   showField(alpha,ccd&&alphaMode.value==='manual');
-  showField(centers,!split&&!general&&!screening);showField(foldover,pb);showField(separateFoldover,pb&&foldover.checked);
+  showField(centers,!split&&!general&&!screening);showField(screeningCenters,pb);showField(foldover,pb);showField(separateFoldover,pb&&foldover.checked);
   planningTools.hidden=general||split||surface;objective.disabled=planningTools.hidden;
   for(const input of Object.values(planningFields))input.disabled=planningTools.hidden;
   loadPlan.hidden=!saved;
@@ -221,7 +222,8 @@ export function createDoeDesignView(config){
    status.textContent=runs.length+' planned runs · '+(split?plotCount+' whole plots · '+runs.length/plotCount+' subplots per whole plot':general?runs.length/prepared.replicates+' treatment combinations':
     surface?((ccd?runs.filter(row=>row.point==='Axial').length+' axial runs · α '+prepared.alpha.toFixed(2)+' · ':'')+
      runs.filter(row=>row.point==='Center').length+' center runs'):
-    pb?PB12_RUNS+' screening runs per replicate'+(prepared.foldover?' plus '+PB12_RUNS+' foldover runs':''):
+    pb?PB12_RUNS+' screening runs per replicate'+(prepared.foldover?' plus '+PB12_RUNS+' foldover runs':'')+
+     (prepared.centersPerBlock?' · '+runs.filter(row=>['Center','Pseudo center'].includes(row.point)).length+' center runs':''):
     screening?runs.length/prepared.replicates+' runs per replicate · definitive screening':
     corners+' corners · '+(runs.length-corners)+' centers')+
     (alias.blockAliases.length?' · '+new Set(runs.map(row=>row.block)).size+' blocks · Resolution with blocks '+alias.resolutionWithBlocks:'')+
@@ -266,7 +268,7 @@ export function createDoeDesignView(config){
   const kind=designFamily(plan);
   family.value=surfaceFamily(kind)?kind:kind==='split-plot'?'split-plot':kind==='general'?'general':kind==='plackett-burman'||kind==='definitive'?kind:plan.generators?.length?'fraction':'full';
   count.value=String(plan.factors.length);title.value=plan.name;response.value=plan.response;
-  replicates.value=plan.replicates;centers.value=plan.centersPerBlock??0;blocks.value=plan.blocks;
+  replicates.value=plan.replicates;centers.value=plan.centersPerBlock??0;screeningCenters.value=plan.centersPerBlock??0;blocks.value=plan.blocks;
   generatedBlocks.value=(plan.blockGenerators??[]).map(mask=>plan.factors.flatMap((_,i)=>mask&(1<<i)?[letter(i)]:[]).join('')).join(', ');
   seed.value=plan.seed;randomized.checked=plan.randomize;foldover.checked=Boolean(plan.foldover);
   separateFoldover.checked=!plan.foldover||Boolean(plan.separateFoldoverBlocks);
@@ -294,7 +296,7 @@ export function createDoeDesignView(config){
  }
  const percent=value=>value===null?'Unavailable':(100*value).toFixed(1)+'%';
  const shown=value=>value===null?'Unavailable':Number(value.toPrecision(4)).toString();
- const targetNote='Power uses a two-sided test of a linear effect, the least precise factor, and a model with all main effects and any replicate blocks.';
+ const targetNote='Power uses a two-sided test of a linear effect, the least precise factor, and a model with all main effects, applicable replicate blocks, and Plackett–Burman curvature when center runs are included.';
  compare.addEventListener('click',()=>{
   if(!prepared)return;
   const settings=planningValues(),candidates=compareScreeningDesigns(prepared,settings);
@@ -552,7 +554,7 @@ export function createFactorialSetup(config){
    showField(inspect,[...plots.selectedOptions].some(option=>option.value==='factor'),busy);
    for(const [i,input] of predictionFields.entries()){
     const levels=entries[i]?.levels??[],settings=levels.map((level,j)=>({id:String(j),name:String(level)}));
-    if(!general&&!split&&family.value!=='screening'&&levels.length===2&&levels.every(Number.isFinite))
+    if(!general&&!split&&levels.length===2&&levels.every(Number.isFinite))
      settings.push({id:'center',name:String(levels[0]/2+levels[1]/2)+' (center)'});
     fill(input,settings,'Choose a level');
     const numeric=surface&&levels.every(Number.isFinite);
@@ -568,7 +570,7 @@ export function createFactorialSetup(config){
    });
    for(const control of [response,count,block,run,degree,confidence,plots,predictEnabled])control.disabled=busy;
    showField(responseMode,!split,busy);
-   family.disabled=busy||fixedFamily;showField(curvature,!surface&&!split&&!general&&!screening,busy);
+   family.disabled=busy||fixedFamily;showField(curvature,!surface&&!split&&!general&&!definitive,busy);
    response.required=true;
   },
   problem(){

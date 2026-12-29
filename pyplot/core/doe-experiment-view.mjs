@@ -17,7 +17,7 @@ function controller(config,method){
   if(!ready||!dataset||task)return;
   if(writes&&!canUpdate()){status.textContent='Finish the current worksheet edit first.';return;}
   const current=new AbortController(),source=dataset;
-  task=current;form.setAttribute('aria-busy','true');
+  task=current;status.textContent='';form.setAttribute('aria-busy','true');
   try{
    const result=await api({...options,datasetId:source.id,version:source.version},{signal:current.signal});
    if(task!==current)return;
@@ -87,8 +87,8 @@ export function createCustomFactorialView(config){
 export function createExperimentView(config){
  const {document,api}=config;
  const ui=controller(config,'doe-experiment'),{form,field,section,fill,status}=ui;
- const settings=section('Experiment schedule'),seed=field('New random seed','number',null,settings);
- Object.assign(seed,{min:0,max:0xffffffff,step:1,value:42});
+ const settings=section('Experiment schedule'),seed=field('New random seed','text',null,settings);
+ Object.assign(seed,{inputMode:'numeric',value:'42'});
  const copies=field('Additional replicates','number',null,settings);
  Object.assign(copies,{min:1,max:31,step:1,value:1});
  const runs=field('Runs to mark complete','',[],settings);runs.multiple=true;runs.size=8;
@@ -109,12 +109,19 @@ export function createExperimentView(config){
   settings.hidden=true;
   const result=await ui.run(api.doeExperiment,{action:'inspect'});
   if(result){settings.hidden=false;display(result);}
+  return result;
  }
  async function apply(action){
+  if(settings.hidden||form.hasAttribute('aria-busy'))return;
+  const seedText=seed.value.trim(),randomSeed=Number(seedText);
+  if(action==='rerandomize'&&(!/^\d+$/.test(seedText)||randomSeed>0xffffffff)){
+   status.textContent='Enter a whole-number seed from 0 to 4294967295.';
+   seed.focus();return;
+  }
   const finish=[...runs.selectedOptions].map(option=>Number(option.value));
-  const result=await ui.run(api.doeExperiment,{action,finish,seed:seed.valueAsNumber,
+  const result=await ui.run(api.doeExperiment,{action,finish,...(action==='rerandomize'?{seed:randomSeed}:{}),
    ...(action==='replicate'?{copies:copies.valueAsNumber,registrationKey:document.defaultView.crypto.randomUUID()}:{})},{writes:true});
-  if(result){await inspect();if(!settings.hidden)status.textContent='Experiment schedule saved to the worksheet.';}
+  if(result&&await inspect())status.textContent='Experiment schedule saved to the worksheet.';
  }
  start=button(document,'Start experiment',()=>apply('start'));
  record=button(document,'Mark selected runs complete',()=>apply('record'));

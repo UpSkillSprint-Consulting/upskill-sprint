@@ -302,3 +302,87 @@ export async function checkDoeResponse(browser,origin){
   await verifySettings('binary','90');
  }finally{await page.close();}
 }
+
+export async function checkDoeScreeningCentersAndSeed(browser,origin){
+ const page=await browser.newPage({viewport:{width:1440,height:1000}});
+ page.setDefaultTimeout(25000);
+ try{
+  await page.route('**/*',route=>new URL(route.request().url()).origin===origin?route.fallback():route.abort());
+  await page.addInitScript(()=>{
+   const user={id:'synthetic-doe-centers-admin'};
+   window.UpskillAuth={getUser:()=>user,isConfigured:()=>true,onChange:listener=>listener(user),
+    getClient:()=>({rpc:async()=>({data:'administrator'})})};
+  });
+  await page.goto(origin+'/pyplot/');
+  const ui=page.locator('#pyplot-member'),toolbar=ui.locator('.pp-shell-toolbar'),doe=toolbar.getByLabel('DOE',{exact:true});
+  const button=(scope,name)=>scope.getByRole('button',{name,exact:true});
+  const field=(scope,name)=>scope.getByLabel(name,{exact:true});
+  const close=button(ui,'Close all windows');
+  async function command(name){
+   await doe.press('Home');
+   await button(doe.locator('..'),name).press('Enter');
+  }
+  const setup=ui.locator('#pp-doe-design');
+  await command('Create Factorial Design');
+  await field(setup,'Design').selectOption('plackett-burman');
+  await field(setup,'Experiment name').fill('PB center runs');
+  await field(setup,'Screening center runs per replicate').fill('2');
+  await field(setup,'Screening center runs per replicate').press('Tab');
+  await setup.getByText(/28 planned runs.*4 center runs/).waitFor();
+  await button(setup,'Create design worksheet').press('Enter');
+  await ui.getByRole('tab',{name:'PB center runs',exact:true}).waitFor();
+
+  await command('Create Factorial Design');
+  await field(setup,'Design').selectOption('full');
+  await field(setup,'Experiment name').fill('Seed replay');
+  await field(setup,'Randomize within blocks').uncheck();
+  await button(setup,'Create design worksheet').press('Enter');
+  await ui.getByRole('tab',{name:'Seed replay',exact:true}).waitFor();
+  await command('Manage Factorial Experiment');
+  const experiment=ui.locator('#pp-doe-experiment'),seed=field(experiment,'New random seed');
+  const saved=()=>experiment.getByText('Experiment schedule saved to the worksheet.',{exact:true}).waitFor();
+  await button(experiment,'Start experiment').click();
+  await saved();
+  const rerandomize=button(experiment,'Rerandomize unrun runs');
+  await seed.fill('4294967296');
+  await rerandomize.click();
+  await experiment.getByText('Enter a whole-number seed from 0 to 4294967295.',{exact:true}).waitFor().catch(async error=>{
+   throw new Error(JSON.stringify({status:await experiment.locator('[role=status]').allTextContents(),seed:await seed.inputValue()}),{cause:error});
+  });
+  await seed.fill('99');
+  await rerandomize.click();
+  await saved();
+  assert.equal(await seed.inputValue(),'99');
+  await close.press('Enter');
+  const order=()=>ui.locator('#pe-body [data-pe-column="2"]').allTextContents();
+  const randomized=await order();
+  assert.ok(randomized.length>2&&randomized.some((entry,i)=>Number(entry)!==i+1));
+
+  const enable=async()=>{await ui.locator('#wp-consent-check').check();await ui.locator('#wp-enable').click();};
+  await button(toolbar,'Open').click();
+  await ui.locator('#wp-name').fill('Screening centers and seed');
+  await enable();
+  await button(toolbar,'Save').click();
+  await page.waitForFunction(()=>document.getElementById('wp-dirty').textContent==='Saved locally');
+  await button(toolbar,'New').click();
+  await enable();
+  await ui.getByText('Actions for Screening centers and seed',{exact:true}).click();
+  await button(ui.locator('#wp-rows'),'Open').click();
+  await page.waitForFunction(()=>/Project restored[.]|Project operation failed[.]/.test(document.getElementById('wp-status').textContent));
+  assert.match(await ui.locator('#wp-status').textContent(),/Project restored[.]/,await ui.locator('#wp-error').textContent());
+  if(await close.isVisible())await close.press('Enter');
+  await page.waitForFunction(()=>document.querySelector('.pp-worksheet-tab-item [aria-selected=true]')?.textContent==='Seed replay');
+  await ui.locator('#pe-body [data-pe-column="2"]').first().waitFor();
+  assert.deepEqual(await order(),randomized);
+  await command('Manage Factorial Experiment');
+  await experiment.getByText(/In progress/).waitFor();
+  assert.equal(await seed.inputValue(),'99');
+  await close.press('Enter');
+  await ui.getByRole('tab',{name:'PB center runs',exact:true}).press('Enter');
+  await page.waitForFunction(()=>document.querySelector('.pp-worksheet-tab-item [aria-selected=true]')?.textContent==='PB center runs');
+  await command('Create Factorial Design');
+  await button(setup,'Load selected worksheet design').click();
+  assert.equal(await field(setup,'Screening center runs per replicate').inputValue(),'2');
+  await setup.getByText(/28 planned runs.*4 center runs/).waitFor();
+ }finally{await page.close();}
+}
