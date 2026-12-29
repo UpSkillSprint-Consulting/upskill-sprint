@@ -99,6 +99,10 @@ This is a cross-phase UI workstream, not evidence of implementation or closure o
 | 10 | Saved Analyses and Reporting | Dashboards, reusable analyses, report generation | Planned |
 | 11 | Final Product Qualification | Integrated acceptance and operational readiness | Planned |
 
+### Proposed Phase 9 workstream — ML Studio
+
+Read the [ML Studio master implementation plan](PyPlot_ML_Studio_Master_Implementation_Plan.md) and its [machine-readable execution register](PyPlot_ML_Studio_Execution_Register.json) before planning or modifying ML Studio. They define the proposed ML00–ML26 sequence, runtime qualification gates, concurrent agent ownership and shared-file reservations. Begin with ML00 baseline reconciliation; dependent implementation and activation remain subject to the existing roadmap, prerequisites and explicit owner approval. This reference does not change the status or priority of other phases or authorize a deployment.
+
 ## Phase 1 — Data foundation and outstanding acceptance
 
 Build the data foundation before production plotting tools. Keep ingestion, storage, transformation and analysis data access independent of rendering libraries. Inspect existing repository architecture, dependencies, routes, design system, authentication, Supabase and Netlify configuration before selecting implementations.

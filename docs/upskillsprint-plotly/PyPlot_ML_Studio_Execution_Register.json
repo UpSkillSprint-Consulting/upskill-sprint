@@ -1,0 +1,778 @@
+{
+  "schema_version": 1,
+  "status": "proposed_for_owner_review",
+  "repository": "UpSkillSprint-Consulting/upskill-sprint",
+  "workstream": "Phase 9 / ML Studio",
+  "baseline": {
+    "reviewed_date": "2026-12-29",
+    "main_sha": "1d5bf12129f29e5a24d31ef9253483dabe0b97f2",
+    "open_prs_observed": [
+      {
+        "number": 623,
+        "head": "claude/pyplot-full-height",
+        "scope": "shared workspace shell and full-height layout",
+        "must_recheck": true
+      }
+    ],
+    "limitations": [
+      "Read-only repository review; no fresh tests or runtime qualification",
+      "Not a live execution ledger or permission to merge/deploy/activate",
+      "Actual allowed phase and prerequisite impacts must be approved in ML00"
+    ]
+  },
+  "global_rules": {
+    "default_status": "planned",
+    "entry": "ML00 baseline and documentation only; ML01+ require workstream approval and relevant prior gate clearance.",
+    "dependency_gate": "Each dependency must be owner-approved merged with relevant engineering gates clear; external/activation gates tracked separately. Unknown impact blocks dependent work.",
+    "claim": "Before editing, fetch current main, check open PR changed paths, record branch+SHA+allowed writes+shared reservations; no overlapping active writes. Release after approved merge/handoff.",
+    "no_merge_or_deploy_without_owner": true,
+    "no_activation_without_separate_owner_decision": true,
+    "shared_contract_changes": "One integrator, coordinated version and migration, approved contract fixture updated first.",
+    "exact_head_evidence": "Record commands, actual results, new/main test fingerprint, relevant CI links and exact PR head after rebase; don't reuse evidence from stale head.",
+    "fixture_policy": "Synthetic mock UI fixtures only until real execution capability qualified; never expose illustrative outputs as real results."
+  },
+  "roles": {
+    "A": {
+      "role": "Engine/runtime/data science",
+      "default_write_paths": [
+        "pyplot/core/ml/runtime/**",
+        "pyplot/core/ml/data/**",
+        "pyplot/core/ml/pipeline/**",
+        "pyplot/core/ml/estimators/**",
+        "pyplot/core/ml/train/**",
+        "pyplot/core/ml/model/**",
+        "pyplot/core/ml/explain/**",
+        "pyplot/core/ml/export/**",
+        "tests/pyplot-ml-engine-*.test.js",
+        "tests/fixtures/pyplot-reference/ml/**",
+        "scripts/generate-pyplot-ml-reference.py",
+        "scripts/benchmark-pyplot-ml-runtime.mjs"
+      ],
+      "rule": "Actual write paths verified/claimed e.g. canonical contracts and shared registries require integrator reservation."
+    },
+    "B": {
+      "role": "UI/visualization/interaction",
+      "default_write_paths": [
+        "pyplot/core/ml/ui/**",
+        "pyplot/core/ml/results/**",
+        "pyplot/ml-studio.css",
+        "tests/pyplot-ml-ui-*.test.js",
+        "scripts/pyplot-fixtures/ml-ui-*.mjs"
+      ],
+      "rule": "UI uses frozen contracts; no direct statistical calculations, runtime, or shared shell edits."
+    },
+    "I": {
+      "role": "Single designated integrator",
+      "default_write_paths": [
+        "pyplot/core/ml/contracts/**",
+        "tests/pyplot-ml-integration-*.test.js",
+        "docs/upskillsprint-plotly/ML*.md"
+      ],
+      "rule": "May edit shared files only with explicit active reservation and coordination. Different agents can be designated I across waves, never simultaneously."
+    }
+  },
+  "shared_paths_require_reservation": [
+    "pyplot/index.html",
+    "pyplot/application.css",
+    "pyplot/shell.css",
+    "pyplot/wizard.css",
+    "pyplot/core/application-shell.mjs",
+    "pyplot/core/application-commands.mjs",
+    "pyplot/core/application-icons.mjs",
+    "pyplot/core/tool-windows.mjs",
+    "pyplot/core/settings-sidebar.mjs",
+    "pyplot/core/worksheet-plot-setups.mjs",
+    "pyplot/core/blank-worksheet.mjs",
+    "pyplot/core/dataset-manager-view.mjs",
+    "pyplot/core/managed-dataset-views.mjs",
+    "pyplot/core/sheet-extension.mjs",
+    "pyplot/core/dataset.mjs",
+    "pyplot/core/data-access.mjs",
+    "pyplot/core/analysis-data-*.mjs",
+    "pyplot/core/variable-*.mjs",
+    "pyplot/core/analysis-tool-registry.mjs",
+    "pyplot/core/analysis-configuration.mjs",
+    "pyplot/core/worker-*.mjs",
+    "pyplot/core/dataset.worker.mjs",
+    "pyplot/core/statistical-computation.mjs",
+    "pyplot/core/workspace-operation*.mjs",
+    "pyplot/core/result-workspace-*.mjs",
+    "pyplot/core/workspace-persistence.mjs",
+    "pyplot/core/workspace-portable.mjs",
+    "pyplot/core/workspace-local-storage.mjs",
+    "pyplot/core/access-check.mjs",
+    "pyplot/core/workspace-release.mjs",
+    "pyplot/core/workspace-cloud*.mjs",
+    "pyplot/core/plotly-*.mjs",
+    "pyplot/core/residual360*.mjs",
+    "package.json",
+    "package-lock.json",
+    "vendor/**",
+    "netlify.toml",
+    ".github/workflows/**",
+    "scripts/build-*.mjs",
+    "scripts/stage-public-site.mjs",
+    "scripts/pyplot-browser-import-e2e.mjs",
+    "tests/pyplot-application-shell.test.js",
+    "docs/upskillsprint-plotly/ROADMAP.md",
+    "docs/upskillsprint-plotly/MASTER_REQUIREMENTS.json",
+    "docs/upskillsprint-plotly/DEPENDENCY_MATRIX.json",
+    "docs/upskillsprint-plotly/STATISTICAL_TOOL_REGISTRY.json"
+  ],
+  "milestones": [
+    {
+      "id": "M0",
+      "through": "ML03",
+      "required": [
+        "ML00",
+        "ML01",
+        "ML02",
+        "ML03"
+      ]
+    },
+    {
+      "id": "M1",
+      "through": "ML10",
+      "required": [
+        "ML10"
+      ],
+      "label": "Manual regression end-to-end MVP (gated)"
+    },
+    {
+      "id": "M2",
+      "through": "ML21",
+      "required": [
+        "ML21"
+      ],
+      "label": "Supervised candidate (gated)"
+    },
+    {
+      "id": "M3",
+      "through": "ML22",
+      "required": [
+        "ML22"
+      ],
+      "label": "Qualification/owner decision; not automatic activation"
+    },
+    {
+      "id": "M4",
+      "through": "ML26",
+      "required": [
+        "ML26"
+      ],
+      "label": "Approved advanced extension qualification"
+    }
+  ],
+  "package_claim_template": {
+    "package_id": null,
+    "assigned_agent": null,
+    "branch": null,
+    "starting_main_sha": null,
+    "dependency_prs": [],
+    "allowed_write_paths": [],
+    "shared_path_reservations": [],
+    "contract_version": null,
+    "pr_number": null,
+    "pr_head_sha": null,
+    "evidence": [],
+    "open_findings": [],
+    "owner_dispositions": [],
+    "next_safe_package": null
+  },
+  "packages": [
+    {
+      "id": "ML00",
+      "wave": 0,
+      "owner_role": "I",
+      "title": "Baseline",
+      "branch": "ml/ml00-baseline",
+      "depends_on": [],
+      "external_gates": [
+        "Owner approves workstream and relevant prerequisite dispositions before ML01."
+      ],
+      "deliverable": "Read current AGENTS+roadmap, live open PR changed paths, current code and gates; record main SHA, feature inventory, exact baseline tests, requirements/dependency entries, threat/data flow, branch reservation; plan only.",
+      "acceptance_evidence": "Owner-approved scope/phase/dependency impact disposition, machine-validated DAG, baseline test fingerprint, explicit external blockers; no activation.",
+      "status": "planned",
+      "claim": null,
+      "starting_main_sha": null,
+      "pr": null,
+      "pr_head_sha": null,
+      "shared_path_reservations": [],
+      "qualification_status": "not_started",
+      "activation_status": "not_authorized"
+    },
+    {
+      "id": "ML01",
+      "wave": 0,
+      "owner_role": "I",
+      "title": "Contracts",
+      "branch": "ml/ml01-contracts",
+      "depends_on": [
+        "ML00"
+      ],
+      "external_gates": [
+        "Canonical contract and fixture approval required."
+      ],
+      "deliverable": "Freeze contracts in ml/contracts: graph/roles/runtime/job/result/model/export/explain schemas; typed errors, fixture payloads for guided, graph, regression, classification, tuning, SHAP, scoring, persistence; stable IDs and one registry interface; handover to A/B.",
+      "acceptance_evidence": "Schema tests (unknown, malformed, oversized, invalid role/version), deterministic hash/layout independence, fixture roundtrip, contract version pinned; integration seams/allowed files documented.",
+      "status": "planned",
+      "claim": null,
+      "starting_main_sha": null,
+      "pr": null,
+      "pr_head_sha": null,
+      "shared_path_reservations": [],
+      "qualification_status": "not_started",
+      "activation_status": "not_authorized"
+    },
+    {
+      "id": "ML02",
+      "wave": 1,
+      "owner_role": "A",
+      "title": "Runtime Spike",
+      "branch": "ml/ml02-runtime-spike",
+      "depends_on": [
+        "ML01"
+      ],
+      "external_gates": [
+        "Runtime decision owner-approved; supported capability evidence; stop if no viable runtime."
+      ],
+      "deliverable": "Runtime spike: pinned Pyodide/WASM feasibility and offline sklearn references, no production integration; capability report, package/asset integrity/CSP/off-origin, matrix performance/cancel, SHAP/export checks; compare narrow local alternatives.",
+      "acceptance_evidence": "Evidence-based runtime decision + approval; stop if no viable runtime. Actual timed/capped Chromium/WebKit and reproducibility fixtures; unsupported nodes disabled.",
+      "status": "planned",
+      "claim": null,
+      "starting_main_sha": null,
+      "pr": null,
+      "pr_head_sha": null,
+      "shared_path_reservations": [],
+      "qualification_status": "not_started",
+      "activation_status": "not_authorized"
+    },
+    {
+      "id": "ML03",
+      "wave": 1,
+      "owner_role": "B",
+      "title": "Ux Spike",
+      "branch": "ml/ml03-ux-spike",
+      "depends_on": [
+        "ML01"
+      ],
+      "external_gates": [
+        "UX design reviewed; no production exposure."
+      ],
+      "deliverable": "Isolated native visual/keyboard design spike, guided draft and inspector, semantic icon, 1–2 synthetic mock graphs, small-screen/dark layout, graph adapter choice; no existing shell change.",
+      "acceptance_evidence": "User reviews mockup, accessibility keyboard outline, no drag-only; fixture contract compatibility; no fake production controls or dependency added without coordination.",
+      "status": "planned",
+      "claim": null,
+      "starting_main_sha": null,
+      "pr": null,
+      "pr_head_sha": null,
+      "shared_path_reservations": [],
+      "qualification_status": "not_started",
+      "activation_status": "not_authorized"
+    },
+    {
+      "id": "ML04",
+      "wave": 2,
+      "owner_role": "A",
+      "title": "Runtime Worker",
+      "branch": "ml/ml04-runtime-worker",
+      "depends_on": [
+        "ML02"
+      ],
+      "external_gates": [
+        "Qualified runtime, security/CSP/asset approval."
+      ],
+      "deliverable": "Implement qualified runtime adapter/worker, typed requests, lazy loading, progress/error/cancel/time budget, epoch/lifecycle, explicit capabilities, test local assets.",
+      "acceptance_evidence": "Unit/reference/browser cold/warm/cancel/timeout/restart, stale response ignored, no off-origin data, no arbitrary execution, resource guardrails.",
+      "status": "planned",
+      "claim": null,
+      "starting_main_sha": null,
+      "pr": null,
+      "pr_head_sha": null,
+      "shared_path_reservations": [],
+      "qualification_status": "not_started",
+      "activation_status": "not_authorized"
+    },
+    {
+      "id": "ML05",
+      "wave": 2,
+      "owner_role": "B",
+      "title": "Visual Editor",
+      "branch": "ml/ml05-visual-editor",
+      "depends_on": [
+        "ML03"
+      ],
+      "external_gates": [],
+      "deliverable": "Build isolated graph editor: typed ports, add/remove/move/connect, validation feedback, layout save/restore, undo/redo, outline & guided mapping, inspector schema renderer.",
+      "acceptance_evidence": "Config parity and layout hash tests, cycle/orphan/multiple model invalid scenarios, keyboard edits, Apply/Discard; fixtures only until ML10.",
+      "status": "planned",
+      "claim": null,
+      "starting_main_sha": null,
+      "pr": null,
+      "pr_head_sha": null,
+      "shared_path_reservations": [],
+      "qualification_status": "not_started",
+      "activation_status": "not_authorized"
+    },
+    {
+      "id": "ML06",
+      "wave": 3,
+      "owner_role": "A",
+      "title": "Data Splits",
+      "branch": "ml/ml06-data-splits",
+      "depends_on": [
+        "ML04"
+      ],
+      "external_gates": [],
+      "deliverable": "Projection/eligibility adapter + immutable split-plan, group/random/stratified/time/predefined train/test and CV as qualified, leakage warnings, folds counts/row identity, fixture API; do not change shared provider without integrator.",
+      "acceptance_evidence": "Missing feature retained vs missing target counts, group zero intersection, temporal gap, row stability, insufficient classes/groups errors, deterministic folds, resource tests.",
+      "status": "planned",
+      "claim": null,
+      "starting_main_sha": null,
+      "pr": null,
+      "pr_head_sha": null,
+      "shared_path_reservations": [],
+      "qualification_status": "not_started",
+      "activation_status": "not_authorized"
+    },
+    {
+      "id": "ML07",
+      "wave": 3,
+      "owner_role": "B",
+      "title": "Guided Setup",
+      "branch": "ml/ml07-guided-setup",
+      "depends_on": [
+        "ML05"
+      ],
+      "external_gates": [],
+      "deliverable": "Guided role/dataset selection and Dataset Health panel, split/CV editor and fold plan preview; preset config/registry-driven inspector; work with ML01 split fixtures until actual adapter.",
+      "acceptance_evidence": "Stable ID mapping, type/target/group conflict errors, no new uploader, known risks clearly described, settings accessible, no model fit in UI.",
+      "status": "planned",
+      "claim": null,
+      "starting_main_sha": null,
+      "pr": null,
+      "pr_head_sha": null,
+      "shared_path_reservations": [],
+      "qualification_status": "not_started",
+      "activation_status": "not_authorized"
+    },
+    {
+      "id": "ML08",
+      "wave": 4,
+      "owner_role": "A",
+      "title": "Manual Regression",
+      "branch": "ml/ml08-manual-regression",
+      "depends_on": [
+        "ML06"
+      ],
+      "external_gates": [],
+      "deliverable": "Build minimal fold-local compiler, numeric/categorical impute/scale/one-hot, merge, baseline/LinearRegression/Ridge, manual CV+finalization/result, feature lineage, split ledger; offline fixtures and no second model implementation.",
+      "acceptance_evidence": "Independent sklearn reference for transform fit/score, missing/unseen/zero branch, sentinel leakage checks, CV/holdout lock, failure atomicity, row mapping, finite values.",
+      "status": "planned",
+      "claim": null,
+      "starting_main_sha": null,
+      "pr": null,
+      "pr_head_sha": null,
+      "shared_path_reservations": [],
+      "qualification_status": "not_started",
+      "activation_status": "not_authorized"
+    },
+    {
+      "id": "ML09",
+      "wave": 4,
+      "owner_role": "B",
+      "title": "Regression Result Ui",
+      "branch": "ml/ml09-regression-result-ui",
+      "depends_on": [
+        "ML07"
+      ],
+      "external_gates": [],
+      "deliverable": "Isolated results adapter: metrics/folds/counts/validation/provenance warnings; predicted vs actual, residual charts via existing rendering contracts; draft and edit flow, result formatting; synthetic contracts only.",
+      "acceptance_evidence": "Plots/labels reflect fixtures, stable output IDs, full precision tables, chart lifecycle/disposal, theme/edit/restore fixture; renderer never computes model.",
+      "status": "planned",
+      "claim": null,
+      "starting_main_sha": null,
+      "pr": null,
+      "pr_head_sha": null,
+      "shared_path_reservations": [],
+      "qualification_status": "not_started",
+      "activation_status": "not_authorized"
+    },
+    {
+      "id": "ML10",
+      "wave": 5,
+      "owner_role": "I",
+      "title": "Mvp Integration",
+      "branch": "ml/ml10-mvp-integration",
+      "depends_on": [
+        "ML08",
+        "ML09"
+      ],
+      "external_gates": [
+        "Shared-file reservation; owner-reviewed merge; ML flag default-off."
+      ],
+      "deliverable": "First shared integration PR: wire approved runtime/data/result/selections and both setup modes, one command/icon with capability gating, shared ops, safe local result/recipe persistence, edit and stale behavior. Serialize shared file changes and coordinate PR #623/current others.",
+      "acceptance_evidence": "End-to-end mixed-data regression from worksheet through CV+finalized holdout, cancellation, new source revision, saved/edit/restore/legacy archive and revocation; full app diff and no exposure outside authorized fixture/gate. M1.",
+      "status": "planned",
+      "claim": null,
+      "starting_main_sha": null,
+      "pr": null,
+      "pr_head_sha": null,
+      "shared_path_reservations": [],
+      "qualification_status": "not_started",
+      "activation_status": "not_authorized"
+    },
+    {
+      "id": "ML11",
+      "wave": 6,
+      "owner_role": "A",
+      "title": "Regression Catalog",
+      "branch": "ml/ml11-regression-catalog",
+      "depends_on": [
+        "ML10"
+      ],
+      "external_gates": [],
+      "deliverable": "Extend regression catalog + preprocessing/selection (Gemini core numeric/categorical, PCA/SVD/SelectKBest/SelectFromModel, target transform if qualified), Lasso/Elastic Net/tree/boosting/SVR/MLP as runtime allows; per-model constraints and references.",
+      "acceptance_evidence": "Every enabled node has independent numerical fixture, conditional shape/domain/sparse/feature-name tests, memory limits, reproducibility, supported/unsupported registry.",
+      "status": "planned",
+      "claim": null,
+      "starting_main_sha": null,
+      "pr": null,
+      "pr_head_sha": null,
+      "shared_path_reservations": [],
+      "qualification_status": "not_started",
+      "activation_status": "not_authorized"
+    },
+    {
+      "id": "ML12",
+      "wave": 6,
+      "owner_role": "B",
+      "title": "Regression Diagnostics",
+      "branch": "ml/ml12-regression-diagnostics",
+      "depends_on": [
+        "ML10"
+      ],
+      "external_gates": [],
+      "deliverable": "Regression diagnostic visualizations, optional Residual360-compatible controls, OOF/fold plots, learning/validation curve UI only when actual payload supported, warnings/format/export tables.",
+      "acceptance_evidence": "Distinguish train/OOF/test, actual metric labels/units, responsive keyboard, style-only no retrain; fixture + supported live result integration tests.",
+      "status": "planned",
+      "claim": null,
+      "starting_main_sha": null,
+      "pr": null,
+      "pr_head_sha": null,
+      "shared_path_reservations": [],
+      "qualification_status": "not_started",
+      "activation_status": "not_authorized"
+    },
+    {
+      "id": "ML13",
+      "wave": 7,
+      "owner_role": "A",
+      "title": "Classification Engine",
+      "branch": "ml/ml13-classification-engine",
+      "depends_on": [
+        "ML11"
+      ],
+      "external_gates": [],
+      "deliverable": "Classification registry and fit engine, binary/multiclass, baseline, logistic/tree/random forest and qualified models; class weights, probabilities vs decision score, threshold/calibration semantics and metrics.",
+      "acceptance_evidence": "Imbalance/rare class/undefined metrics, class labels/probabilities alignment, multiclass, group/time splits, independent scoring fixtures.",
+      "status": "planned",
+      "claim": null,
+      "starting_main_sha": null,
+      "pr": null,
+      "pr_head_sha": null,
+      "shared_path_reservations": [],
+      "qualification_status": "not_started",
+      "activation_status": "not_authorized"
+    },
+    {
+      "id": "ML14",
+      "wave": 7,
+      "owner_role": "B",
+      "title": "Classification Ui",
+      "branch": "ml/ml14-classification-ui",
+      "depends_on": [
+        "ML12"
+      ],
+      "external_gates": [],
+      "deliverable": "Classification report and diagnostic charts (confusion, ROC/PR, per-class metrics, threshold UI and calibration labels) using frozen contract fixtures; no tuning from test.",
+      "acceptance_evidence": "Class ordering/positive label/average definitions, undefined states, threshold validation-only, accessibility and export evidence.",
+      "status": "planned",
+      "claim": null,
+      "starting_main_sha": null,
+      "pr": null,
+      "pr_head_sha": null,
+      "shared_path_reservations": [],
+      "qualification_status": "not_started",
+      "activation_status": "not_authorized"
+    },
+    {
+      "id": "ML15",
+      "wave": 8,
+      "owner_role": "A",
+      "title": "Search Engine",
+      "branch": "ml/ml15-search-engine",
+      "depends_on": [
+        "ML13"
+      ],
+      "external_gates": [],
+      "deliverable": "Search engine: manual/grid/randomized, conditional ranges, identical split plan, candidate history, budget/seed/progress/cancel, baseline and experiment selection ledger; selected refit training-only.",
+      "acceptance_evidence": "Search reproducibility/parameter validation and offline equivalence, failure/cancel/partial behavior, no held-out leakage, no test-based ranking, runtime cap.",
+      "status": "planned",
+      "claim": null,
+      "starting_main_sha": null,
+      "pr": null,
+      "pr_head_sha": null,
+      "shared_path_reservations": [],
+      "qualification_status": "not_started",
+      "activation_status": "not_authorized"
+    },
+    {
+      "id": "ML16",
+      "wave": 8,
+      "owner_role": "B",
+      "title": "Tuning Ui",
+      "branch": "ml/ml16-tuning-ui",
+      "depends_on": [
+        "ML14"
+      ],
+      "external_gates": [],
+      "deliverable": "Per-node tuning inspector, active search-space preview, work estimate, CV comparison leaderboard, trial table, selection/finalization UI, experiment IDs and consumed holdout warnings.",
+      "acceptance_evidence": "Fixture smart/default/custom/tune reset, same scoring direction and splits, incompatible-run refusal, explicit holdout finalize and stale/partial state.",
+      "status": "planned",
+      "claim": null,
+      "starting_main_sha": null,
+      "pr": null,
+      "pr_head_sha": null,
+      "shared_path_reservations": [],
+      "qualification_status": "not_started",
+      "activation_status": "not_authorized"
+    },
+    {
+      "id": "ML17",
+      "wave": 9,
+      "owner_role": "A",
+      "title": "Model Artifact Scoring",
+      "branch": "ml/ml17-model-artifact-scoring",
+      "depends_on": [
+        "ML15"
+      ],
+      "external_gates": [],
+      "deliverable": "Frozen model/score adapter, safe manifest/declarative artifact, model dependency and schema checks; trusted offline Joblib download optional if tested; generated Python reconstruction/scoring code engine; no arbitrary artifact load.",
+      "acceptance_evidence": "Pin + score equivalence, unavailable-runtime/read-only result, artifact hostile inputs, version limits/mapping/unknown level, offline Python roundtrip; no data default.",
+      "status": "planned",
+      "claim": null,
+      "starting_main_sha": null,
+      "pr": null,
+      "pr_head_sha": null,
+      "shared_path_reservations": [],
+      "qualification_status": "not_started",
+      "activation_status": "not_authorized"
+    },
+    {
+      "id": "ML18",
+      "wave": 9,
+      "owner_role": "B",
+      "title": "Prediction Export Ui",
+      "branch": "ml/ml18-prediction-export-ui",
+      "depends_on": [
+        "ML16"
+      ],
+      "external_gates": [],
+      "deliverable": "Prediction Studio, mapped batch scoring/single scenarios, export UI, graph JSON validation/restore, results and trained-model management presentation. Reuse existing download/publish commands; fixture authoring only for pending adapters.",
+      "acceptance_evidence": "User-visible no artifact/no runtime, explicit typed mapping/out-of-range, derivation preview/confirm, UI tests, inert export + no direct filesystem/storage.",
+      "status": "planned",
+      "claim": null,
+      "starting_main_sha": null,
+      "pr": null,
+      "pr_head_sha": null,
+      "shared_path_reservations": [],
+      "qualification_status": "not_started",
+      "activation_status": "not_authorized"
+    },
+    {
+      "id": "ML19",
+      "wave": 10,
+      "owner_role": "A",
+      "title": "Explainability Engine",
+      "branch": "ml/ml19-explainability-engine",
+      "depends_on": [
+        "ML17"
+      ],
+      "external_gates": [],
+      "deliverable": "Explainability runtime adapter: certified SHAP explainer(s), sampled arrays, feature lineage, output/class scale, additivity; permutation importance optional explicitly distinct.",
+      "acceptance_evidence": "Reference attribution arrays, binary/multiclass/target transform/sparse/selection edge cases, resource caps, training background, explicit unavailable reasons. Do not fake unsupported SHAP.",
+      "status": "planned",
+      "claim": null,
+      "starting_main_sha": null,
+      "pr": null,
+      "pr_head_sha": null,
+      "shared_path_reservations": [],
+      "qualification_status": "not_started",
+      "activation_status": "not_authorized"
+    },
+    {
+      "id": "ML20",
+      "wave": 10,
+      "owner_role": "B",
+      "title": "Explainability Ui",
+      "branch": "ml/ml20-explainability-ui",
+      "depends_on": [
+        "ML18"
+      ],
+      "external_gates": [],
+      "deliverable": "Explainability Studio visuals: beeswarm, ranked importance, waterfall, dependence where supported, output space and row/class selector, accessible tables; independent display sampling and exports.",
+      "acceptance_evidence": "Correct class/row labels, stable row IDs, base + attribution sum from verified data, indicator for transformed components, no causal claim, display/resource validation.",
+      "status": "planned",
+      "claim": null,
+      "starting_main_sha": null,
+      "pr": null,
+      "pr_head_sha": null,
+      "shared_path_reservations": [],
+      "qualification_status": "not_started",
+      "activation_status": "not_authorized"
+    },
+    {
+      "id": "ML21",
+      "wave": 11,
+      "owner_role": "I",
+      "title": "Supervised Integration",
+      "branch": "ml/ml21-supervised-integration",
+      "depends_on": [
+        "ML19",
+        "ML20",
+        "ML14",
+        "ML16"
+      ],
+      "external_gates": [
+        "Shared integration reservation; capability-by-capability qualification; no production activation."
+      ],
+      "deliverable": "Full supervised integration/qualification PR: connect production adapters, local project save/restore/migrations, model score publication, command/finder/feature capability, chart exports, manifest/finalization ledger, all warnings. Rebase external changes.",
+      "acceptance_evidence": "Real regression + classification + comparison/tuning + prediction + available SHAP end-to-end, graph/export roundtrip, old app workspaces, cancellation/revocation, two-agent integration tests. M2 candidate, restricted activation.",
+      "status": "planned",
+      "claim": null,
+      "starting_main_sha": null,
+      "pr": null,
+      "pr_head_sha": null,
+      "shared_path_reservations": [],
+      "qualification_status": "not_started",
+      "activation_status": "not_authorized"
+    },
+    {
+      "id": "ML22",
+      "wave": 12,
+      "owner_role": "I",
+      "title": "Release Qualification",
+      "branch": "ml/ml22-release-qualification",
+      "depends_on": [
+        "ML21"
+      ],
+      "external_gates": [
+        "Independent evidence, human/owner/staging gates, separate release decision."
+      ],
+      "deliverable": "Independent release audit and remediation; reference matrix, full exact-head browser/current-main regression, resource/performance/access/security/privacy, owner acceptance, staging/rollback plan.",
+      "acceptance_evidence": "No P0/P1; open P2 disposition only if permitted; 17 discipline findings, documented external gates; separately request owner activation after resolution. M3.",
+      "status": "planned",
+      "claim": null,
+      "starting_main_sha": null,
+      "pr": null,
+      "pr_head_sha": null,
+      "shared_path_reservations": [],
+      "qualification_status": "not_started",
+      "activation_status": "not_authorized"
+    },
+    {
+      "id": "ML23",
+      "wave": 13,
+      "owner_role": "A",
+      "title": "Advanced Estimators",
+      "branch": "ml/ml23-advanced-estimators",
+      "depends_on": [
+        "ML22"
+      ],
+      "external_gates": [
+        "Separate owner approval for advanced scope; remote backend is a separate approval."
+      ],
+      "deliverable": "Additional estimators/feature methods (PLS, KNN, extra boosting, RFE/RFECV, more encoding, ensembles, Optuna), runtime-specific small PR sub-slices. Remote engine architecture only via separate approved scope; no assumption all packages browser-compatible.",
+      "acceptance_evidence": "Per-node support/reference + qualification, overhead/availability & consent proof; no shared registry writes except approved aggregator.",
+      "status": "planned",
+      "claim": null,
+      "starting_main_sha": null,
+      "pr": null,
+      "pr_head_sha": null,
+      "shared_path_reservations": [],
+      "qualification_status": "not_started",
+      "activation_status": "not_authorized"
+    },
+    {
+      "id": "ML24",
+      "wave": 13,
+      "owner_role": "B",
+      "title": "Unsupervised Ui",
+      "branch": "ml/ml24-unsupervised-ui",
+      "depends_on": [
+        "ML22"
+      ],
+      "external_gates": [
+        "Separate owner approval for advanced scope and schema extension."
+      ],
+      "deliverable": "Unsupervised configuration/result contracts + clustering/anomaly UI & synthetic fixtures isolated from supervised surface; choose task-specific visualizations and explicit no-target mode.",
+      "acceptance_evidence": "Owner UX and schema extension approved, task-specific validation/metrics/plots, no reused misleading supervised metrics; engine unavailable until ML25.",
+      "status": "planned",
+      "claim": null,
+      "starting_main_sha": null,
+      "pr": null,
+      "pr_head_sha": null,
+      "shared_path_reservations": [],
+      "qualification_status": "not_started",
+      "activation_status": "not_authorized"
+    },
+    {
+      "id": "ML25",
+      "wave": 14,
+      "owner_role": "A",
+      "title": "Unsupervised Engine",
+      "branch": "ml/ml25-unsupervised-engine",
+      "depends_on": [
+        "ML24"
+      ],
+      "external_gates": [
+        "Qualified unsupervised method scope and approved contracts."
+      ],
+      "deliverable": "Unsupervised computation: K-Means, DBSCAN, hierarchical clustering, GMM, Isolation Forest/LOF/One-Class SVM as qualified; resource and label semantics; no automatic train/test inference where inappropriate.",
+      "acceptance_evidence": "Independent reference/invariance/permutation tolerances, noise/degenerate/range behavior, silhouette/DB/etc where defined, anomaly threshold/label assumptions, explicit fit vs score.",
+      "status": "planned",
+      "claim": null,
+      "starting_main_sha": null,
+      "pr": null,
+      "pr_head_sha": null,
+      "shared_path_reservations": [],
+      "qualification_status": "not_started",
+      "activation_status": "not_authorized"
+    },
+    {
+      "id": "ML26",
+      "wave": 15,
+      "owner_role": "I",
+      "title": "Advanced Integration",
+      "branch": "ml/ml26-advanced-integration",
+      "depends_on": [
+        "ML23",
+        "ML25"
+      ],
+      "external_gates": [
+        "Separate advanced qualification/activation decision."
+      ],
+      "deliverable": "Advanced integration and separate qualification/activation decision.",
+      "acceptance_evidence": "Exact-head evidence + all applicable release gates. Optional packages not merged or activated as unqualified placeholder functionality.",
+      "status": "planned",
+      "claim": null,
+      "starting_main_sha": null,
+      "pr": null,
+      "pr_head_sha": null,
+      "shared_path_reservations": [],
+      "qualification_status": "not_started",
+      "activation_status": "not_authorized"
+    }
+  ]
+}
