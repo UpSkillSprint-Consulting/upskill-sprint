@@ -119,18 +119,18 @@ test('Unequal custom split plots match independent REML contrasts and validate w
  await assert.rejects((await runFixture(unreplicated)).fit(),/independent whole-plot replication/);
 });
 
-test('Unequal split-plot subplot tests use the reference error stratum and reopen with the chosen method',async()=>{
+test('Unequal split-plot expected mean squares match desktop results and reopen with the chosen method',async()=>{
  const {createWorkerService}=await import('../pyplot/core/worker-service.mjs');
  const {defaultGraphOptions}=await import('../pyplot/core/plot-formatting.mjs');
  const {SPLIT_PLOT_WORKSPACE_VERSION}=await import('../pyplot/core/result-workspace-contract.mjs');
  const sheet=unequalBatches();
- const fit=async input=>{
+ const fit=async (input,inference='ems')=>{
   const {api,request}=await runFixture(input);
-  request.options.splitPlot.inference='strata';
+  request.options.splitPlot.inference=inference;
   return {api,data:await api('statisticalComputation',request)};
  };
  const {api,data}=await fit(sheet);
- assert.equal(data.result.method,'strata');
+ assert.equal(data.result.method,'ems');
  near(data.result.subplotMS,1);
  near(data.result.coefficients[3].df,6);
  near(data.result.coefficients[3].p,.01339996471233105);
@@ -143,13 +143,35 @@ test('Unequal split-plot subplot tests use the reference error stratum and reope
  const restored=createWorkerService({portableImportsEnabled:true});
  const opened=await restored('workspacePersistence',{action:'importPortable',confirmed:true,blob:archive.blob});
  const pinned=opened.configuration.results.documents[0].request;
- assert.equal(pinned.options.splitPlot.inference,'strata');
+ assert.equal(pinned.options.splitPlot.inference,'ems');
  assert.deepEqual(await restored('statisticalComputation',pinned),data);
  sheet.rows[0][4]=null;
  const {data:missing}=await fit(sheet);
+ near(missing.result.wholeMS,56.75);
+ near(missing.result.coefficients[1].se,2.66516885018567);
+ near(missing.result.coefficients[1].adjustedSS,18.77777777777778);
+ assert.equal(missing.result.coefficients[1].p.toFixed(3),'0.604');
  near(missing.result.subplotMS,.6);
  near(missing.result.coefficients[2].estimate,2.75);
  near(missing.result.coefficients[3].estimate,1.25);
  near(missing.result.coefficients[3].se,.25);
  near(missing.result.coefficients[3].p,.004104715980053);
+ const {data:legacy}=await fit(sheet,'strata');
+ near(legacy.result.coefficients[1].se,2.576941016011038);
+ const otherMissing=unequalBatches();
+ otherMissing.rows[0][4]=93;
+ otherMissing.rows[3][4]=null;
+ const {data:alternate}=await fit(otherMissing);
+ assert.equal(alternate.result.coefficients[1].se.toFixed(2),'2.68');
+ assert.equal(alternate.result.coefficients[1].p.toFixed(3),'0.584');
+ sheet.rows[8][4]=null;
+ const {data:twoMissing}=await fit(sheet);
+ assert.equal(twoMissing.result.coefficients[1].se.toFixed(2),'2.60');
+ assert.equal(twoMissing.result.coefficients[1].p.toFixed(3),'0.607');
+ const boundary=unequalBatches();
+ [null,100.25,96.5,99.5,96.5,99.5,97,107,98.5,105.5,98.5,105.5].forEach((value,i)=>{boundary.rows[i][4]=value;});
+ const {data:negative}=await fit(boundary);
+ assert.ok(negative.result.wholeVariance<0);
+ assert.equal(negative.result.coefficients[1].se.toFixed(3),'0.181');
+ assert.equal(negative.result.coefficients[1].p.toFixed(3),'0.001');
 });

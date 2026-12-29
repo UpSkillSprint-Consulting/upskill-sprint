@@ -28,7 +28,8 @@ export async function checkDoeSplitPlot(browser,origin){
   await setup.getByText('8 planned runs · 4 whole plots · 2 subplots per whole plot',{exact:true}).waitFor();
   await setup.getByRole('button',{name:'Create design worksheet',exact:true}).press('Enter');
   await ui.getByText('Worksheets (1)',{exact:true}).waitFor();
-  const responses=[5,9,9,13,11,15,9,21];
+  // Leave the last subplot unmeasured so the saved result exercises unequal inference.
+  const responses=[5,9,9,13,11,15,9];
   for(const [index,value] of responses.entries()){
    const cell=ui.locator('#pe-body [data-pe-position="'+index+'"][data-pe-column="10"]');
    await cell.dblclick();
@@ -48,6 +49,7 @@ export async function checkDoeSplitPlot(browser,origin){
   const rows=strata.locator('tbody tr');
   assert.equal(await rows.count(),2);
   const before=await rows.allTextContents();
+  const coefficients=result.getByRole('table',{name:'Split-plot coefficients',exact:true});
   await chart.evaluate(node=>node.emit('plotly_click',{points:[{customdata:[1]}]}));
   await result.getByRole('button',{name:'Go to worksheet row 1',exact:true}).waitFor();
 
@@ -57,13 +59,14 @@ export async function checkDoeSplitPlot(browser,origin){
    assert.equal(await editor.getByLabel('Factorial model',{exact:true}).inputValue(),'split-plot');
    assert.equal(await editor.getByLabel('Hard-to-change factors',{exact:true}).inputValue(),'0');
    assert.equal(await editor.getByLabel('Confidence level (%)',{exact:true}).inputValue(),level);
-   assert.equal(await editor.getByLabel('Unequal subplot inference',{exact:true}).inputValue(),'strata');
+   assert.equal(await editor.getByLabel('Unequal subplot inference',{exact:true}).inputValue(),'ems');
   }
   await verifyOptions('91');
   await editor.getByLabel('Confidence level (%)',{exact:true}).fill('92');
   await editor.getByRole('button',{name:'Apply changes',exact:true}).click();
   await editor.waitFor({state:'hidden'});
   await strata.waitFor();
+  const beforeCoefficients=await coefficients.textContent();
   const enable=async()=>{await ui.locator('#wp-consent-check').check();await ui.locator('#wp-enable').click();};
   await toolbar.getByRole('button',{name:'Open',exact:true}).click();
   await ui.locator('#wp-name').fill('Split-plot reference');await enable();
@@ -77,6 +80,7 @@ export async function checkDoeSplitPlot(browser,origin){
   if(await close.isVisible())await close.press('Enter');
   await strata.waitFor();
   assert.deepEqual(await rows.allTextContents(),before);
+  assert.equal(await coefficients.textContent(),beforeCoefficients);
   await verifyOptions('92');
   await editor.getByRole('button',{name:'Discard changes',exact:true}).click();
   await command('Create Factorial Design');

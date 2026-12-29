@@ -258,7 +258,8 @@ function renderSplitPlot(document,host,data,graph,callbacks){
    ['Worksheet version',request.source.version],
    ['Hard-to-change factors',request.options.splitPlot.hardFactors.map(index=>result.factors[index].name).join(', ')],
    ['Inference',result.method==='balanced'?'Whole-plot and subplot effects use their own residual mean square and degrees of freedom.':
-    result.method==='strata'?'Subplot tests use within-plot residual degrees of freedom. Whole-plot contrasts and predictions use approximate degrees of freedom and whole-plot mean-scale error.':
+    result.method==='ems'?'Subplot tests use within-plot residual degrees of freedom. Whole-plot standard errors combine the expected mean squares from both strata, with approximate degrees of freedom.':
+     result.method==='strata'?'Subplot tests use within-plot residual degrees of freedom. Whole-plot contrasts and predictions use approximate degrees of freedom and whole-plot mean-scale error.':
      'Approximate Wald tests use whole-plot residual degrees of freedom for hard-only terms and the smaller stratum degrees of freedom for subplot terms.'],
    ['Prediction','Averages fixed block contrasts. Prediction intervals are approximate for one future observation in a new whole plot.'],
   ]},

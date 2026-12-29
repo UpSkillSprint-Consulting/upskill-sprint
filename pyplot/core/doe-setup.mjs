@@ -374,7 +374,7 @@ export function createFactorialSetup(config){
   subplot=field('Subplot column','',[],assignment),hardAssignment=field('Hard-to-change factors','',[],assignment);
  hardAssignment.multiple=true;hardAssignment.size=4;
  const splitInference=field('Unequal subplot inference','',[
-  ['strata','Separate whole-plot and subplot fits'],['reml','Random-intercept REML'],
+  ['ems','Split-plot expected mean squares'],['strata','Separate whole-plot and subplot fits'],['reml','Random-intercept REML'],
  ],assignment);
  const assignmentHint=textNode(config.document,'p','A whole plot is one experimental unit that shares its hard-to-change settings. Whole plot IDs are interpreted within blocks.');
  assignment.append(assignmentHint);
@@ -468,7 +468,7 @@ export function createFactorialSetup(config){
    const kind=designFamily(recipe);
    family.value=surfaceMode(kind)==='response-surface'?'response-surface':kind==='split-plot'?'split-plot':kind==='general'?'general':kind==='definitive'?'definitive':kind==='plackett-burman'?'screening':'two-level';
    fillHardFactors(hardAssignment,[],[]);
-   splitInference.value='strata';
+   splitInference.value='ems';
    const definition=next?.source.factorialDefinition;
    if(definition){
     fixedFamily=true;

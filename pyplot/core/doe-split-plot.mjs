@@ -7,6 +7,7 @@ export const SPLIT_PLOT_METHODS=Object.freeze({
  balanced:'Balanced split-plot ANOVA',
  reml:'Random-intercept REML',
  strata:'Separate whole-plot and subplot fits',
+ ems:'Split-plot expected mean squares',
 });
 const invalid=message=>{throw new DataError('STATISTICAL_INSUFFICIENT_DATA',message);};
 const sum=values=>values.reduce((total,value)=>total+value,0);
@@ -55,7 +56,8 @@ export async function computeSplitPlot(rows,terms,hardMask,confidence,scenario,s
   return {fit,sigma,objective};
  }
 
- const separate=!balanced&&inferenceMethod==='strata';
+ const separate=!balanced&&inferenceMethod!=='reml';
+ const expectedMeanSquares=separate&&inferenceMethod==='ems';
  let fit,wholeMS=null,subplotMS,wholeVariance,ratio=null,strataInference;
  if(balanced){
   fit=leastSquares(x,y);
@@ -76,9 +78,21 @@ export async function computeSplitPlot(rows,terms,hardMask,confidence,scenario,s
   const leverages=means.map(line=>between.leverage(line));
   const trends=easy.map((_,i)=>leastSquares(means,easyMeans.map(line=>line[i])).beta);
   const unexplainedEasy=means.map((line,i)=>trends.map((trend,j)=>easyMeans[i][j]-dot(line,trend)));
-  const withinContribution=sum(groups.map((group,i)=>
+  let withinContribution=sum(groups.map((group,i)=>
    (1-leverages[i])/group.items.length+subplotLeverage(unexplainedEasy[i])))/wholeDF;
-  wholeVariance=Math.max(0,wholeMS-subplotMS*withinContribution);
+  let wholeMultiplier=1;
+  if(expectedMeanSquares){
+   const fixed=leastSquares(x,y);
+   // Compare the fixed model with the model that also fits each whole-plot intercept.
+   // Their difference projects onto the whole-plot error stratum.
+   wholeMS=sum(groups.map((group,j)=>ss(group.x.map(line=>
+    adjusted[j]+dot(easy.map(index=>line[index]),easyBeta)-dot(line,fixed.beta)))))/wholeDF;
+   // trace(Z' (P_full - P_fixed) Z) / df, with Z the whole-plot indicator matrix.
+   wholeMultiplier=(n-sum(groups.map(group=>fixed.leverage(group.xMean.map(value=>value*group.items.length)))))/wholeDF;
+   withinContribution=1;
+  }
+  const component=(wholeMS-subplotMS*withinContribution)/wholeMultiplier;
+  wholeVariance=expectedMeanSquares?component:Math.max(0,component);
   fit={beta:Array(p)};
   hard.forEach((index,i)=>{fit.beta[index]=between.beta[i];});
   easy.forEach((index,i)=>{fit.beta[index]=easyBeta[i];});
@@ -87,13 +101,17 @@ export async function computeSplitPlot(rows,terms,hardMask,confidence,scenario,s
    const wholeLeverage=between.leverage(whole);
    const weights=means.map((row,i)=>(between.leverage(row.map((value,j)=>value+whole[j]))-leverages[i]-wholeLeverage)/2);
    const extra=Number(newObservation);
-   const wholeWeight=wholeLeverage+extra;
+   // Retain the signed EMS estimate for fixed contrasts. Extra future-plot variance
+   // is a process variance, so its contribution is bounded below by zero.
+   const wholeWeight=wholeLeverage+(wholeVariance>=0?extra:0);
    const withinWeight=sum(weights.map((weight,i)=>weight**2/groups[i].items.length))+
     subplotLeverage(subplot.map((value,i)=>value-dot(whole,trends[i])))+extra;
    const variance=wholeVariance*wholeWeight+subplotMS*withinWeight;
-   const withinPart=subplotMS*(withinWeight-(wholeVariance>0?wholeWeight*withinContribution:0));
-   const denominator=(wholeVariance>0?(wholeMS*wholeWeight)**2/wholeDF:0)+withinPart**2/subplotDF;
-   return {se:Math.sqrt(variance),df:denominator>0?variance**2/denominator:subplotDF};
+   const wholeScale=expectedMeanSquares||wholeVariance>0?wholeWeight/wholeMultiplier:0;
+   const withinPart=subplotMS*(withinWeight-wholeScale*withinContribution);
+   const denominator=(wholeMS*wholeScale)**2/wholeDF+withinPart**2/subplotDF;
+   const spread=variance<0?{se:null,df:null}:{se:Math.sqrt(variance),df:denominator>0?variance**2/denominator:subplotDF};
+   return {...spread,contrastLeverage:withinWeight};
   };
  }else{
   if(p>32||n>1024)invalid('Unequal split plots currently support at most 32 model columns and 1,024 eligible runs.');
@@ -147,11 +165,11 @@ export async function computeSplitPlot(rows,terms,hardMask,confidence,scenario,s
   const index=position++,between=hard.includes(index),stratum=between?'Whole plot':'Subplot';
   const line=fit.beta.map((_,i)=>Number(i===index));
   const estimate=fit.beta[index]+(index===0?origin:0);
-  const {se,df:contrastDF}=inference(line);
+  const {se,df:contrastDF,contrastLeverage}=inference(line);
   const df=separate?contrastDF:between?wholeDF:balanced?subplotDF:withinApproxDF;
   const t=se>0?estimate/se:null,[low,high]=bounds(estimate,{se,df});
-  const adjustedSS=balanced&&index>0?estimate**2/fit.leverage(line):
-   separate&&!between?estimate**2/within.leverage(easy.map(i=>Number(i===index))):null;
+  const leverage=balanced?fit.leverage(line):expectedMeanSquares||separate&&!between?contrastLeverage:0;
+  const adjustedSS=index>0&&leverage>0?estimate**2/leverage:null;
   return {name:term.names?.[j]??(term.width>1?term.name+' '+(j+1):term.name),term:term.key,stratum,
    estimate,effect:term.mask?2*estimate:null,se,df,t,adjustedSS,p:t===null?null:studentTail(t,df),low,high};
  }));
@@ -174,8 +192,9 @@ export async function computeSplitPlot(rows,terms,hardMask,confidence,scenario,s
  onPredict?.(predict);
  const prediction=scenario?{settings:scenario.settings,...predict(scenario.line)}:null;
  return {coefficients,residuals,wholePlots,scenario:prediction,wholeDF,subplotDF,wholeMS,subplotMS,wholeVariance,ratio,
-  method:balanced?'balanced':separate?'strata':'reml',
+  method:balanced?'balanced':inferenceMethod,
   warning:balanced&&wholeMS<subplotMS?'The balanced estimate of whole-plot variance was negative and is reported as zero. Stratum tests retain their observed mean squares.':
-   separate&&wholeVariance===0?'The estimated whole-plot variance is zero. Whole-plot intervals use the remaining estimated variation.':
+   expectedMeanSquares&&wholeVariance<0?'The expected mean squares estimate a negative whole-plot variance component. Fixed-effect tests use the signed estimate. Future whole plots add no between-plot variance.':
+    separate&&wholeVariance===0?'The estimated whole-plot variance is zero. Whole-plot intervals use the remaining estimated variation.':
     ratio===0?'REML estimated zero whole-plot variance. The fit is at the boundary.':null};
 }

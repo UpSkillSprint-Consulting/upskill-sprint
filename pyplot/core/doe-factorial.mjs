@@ -62,7 +62,7 @@ export function normalizeFactorialOptions(input,response){
  if(split){
   if(responseMode!=='continuous')invalid('Split plots currently support continuous responses.');
   checkFields(splitPlot,['wholePlotColumnId','subplotColumnId','hardFactors','inference'],'INVALID_STATISTICAL_REQUEST');
-  if(splitPlot.inference!==undefined&&!['strata','reml'].includes(splitPlot.inference))invalid('Choose a split-plot inference method.');
+  if(splitPlot.inference!==undefined&&!['ems','strata','reml'].includes(splitPlot.inference))invalid('Choose a split-plot inference method.');
   const {wholePlotColumnId,subplotColumnId,hardFactors}=splitPlot;
   if(!id(wholePlotColumnId)||subplotColumnId!==null&&!id(subplotColumnId)||
      !Array.isArray(hardFactors)||!hardFactors.length||hardFactors.length>=factors.length||
