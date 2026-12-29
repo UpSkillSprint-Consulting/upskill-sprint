@@ -85,7 +85,9 @@ export async function checkDoeOptimizer(browser,origin){
   await cell.dblclick();
   await ui.locator('.pp-cell-box').fill('10.5');
   await ui.locator('.pp-cell-box').press('Enter');
-  await page.waitForFunction(()=>document.querySelector('#pe-body [data-pe-position="0"][data-pe-column="3"]')?.textContent==='10.5');
+  // The worksheet paints the edited value before the worker commits its next revision.
+  await page.waitForFunction(()=>document.querySelector('#pe-pin')?.textContent.includes('DOE confirmation · v2')&&
+   document.querySelector('#pe-body [data-pe-position="0"][data-pe-column="3"]')?.textContent==='10.5');
   await button(result,'Find confirmation worksheets').press('Enter');
   await field(result,'Confirmation worksheet').waitFor().catch(async error=>{
    throw new Error('Confirmation picker did not open: '+(await result.getByRole('status').allTextContents()).join(' '),{cause:error});
@@ -93,7 +95,10 @@ export async function checkDoeOptimizer(browser,origin){
   // A worksheet switch refreshes Results and replaces the chart and picker DOM.
   await ui.getByRole('tab',{name:'Sample process measurements',exact:true}).click();
   await page.waitForFunction(()=>document.querySelector('#pe-pin').textContent.includes('Sample process measurements'));
-  await field(result,'Confirmation worksheet').waitFor();
+  const confirmation=field(result,'Confirmation worksheet');
+  await confirmation.waitFor();
+  const latestConfirmation=confirmation.getByRole('option',{name:/DOE confirmation · v2$/});
+  await confirmation.selectOption(await latestConfirmation.getAttribute('value'));
   await button(result,'Compare confirmation').press('Enter');
   const comparison=result.getByRole('table',{name:'Independent confirmation',exact:true});
   await comparison.getByText('10.50',{exact:true}).waitFor();
