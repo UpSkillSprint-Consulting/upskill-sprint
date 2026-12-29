@@ -57,6 +57,8 @@ const server=createServer(async(req,res)=>{
    const data=await enqueue(()=>asCloudAccount(db,user,async()=>(await db.query('select public.current_access_level() as level')).rows[0].level));
    return json(res,{data,status:200});
   }
+  // Nobody here has an individual PyPlot grant.
+  if(name==='can_access_tool')return json(res,{data:false,status:200});
   requests.push(args.operation??'history');
   if(failAppend&&args.operation==='append'){failAppend=false;return json(res,{error:{},status:503},503);}
   const data=await enqueue(()=>name==='pyplot_workspace_cloud_history'?cloudHistory(db,user,args.workspace):cloudRpc(db,user,args.operation,args.input));
@@ -211,7 +213,7 @@ try{
    await workspace('cloud-enable').click();await status('error','Cloud projects are unavailable');await idle();
    assert.equal(await workspace('cloud').isVisible(),false);
    await open('premium');
-   await page.locator('#pyplot-access-status').getByText('This account does not have administrator access.',{exact:true}).waitFor();
+   await page.locator('#pyplot-access-status').getByText('This account does not have PyPlot access. An administrator can add it.',{exact:true}).waitFor();
    assert.equal(await page.locator('#pyplot-visitor').isVisible(),true);
    assert.equal(await page.locator('#pyplot-member').isVisible(),false);
    assert.equal(await workspace('cloud-enable').isVisible(),false);

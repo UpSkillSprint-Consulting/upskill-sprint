@@ -32,6 +32,6 @@ test('same-user verification and connectivity operation preserve focus and resul
   assert.equal(member.hidden,true);assert.equal(output.textContent,'');assert.equal(button.disabled,true);
   assert.equal(visitor.hidden,false);
   assert.equal(status.hidden,false);
-  assert.match(status.textContent,/does not have administrator access/);
+  assert.match(status.textContent,/does not have PyPlot access/);
  }finally{session.dispose();dom.window.close();}
 });

@@ -10,9 +10,9 @@ const root = join(__dirname, '..');
 const read = name => readFileSync(join(root, name), 'utf8');
 const flush = () => new Promise(resolve => setImmediate(resolve));
 const deferred = () => { let resolve; const promise = new Promise(r => { resolve = r; }); return { promise, resolve }; };
-const ADMIN_PAGES = ['admin.html', 'admin-access.html', 'admin-exam-access.html', 'admin-tool-access.html'];
-const ADMIN_PATH = /^\/admin(?:-access|-exam-access|-tool-access)?(?:\.html)?(?:[/?#]|$)/;
-const ADMIN_HREF_IN_SOURCE = /href\s*=\s*["']?\/admin(?:-access|-exam-access|-tool-access)?(?:\.html)?(?:["'/?#\s>]|$)/i;
+const ADMIN_PAGES = ['admin.html', 'admin-access.html', 'admin-exam-access.html', 'admin-tool-access.html', 'admin-pyplot-access.html'];
+const ADMIN_PATH = /^\/admin(?:-access|-exam-access|-tool-access|-pyplot-access)?(?:\.html)?(?:[/?#]|$)/;
+const ADMIN_HREF_IN_SOURCE = /href\s*=\s*["']?\/admin(?:-access|-exam-access|-tool-access|-pyplot-access)?(?:\.html)?(?:["'/?#\s>]|$)/i;
 
 function adminHrefs(document) {
   return [...document.querySelectorAll('[href]')].map(node => node.getAttribute('href')).filter(href => ADMIN_PATH.test(href));
@@ -103,8 +103,8 @@ test('non-admin: "not available" with zero admin hrefs anywhere in the document'
 test('administrator (not owner): Exams and Tools cards and tabs, no Accounts', async () => {
   const h = hub(ADMIN);
   await h.as({ id: 'admin', email: 'admin@example.invalid' });
-  assert.deepEqual(h.cards(), ['exams', 'tools']);
-  assert.deepEqual(h.tabs(), ['overview', 'exams', 'tools']);
+  assert.deepEqual(h.cards(), ['exams', 'tools', 'pyplot']);
+  assert.deepEqual(h.tabs(), ['overview', 'exams', 'tools', 'pyplot']);
   assert.equal(h.doc.querySelector('[data-admin-tab="overview"]').getAttribute('aria-current'), 'page');
   assert.equal(h.doc.querySelectorAll('[aria-current="page"]').length, 1);
   assert.ok(!adminHrefs(h.doc).some(href => href.startsWith('/admin-access')));
@@ -119,8 +119,8 @@ test('administrator (not owner): Exams and Tools cards and tabs, no Accounts', a
 test('owner: Accounts, Exams and Tools cards and tabs', async () => {
   const h = hub(OWNER);
   await h.as({ id: 'owner', email: 'owner@example.invalid' });
-  assert.deepEqual(h.cards(), ['accounts', 'exams', 'tools']);
-  assert.deepEqual(h.tabs(), ['overview', 'accounts', 'exams', 'tools']);
+  assert.deepEqual(h.cards(), ['accounts', 'exams', 'tools', 'pyplot']);
+  assert.deepEqual(h.tabs(), ['overview', 'accounts', 'exams', 'tools', 'pyplot']);
   assert.equal(h.doc.querySelector('[data-admin-card="accounts"] a').getAttribute('href'), '/admin-access');
   assert.equal(h.doc.getElementById('admin-role').textContent, 'Role: Owner');
   h.dom.window.close();
@@ -136,7 +136,7 @@ test('owner without the administrator level sees only the Accounts card', async 
 test('sign-out and account switches remove the header and cards and ignore late answers', async () => {
   const h = hub(OWNER);
   await h.as({ id: 'owner', email: 'owner@example.invalid' });
-  assert.equal(h.cards().length, 3);
+  assert.equal(h.cards().length, 4);
   await h.as(null);
   assert.deepEqual(h.cards(), []); assert.deepEqual(h.tabs(), []); assert.deepEqual(adminHrefs(h.doc), []);
   assert.doesNotMatch(h.doc.body.textContent, /owner@example\.invalid/);
@@ -218,7 +218,7 @@ test('mount renders brand, hub link, tabs with aria-current, theme switch and a 
   assert.match(header.textContent, /UpSkill Sprint/); assert.match(header.textContent, /Admin/);
   assert.ok(header.querySelector('a.adm-brand-section[href="/admin"]'));
   assert.deepEqual([...header.querySelectorAll('.adm-tabs a')].map(a => [a.textContent, a.getAttribute('href')]),
-    [['Overview', '/admin'], ['Exams', '/admin-exam-access'], ['Tools', '/admin-tool-access']]);
+    [['Overview', '/admin'], ['Exams', '/admin-exam-access'], ['Tools', '/admin-tool-access'], ['PyPlot', '/admin-pyplot-access']]);
   assert.equal(header.querySelector('[data-admin-tab="tools"]').getAttribute('aria-current'), 'page');
   const toggle = header.querySelector('button.theme-toggle[data-theme-toggle="true"]');
   assert.equal(toggle.getAttribute('role'), 'switch'); assert.equal(toggle.getAttribute('aria-checked'), 'false');
@@ -298,7 +298,7 @@ test('every cross-link href rendered by the shell and hub points to a file in th
     const file = path === '' ? 'index.html' : /\.[a-z0-9]+$/i.test(path) ? path : path + '.html';
     assert.ok(existsSync(join(root, file)), href + ' -> ' + file);
   }
-  for (const target of ['/admin', '/admin-access', '/admin-exam-access', '/admin-tool-access']) assert.ok(hrefs.has(target), target);
+  for (const target of ['/admin', '/admin-access', '/admin-exam-access', '/admin-tool-access', '/admin-pyplot-access']) assert.ok(hrefs.has(target), target);
   h.dom.window.close();
 });
 

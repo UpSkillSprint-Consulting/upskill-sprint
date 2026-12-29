@@ -5,19 +5,19 @@ One page for checking any admin page against the shared contract. Every admin pa
 ## Page skeleton (static HTML, every admin page)
 
 ```html
-<body data-site-chrome="minimal" data-admin-page="overview|accounts|exams|tools">
+<body data-site-chrome="minimal" data-admin-page="overview|accounts|exams|tools|pyplot">
   <div id="admin-shell-header"></div>
   <main id="admin-main" class="adm"><p class="adm-checking" role="status" aria-live="polite">Checking access…</p></main>
   <div class="adm-toast-region" aria-live="polite" aria-atomic="false"></div>
 ```
 
-Head order: `style.css`, `theme.js`, `site-nav.css`, `admin.css`, `site-nav.js`, `site-sections.js`, then `<script defer src="/admin-shell.js">` **before** the page script. `noindex,nofollow`. No inline scripts, no `<template>`, no admin copy and no `href` to `/admin`, `/admin-access`, `/admin-exam-access` or `/admin-tool-access`.
+Head order: `style.css`, `theme.js`, `site-nav.css`, `admin.css`, `site-nav.js`, `site-sections.js`, then `<script defer src="/admin-shell.js">` **before** the page script. `noindex,nofollow`. No inline scripts, no `<template>`, no admin copy and no `href` to `/admin`, `/admin-access`, `/admin-exam-access`, `/admin-tool-access` or `/admin-pyplot-access`.
 
 ## Shell API: `window.UpskillAdminShell`
 
 | Function | What it does | Example |
 |---|---|---|
-| `mount({ page, isOwner })` | Renders the header into `#admin-shell-header`: "UpSkill Sprint" (link home), an "Admin" pill linking to `/admin`, tabs Overview, Accounts (only if `isOwner === true`), Exams and Tools, the current tab with `aria-current="page"`, and the theme switch (`button.theme-toggle[data-theme-toggle="true"]`, kept in sync with `html[data-theme]`). Under 800px the tabs collapse behind a **Menu** button (`aria-expanded`, Esc closes and returns focus). Calling it again replaces the header. | `UpskillAdminShell.mount({ page: 'exams', isOwner: await UpskillAdminShell.checkOwner(client) })` |
+| `mount({ page, isOwner })` | Renders the header into `#admin-shell-header`: "UpSkill Sprint" (link home), an "Admin" pill linking to `/admin`, tabs Overview, Accounts (only if `isOwner === true`), Exams, Tools and PyPlot, the current tab with `aria-current="page"`, and the theme switch (`button.theme-toggle[data-theme-toggle="true"]`, kept in sync with `html[data-theme]`). Under 800px the tabs collapse behind a **Menu** button (`aria-expanded`, Esc closes and returns focus). Calling it again replaces the header. | `UpskillAdminShell.mount({ page: 'exams', isOwner: await UpskillAdminShell.checkOwner(client) })` |
 | `renderDenied(container, { signedOut, next })` | Removes the header, then replaces `container` with `.adm-denied`. `signedOut: true` gives "Sign in to continue" and a link to `/sign-in.html?next=<encoded next>` (only same-origin paths; anything else becomes `/`). Otherwise "This area isn't available" and a link to `/`. Never renders an admin link. | `renderDenied(document.getElementById('admin-main'), { signedOut: !user, next: '/admin-exam-access' })` |
 | `checkOwner(client)` | `client.rpc('owner_manage_access', {operation:'status'})`; resolves `true` only when there is no error and `data.owner === true`. Errors, throws, a 12-second timeout (aborted) or a missing client resolve `false`. Never rejects. | `const isOwner = await UpskillAdminShell.checkOwner(auth.getClient())` |
 | `toast(message, { tone })` | Appends `.adm-toast.adm-toast--success` or `--error` to `.adm-toast-region` (created if missing). Text only, with a visually hidden "Done:" or "Error:" prefix and a 44px dismiss button. Success dismisses after 5 seconds (paused on hover or focus); errors stay until dismissed. At most four at once. Returns `{ element, dismiss }`, or `null` for empty text. | `UpskillAdminShell.toast('Decision saved.', { tone: 'success' })` |

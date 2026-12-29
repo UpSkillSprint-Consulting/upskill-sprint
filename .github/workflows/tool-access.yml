@@ -5,11 +5,12 @@ on:
     paths:
       - 'tool-*'
       - 'admin-tool-access.html'
+      - 'admin-pyplot-access.html'
       - 'admin-exam-access.*'
       - 'engineering-tools.html'
       - 'site-sections.js'
       - 'arrow-cleanup.js'
-      - 'supabase/migrations/*tool_access.sql'
+      - 'supabase/migrations/*tool_access*.sql'
       - 'supabase/migrations/*exam_access*.sql'
       - 'content/tool-catalog.mjs'
       - 'netlify/functions/tool-content.mjs'

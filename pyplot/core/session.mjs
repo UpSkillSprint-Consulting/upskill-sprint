@@ -1,3 +1,4 @@
+import {GRANTED} from './access-check.mjs';
 import {MEMBER_WORKSPACES} from './workspace-release.mjs';
 import {DataError} from './dataset.mjs';
 import {DatasetWorkerClient} from './worker-client.mjs';
@@ -116,7 +117,7 @@ export class WorkspaceSession {
   if(!result||result.error||typeof result.data!=='string'){
    this.#verificationFailed(user,transientVerificationFailure(result));return;
   }
-  if(result.data!=='administrator'&&!(MEMBER_WORKSPACES&&['registered','special','premium'].includes(result.data))){
+  if(!['administrator',GRANTED].includes(result.data)&&!(MEMBER_WORKSPACES&&['registered','special','premium'].includes(result.data))){
    this.#revoke();this.#publish('denied');return;
   }
   this.#role=result.data;
@@ -137,8 +138,8 @@ export class WorkspaceSession {
   if(this.#worker?.closed)this.#lost(this.#worker);
   if(this.#state==='worker-lost')throw new DataError('WORKER_LOST','Workspace worker failed. Unsaved data was discarded; reload to start again.');
   if(this.#state==='suspended')throw new DataError('AUTH_SUSPENDED','Workspace temporarily locked; verify access before retrying');
-  if(this.#checking)throw new DataError('REVALIDATING','Administrator authorization is being checked');
-  if(this.#state!=='ready'||!this.#worker)throw new DataError('ACCESS_DENIED','Administrator workspace is not available');
+  if(this.#checking)throw new DataError('REVALIDATING','PyPlot access is being checked');
+  if(this.#state!=='ready'||!this.#worker)throw new DataError('ACCESS_DENIED','PyPlot workspace is not available');
   const worker=this.#worker,epoch=this.#epoch;
   const owner=this.#identity;
   const sameSession=()=>!this.#closed&&this.#worker===worker&&this.#epoch===epoch&&

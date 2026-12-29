@@ -1,5 +1,5 @@
 /* UpSkill Sprint admin shell (admin-shell.js)
-   Shared helpers for the four admin pages. Exposes window.UpskillAdminShell:
+   Shared helpers for the five admin pages. Exposes window.UpskillAdminShell:
      mount({ page, isOwner })              render the admin header and tabs
      unmount()                             remove the header, its listeners and all toasts (extra)
      clearToasts()                         remove all toasts and cancel their timers (extra)
@@ -20,7 +20,8 @@
     { key: 'overview', label: 'Overview', href: '/admin' },
     { key: 'accounts', label: 'Accounts', href: '/admin-access', ownerOnly: true },
     { key: 'exams', label: 'Exams', href: '/admin-exam-access' },
-    { key: 'tools', label: 'Tools', href: '/admin-tool-access' }
+    { key: 'tools', label: 'Tools', href: '/admin-tool-access' },
+    { key: 'pyplot', label: 'PyPlot', href: '/admin-pyplot-access' }
   ];
   var ICONS = {
     menu: 'M3 6h18M3 12h18M3 18h18',

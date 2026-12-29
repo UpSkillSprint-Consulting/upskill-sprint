@@ -134,7 +134,7 @@ export function bindApplicationCommands({ document, getState, authorize, reveal 
     const command = byId.get(id);
     let reason = command?.reason;
     if (!command) reason = 'Unknown workspace command.';
-    else if (disposed || getState() !== 'ready') reason = 'Verified administrator access is required.';
+    else if (disposed || getState() !== 'ready') reason = 'PyPlot access is required.';
     else if (!reason) {
       const target = findTarget(command);
       if (!target || target.closest('[inert]') ||
