@@ -12,7 +12,7 @@ export function prepareFactorialStage(dataset,{name,flip,seed,randomize,alphaMod
  if(!base)invalid(axial?'Select a two-level factorial worksheet.':'Select a worksheet generated as a regular fraction or unfolded Plackett–Burman design.');
  const baseOrder=dataset.source.experiment?.order;
  const plan=replicate?{version:11,family:'replication',name,base,copies}:axial?{version:8,family:'axial-augmentation',name,base,seed,randomize,alphaMode,alpha,axialCenters}:
-  {version:5,family:'foldover',name,base,flip,seed,randomize};
+  {version:5,family:'foldover',name,base,flip,seed,randomize,separateFoldoverBlocks:true};
  const {recipe,runs}=factorialSchedule({...plan,baseOrder});
  if((axial||replicate)&&dataset.columns.some(({name})=>name.toLowerCase()==='stage'))
   invalid('Rename the existing Stage column before adding axial points.');

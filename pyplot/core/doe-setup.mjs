@@ -89,6 +89,8 @@ export function createDoeDesignView(config){
  const family=field('Design','',[['full','Full factorial'],['fraction','Regular fraction'],['general','General full factorial'],['plackett-burman','Plackett–Burman (12 base runs)'],['definitive','Definitive screening'],['split-plot','Two-level split-plot'],['central-composite','Central composite'],['box-behnken','Box–Behnken']],design);
  const generators=field('Signed generators','text',null,design);
  const foldover=field('Include full foldover','checkbox',null,design);
+ const separateFoldover=field('Separate foldover blocks','checkbox',null,design);
+ separateFoldover.checked=true;
  generators.placeholder='For example D=ABC or D=-AB, E=AC';
  const replicates=field('Replicates','number',null,design),centers=field('Centers per block','number',null,design);
  defineInteger(replicates,1,32,2);defineInteger(centers,0,64,4);
@@ -156,7 +158,8 @@ export function createDoeDesignView(config){
   const plan=planningValues();
   if(family.value==='plackett-burman'||family.value==='definitive')return normalizeFactorialDesign({...common,
    version:family.value==='definitive'?4:3,family:family.value,factors:selected,planning:plan,
-   generators:[],centersPerBlock:0,foldover:family.value==='plackett-burman'&&foldover.checked});
+   generators:[],centersPerBlock:0,foldover:family.value==='plackett-burman'&&foldover.checked,
+   ...(family.value==='plackett-burman'&&foldover.checked&&separateFoldover.checked?{separateFoldoverBlocks:true}:{})});
   const equations=family.value==='full'||split&&splitKind.value==='full'?[]:generators.value.toUpperCase().replaceAll(/\s/g,'').split(',');
   const base=selected.length-equations.length;
   const terms=equations.map((equation,i)=>{
@@ -205,7 +208,7 @@ export function createDoeDesignView(config){
   surfaceSettings.hidden=!ccd;
   for(const input of [alphaMode,inscribed,separateAxial,axialCenters])showField(input,ccd);
   showField(alpha,ccd&&alphaMode.value==='manual');
-  showField(centers,!split&&!general&&!screening);showField(foldover,pb);
+  showField(centers,!split&&!general&&!screening);showField(foldover,pb);showField(separateFoldover,pb&&foldover.checked);
   planningTools.hidden=general||split||surface;objective.disabled=planningTools.hidden;
   for(const input of Object.values(planningFields))input.disabled=planningTools.hidden;
   loadPlan.hidden=!saved;
@@ -266,6 +269,7 @@ export function createDoeDesignView(config){
   replicates.value=plan.replicates;centers.value=plan.centersPerBlock??0;blocks.value=plan.blocks;
   generatedBlocks.value=(plan.blockGenerators??[]).map(mask=>plan.factors.flatMap((_,i)=>mask&(1<<i)?[letter(i)]:[]).join('')).join(', ');
   seed.value=plan.seed;randomized.checked=plan.randomize;foldover.checked=Boolean(plan.foldover);
+  separateFoldover.checked=!plan.foldover||Boolean(plan.separateFoldoverBlocks);
   generators.value=(plan.generators??[]).map(({mask,sign},i)=>letter(plan.factors.length-plan.generators.length+i)+'='+
     (sign<0?'-':'')+plan.factors.flatMap((_,j)=>mask&(1<<j)?[letter(j)]:[]).join('')).join(', ');
   for(const [i,factor] of plan.factors.entries()){
@@ -369,6 +373,9 @@ export function createFactorialSetup(config){
  const assignment=section('Whole-plot assignments'),whole=field('Whole plot column','',[],assignment),
   subplot=field('Subplot column','',[],assignment),hardAssignment=field('Hard-to-change factors','',[],assignment);
  hardAssignment.multiple=true;hardAssignment.size=4;
+ const splitInference=field('Unequal subplot inference','',[
+  ['strata','Separate whole-plot and subplot fits'],['reml','Random-intercept REML'],
+ ],assignment);
  const assignmentHint=textNode(config.document,'p','A whole plot is one experimental unit that shares its hard-to-change settings. Whole plot IDs are interpreted within blocks.');
  assignment.append(assignmentHint);
  const terms=section('Model'),degree=field('Highest interaction order','',[
@@ -424,7 +431,7 @@ export function createFactorialSetup(config){
   const surface=family.value==='response-surface',axes=[xAxis.value,yAxis.value].map(value=>value===''?-1:Number(value));
   const midpoint=levels=>levels[0]/2+levels[1]/2;
   const splitPlot=family.value==='split-plot'?{wholePlotColumnId:whole.value,subplotColumnId:subplot.value||null,
-   hardFactors:[...hardAssignment.selectedOptions].map(option=>Number(option.value))}:null;
+   hardFactors:[...hardAssignment.selectedOptions].map(option=>Number(option.value)),inference:splitInference.value}:null;
   const additional=mode==='readings'?[...measurements.selectedOptions].map(option=>option.value):
    mode==='events'?[trials.value]:mode==='sd'?[sampleCount.value,...(sampleMean.value?[sampleMean.value]:[])]:[];
   const responseOptions=mode==='binary'?{event:outcome(event.value),nonEvent:outcome(nonEvent.value)}:
@@ -461,6 +468,7 @@ export function createFactorialSetup(config){
    const kind=designFamily(recipe);
    family.value=surfaceMode(kind)==='response-surface'?'response-surface':kind==='split-plot'?'split-plot':kind==='general'?'general':kind==='definitive'?'definitive':kind==='plackett-burman'?'screening':'two-level';
    fillHardFactors(hardAssignment,[],[]);
+   splitInference.value='strata';
    const definition=next?.source.factorialDefinition;
    if(definition){
     fixedFamily=true;
@@ -510,6 +518,7 @@ export function createFactorialSetup(config){
    assignment.hidden=!split;
    fillHardFactors(hardAssignment,entries.map(({id},i)=>[i,dataset?.columns.find(column=>column.id===id)?.name]));
    for(const input of [whole,subplot,hardAssignment])showField(input,split,busy||fixedFamily);
+   showField(splitInference,split,busy);
    const termOptions=factorialTerms(entries.length,restricted?2:entries.length).map(mask=>({id:String(mask),
     name:entries.flatMap(({id},i)=>mask&(1<<i)?[dataset?.columns.find(column=>column.id===id)?.name??letter(i)]:[]).join(' × ')}));
    const desired=degree.value==='custom';
@@ -598,6 +607,7 @@ export function createFactorialSetup(config){
    }
    if(options.splitPlot){
     whole.value=options.splitPlot.wholePlotColumnId;subplot.value=options.splitPlot.subplotColumnId??'';
+    splitInference.value=options.splitPlot.inference??'reml';
     for(const option of hardAssignment.options)option.selected=options.splitPlot.hardFactors.includes(Number(option.value));
    }
    if(options.diagnosticFactor)inspect.value=options.diagnosticFactor;

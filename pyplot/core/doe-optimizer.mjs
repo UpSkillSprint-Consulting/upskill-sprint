@@ -193,13 +193,15 @@ export async function computeOptimizer(dataset,request,{original,signal,onProgre
  }
  const observed=predictors.flatMap(predictor=>predictor.points);
  const baseFields=formatFields(models[0],dataset.columns);
- // Regular factorial fits can score the single all-factor center when it was observed.
- const center=baseFields.every(field=>typeof field.levels?.[0]==='number')&&
-  models[0].method===FACTORIAL&&(models[0].options.family??'two-level')==='two-level'?
-  baseFields.map(({levels:[low,high]})=>low/2+high/2):null;
- const centerSupported=center&&predictors.every(predictor=>predictor.predict(center,false));
+ const centers=models[0].method===FACTORIAL&&(models[0].options.family??'two-level')==='two-level'?
+  predictors[0].centers:[];
+ // A pseudo-center combines every numeric midpoint with an observed categorical combination.
+ const otherCenters=centers.length?predictors.slice(1).map(predictor=>new Set(predictor.centers.map(point=>JSON.stringify(point)))):[];
+ const sharedCenters=centers.filter(point=>otherCenters.every(supported=>supported.has(JSON.stringify(point))));
+ const centerKeys=new Set(sharedCenters.map(point=>JSON.stringify(point)));
+ const midpoints=baseFields.map(({levels})=>typeof levels?.[0]==='number'?levels[0]/2+levels[1]/2:null);
  const fields=baseFields.map((field,i)=>{
-  if(centerSupported)return {...field,levels:[field.levels[0],center[i],field.levels[1]]};
+  if(sharedCenters.length&&midpoints[i]!==null)return {...field,levels:[field.levels[0],midpoints[i],field.levels[1]]};
   if(!field.surface)return field;
   const bounds=predictors.map(model=>{
    const values=model.points.map(settings=>settings[i]);return [Math.min(...values),Math.max(...values)];
@@ -209,12 +211,14 @@ export async function computeOptimizer(dataset,request,{original,signal,onProgre
  const domains=optimizerDomains(fields,rules),mixture=models[0].method===MIXTURE?models[0].options.components.length:0;
  function evaluate(settings,intervals=false){
   if(settings.some((value,i)=>!inOptimizerDomain(value,domains[i])))return null;
+  if(sharedCenters.length&&settings.some((value,i)=>midpoints[i]===value)&&!centerKeys.has(JSON.stringify(settings)))return null;
   if(constraints.some(({weights,max})=>sum(weights.map((weight,i)=>weight===0?0:weight*settings[i]))-max>1e-10*Math.max(1,Math.abs(max))))return null;
   const predictions=predictors.map(predictor=>predictor.predict(settings,intervals));
   if(predictions.some(row=>!row||!Number.isFinite(row.estimate)))return null;
   return {settings:[...settings],predictions,...desirabilityScore(predictions.map(row=>row.estimate),goals)};
  }
- const search=await optimizeResponses({domains,mixture,region:models[0].options,evaluate,observed,scenario:options.scenario,seed:options.seed,signal,onProgress});
+ const search=await optimizeResponses({domains,mixture,region:models[0].options,evaluate,observed:[...sharedCenters,...observed],
+  scenario:options.scenario,seed:options.seed,signal,onProgress});
  const alternatives=search.alternatives.map(point=>evaluate(point.settings,true));
  const selected=options.scenario?evaluate(options.scenario,true):alternatives[0]??null;
  const sensitivity=selected?sensitivityProfile(evaluate,selected.settings,domains,options.sensitivity,mixture):null;

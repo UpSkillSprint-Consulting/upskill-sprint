@@ -57,6 +57,7 @@ export async function checkDoeSplitPlot(browser,origin){
    assert.equal(await editor.getByLabel('Factorial model',{exact:true}).inputValue(),'split-plot');
    assert.equal(await editor.getByLabel('Hard-to-change factors',{exact:true}).inputValue(),'0');
    assert.equal(await editor.getByLabel('Confidence level (%)',{exact:true}).inputValue(),level);
+   assert.equal(await editor.getByLabel('Unequal subplot inference',{exact:true}).inputValue(),'strata');
   }
   await verifyOptions('91');
   await editor.getByLabel('Confidence level (%)',{exact:true}).fill('92');

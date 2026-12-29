@@ -2,7 +2,7 @@
 
 ## Designs
 
-Plackett–Burman uses the published 12-run cyclic construction for up to 11 two-level factors. The full planned foldover option adds the sign-reversed base runs. Standard order and seeded within-block randomization are reproducible in PyPlot. The preview compares the largest correlation between a main-effect column and a two-factor interaction before and after foldover.
+Plackett–Burman uses the published 12-run cyclic construction for up to 11 two-level factors. The full planned foldover option adds the sign-reversed base runs. New designs place the added stage in separate blocks by default so the analysis can account for a stage shift. Older schedules retain their saved block assignment. Folding an existing worksheet adds new block IDs and preserves its original IDs and measurements. Standard order and seeded within-block randomization are reproducible in PyPlot. The preview compares the largest correlation between a main-effect column and a two-factor interaction before and after foldover.
 
 Definitive screening uses Paley conference matrices of orders 6, 8, 10, and 12. It supports two to eleven factors with at least one continuous factor. Continuous factors use their low, midpoint, and high settings. Two-level categorical factors get opposite level assignments within each paired run and two pseudo-center runs. When categories admit multiple pseudo-center pairs, PyPlot chooses the pair with the smallest summed squared categorical main-effect correlation. The design matrix is qualified by its properties. Exact row order and the choice among equally valid mixed designs are version-specific.
 

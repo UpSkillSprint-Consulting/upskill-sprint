@@ -155,3 +155,37 @@ test('Regular factorial optimization includes the observed all-factor center and
  assert.equal(result.search.feasible,5);
  assert.equal((await run({...options,scenario:[0,1]})).result.scenarioOutside,true);
 });
+
+test('Mixed-factor optimization uses observed pseudo-centers for search, held values and manual scenarios',async()=>{
+ const {createWorkerService}=await import('../pyplot/core/worker-service.mjs');
+ const {factorialWorksheet}=await import('../pyplot/core/doe-design.mjs');
+ const sheet=factorialWorksheet({version:1,name:'Pseudo-center test',response:'Quality',factors:[
+  {name:'Heat',type:'continuous',low:-1,high:1},{name:'Catalyst',type:'categorical',low:'Off',high:'On'}],
+  generators:[],blocks:'one',replicates:2,centersPerBlock:2,randomize:false,seed:42});
+ for(const row of sheet.rows)row[8]=(row[6]===0?20:5)+(row[7]==='On'?2:0);
+ sheet.columns.push({name:'Yield',type:'number'});
+ for(const row of sheet.rows)row.push(row[6]===0&&row[7]==='Off'?null:row[8]);
+ const api=createWorkerService(),dataset=api('register',{input:sheet});
+ const ids=dataset.columns.map(column=>column.id);
+ const models=ids.slice(8).map((response,i)=>({id:'pseudo-'+i,title:'Pseudo-center fit '+i,method:'doe-factorial',methodVersion:1,
+  response,options:{columnIds:[response,ids[6],ids[7],ids[3],ids[0]],blockColumnId:ids[3],runColumnId:ids[0],
+   factors:[{id:ids[6],levels:[-1,1]},{id:ids[7],levels:['Off','On']}],order:2}}));
+ const source={datasetId:dataset.id,version:1,datasetSchemaVersion:dataset.schemaVersion,columnId:ids[8]};
+ const run=options=>api('statisticalComputation',{schemaVersion:1,methodVersion:1,method:'doe-optimizer',
+  source,options:{models,goals:models.map(()=>goal('maximize',0,30,null)),...options}});
+ const fit=await run();
+ assert.deepEqual(fit.result.selected.settings,[0,'On']);
+ near(fit.result.selected.predictions[0].estimate,22);
+ assert.equal((await run({scenario:[0,'Off']})).result.scenarioOutside,true);
+ assert.equal((await run({scenario:[0,'On'],rules:[{fixed:0},{}]})).result.scenarioOutside,false);
+ const {defaultGraphOptions}=await import('../pyplot/core/plot-formatting.mjs');
+ const {OPTIMIZER_WORKSPACE_VERSION}=await import('../pyplot/core/result-workspace-contract.mjs');
+ const archive=await api('workspacePersistence',{action:'capture',confirmed:true,configuration:{results:{
+  schemaVersion:OPTIMIZER_WORKSPACE_VERSION,documents:[{id:'pseudo',kind:'doe-optimizer',title:'Pseudo-center',request:fit.request,
+   policy:'frozen',graph:defaultGraphOptions()}],open:['pseudo'],active:'pseudo',
+  layout:{navigator:23,results:58,navigatorCollapsed:false,worksheetCollapsed:false}
+ }}});
+ const restored=createWorkerService({portableImportsEnabled:true});
+ const opened=await restored('workspacePersistence',{action:'importPortable',confirmed:true,blob:archive.blob});
+ assert.deepEqual(await restored('statisticalComputation',opened.configuration.results.documents[0].request),fit);
+});

@@ -142,7 +142,7 @@ function mixtureCandidates(recipe){
    }
   }
   center=average(vertices);
-  if(!candidates.some(candidate=>samePoint(candidate.point,center)))add(center,'Region centroid');
+  if(recipe.regionCentroid&&!candidates.some(candidate=>samePoint(candidate.point,center)))add(center,'Region centroid');
  }else{
   center=translate(components.map(()=>1/q));
   vertices=components.map((_,i)=>translate(components.map((_,j)=>Number(i===j))));
@@ -162,7 +162,9 @@ function mixtureCandidates(recipe){
   }
  }
  if(augment){
-  for(const point of [center,...vertices.map(vertex=>average([vertex,center]))]){
+  const interior=vertices.map(vertex=>average([vertex,center]));
+  if(family!=='extreme-vertices')interior.unshift(center);
+  for(const point of interior){
    if(!candidates.some(candidate=>samePoint(candidate.point,point)))add(point,'Interior blend');
   }
  }
@@ -182,6 +184,10 @@ export function normalizeMixtureDesign(input){
     typeof input.randomize!=='boolean'||!['one','replicate'].includes(input.blocks)||typeof input.augment!=='boolean')
   refuse('Check the mixture family, name, response, units, replication and run order.');
  const region=normalizeMixtureRegion(input),degree=input.family==='simplex-centroid'?1:input.degree;
+ // Existing saved extreme-vertices recipes already include the centroid.
+ const regionCentroid=input.regionCentroid===undefined?input.family==='extreme-vertices':input.regionCentroid;
+ if(typeof regionCentroid!=='boolean'||regionCentroid&&input.family!=='extreme-vertices')
+  refuse('The region centroid applies to extreme-vertices designs.');
  if(!integer(degree,1,input.family==='extreme-vertices'?2:10))refuse('Choose a supported mixture design degree.');
  if(input.family!=='extreme-vertices'&&(region.constraints.length||region.components.some(({high})=>high!==1)))
   refuse('Use extreme vertices for upper bounds or linear constraints. Simplex designs accept lower bounds.');
@@ -203,7 +209,8 @@ export function normalizeMixtureDesign(input){
   constraints:Object.freeze(region.constraints.map(({weights,max})=>Object.freeze({weights:Object.freeze(weights),max}))),
   totals:Object.freeze(liftedLevels(totals,{positive:true})),
   process:Object.freeze(factors.map(({name,levels})=>Object.freeze({name,levels:Object.freeze(levels)}))),units:input.units,degree,
-  augment:input.augment,replicates:input.replicates,blocks:input.blocks,randomize:input.randomize,seed:input.seed};
+  augment:input.augment,...(input.family==='extreme-vertices'?{regionCentroid}:{}),
+  replicates:input.replicates,blocks:input.blocks,randomize:input.randomize,seed:input.seed};
  return Object.freeze(recipe);
 }
 

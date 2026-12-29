@@ -23,6 +23,12 @@ test('Mixture design geometry, constrained vertices, units and reproducible cros
  }
  assert.ok(runs.every(row=>feasibleMixture(recipe,row.point)));
  assert.ok(runs.some(row=>row.kind==='Face centroid'));
+ const withoutCentroid=mixtureSchedule({...bounded,regionCentroid:false});
+ assert.equal(withoutCentroid.runs.length,10);
+ assert.deepEqual(withoutCentroid.runs,runs.slice(0,-1));
+ assert.equal(runs.length,11);
+ assert.equal(runs.at(-1).kind,'Region centroid');
+ assert.equal(mixtureSchedule({...bounded,regionCentroid:false,augment:true}).runs.some(row=>row.kind==='Region centroid'),false);
  const point=[.4,.3,.3];
  for(const units of ['proportion','percent','amount','pseudo']){
   const exported=fromMixtureProportions(point,recipe,units,250);

@@ -63,6 +63,7 @@ export function createMixtureDesignView(config){
  const parts=componentsForm(document,field,region),constraint=constraintsField(document,region);
  const design=section('Design and run order'),degree=field('Design degree','number',null,design);
  integer(degree,1,10,2);
+ const regionCentroid=field('Include region centroid','checkbox',null,design);
  const augment=field('Add interior blends','checkbox',null,design),replicates=field('Replicates','number',null,design);
  integer(replicates,1,12,1);
  const blocks=field('Block assignment','',[['one','One block'],['replicate','One block per replicate']],design);
@@ -88,7 +89,8 @@ export function createMixtureDesignView(config){
  function read(){
   const extreme=family.value==='extreme-vertices';
   return {version:9,name:name.value,response:response.value,units:units.value,family:family.value,
-   degree:degree.valueAsNumber,augment:augment.checked,replicates:replicates.valueAsNumber,blocks:blocks.value,
+   degree:degree.valueAsNumber,augment:augment.checked,regionCentroid:extreme&&regionCentroid.checked,
+   replicates:replicates.valueAsNumber,blocks:blocks.value,
    randomize:random.checked,seed:seed.valueAsNumber,totals:values(totals.value,true),
    components:parts.slice(0,Number(count.value)).map(part=>({name:part.name.value,low:part.low.valueAsNumber,high:extreme?part.high.valueAsNumber:1})),
    constraints:extreme?constraintsFrom(constraint.input):[],
@@ -99,6 +101,7 @@ export function createMixtureDesignView(config){
   const extreme=family.value==='extreme-vertices';
   reload.hidden=!saved;
   degree.max=extreme?2:10;
+  show(regionCentroid,extreme);
   show(degree,family.value!=='simplex-centroid');show(constraint.input,extreme);constraint.note.hidden=!extreme;
   parts.forEach((part,i)=>{
    const active=i<Number(count.value);
@@ -128,7 +131,8 @@ export function createMixtureDesignView(config){
   saved.process.forEach(({name,levels},i)=>{
    process[i].name.value=name;process[i].type.value=typeof levels[0]==='string'?'text':'numeric';process[i].levels.value=levels.join(' | ');
   });
-  augment.checked=saved.augment;replicates.value=saved.replicates;blocks.value=saved.blocks;random.checked=saved.randomize;seed.value=saved.seed;sync();
+  augment.checked=saved.augment;regionCentroid.checked=Boolean(saved.regionCentroid);
+  replicates.value=saved.replicates;blocks.value=saved.blocks;random.checked=saved.randomize;seed.value=saved.seed;sync();
  });
  form.addEventListener('input',sync);form.addEventListener('change',sync);preview.addEventListener('toggle',sync);
  form.addEventListener('submit',async event=>{

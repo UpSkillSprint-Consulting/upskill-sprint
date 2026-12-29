@@ -22,14 +22,14 @@ test('Screening worksheet preserves foldover and reproduces the pinned eleven-fa
  const {createWorkerService}=await import('../pyplot/core/worker-service.mjs');
  const factors=Array.from({length:11},(_,i)=>({name:'Factor '+(i+1),type:'continuous',low:-1,high:1}));
  const recipe={version:3,family:'plackett-burman',name:'Screening reference',response:'Yield',factors,generators:[],
-  centersPerBlock:0,replicates:2,foldover:true,randomize:true,seed:7,blocks:'replicate'};
+  centersPerBlock:0,replicates:2,foldover:true,separateFoldoverBlocks:true,randomize:true,seed:7,blocks:'replicate'};
  const {runs}=factorialSchedule(recipe);
  assert.deepEqual(factorialSchedule(recipe).runs,runs);
  assert.equal(runs.length,48);
- for(const block of [1,2]){
+ for(const block of [1,2,3,4]){
   const group=runs.filter(run=>run.block===block);
-  assert.equal(group.filter(run=>run.point==='Screening').length,12);
-  assert.equal(group.filter(run=>run.point==='Foldover').length,12);
+  assert.equal(group.length,12);
+  assert.ok(group.every(run=>run.point===(block<3?'Screening':'Foldover')));
  }
  const input=factorialWorksheet(recipe);
  for(const row of input.rows)row[17]=20+row[6]+2*row[7]+.25*row[6]*row[7]+row[3];
@@ -43,7 +43,9 @@ test('Screening worksheet preserves foldover and reproduces the pinned eleven-fa
  const fitted=await worker('statisticalComputation',request),{result}=fitted;
  assert.equal(result.used,48);
  assert.equal(result.screeningAliases.length,0);
- assert.ok(Math.abs(result.scenario.estimate-24.5)<1e-10);
+ assert.ok(Math.abs(result.scenario.estimate-25.5)<1e-10);
+ assert.equal(result.blockCount,4);
+ assert.ok(Math.abs(result.error.ss-3)<1e-10);
  assert.ok(Math.abs(result.coefficients.find(line=>line.term==='B').effect-4)<1e-10);
  assert.deepEqual(dataset.source.doe,recipe);
  const {FACTORIAL_EXTENDED_WORKSPACE_VERSION}=await import('../pyplot/core/result-workspace-contract.mjs');
@@ -160,6 +162,7 @@ test('Existing-worksheet foldover preserves source rows and replay, with new run
  const values=(api,metadata)=>api('range',{datasetId:metadata.id,version:metadata.version,offset:0,limit:8}).columns.map(column=>column.values);
  const sourceValues=values(worker,source),childValues=values(worker,result);
  assert.deepEqual(childValues.map(column=>column.slice(0,4)),sourceValues);
+ assert.deepEqual(childValues[3].slice(4),[2,2,2,2]);
  assert.deepEqual(childValues[9].slice(4),Array(4).fill(null));
  assert.deepEqual(childValues[10].slice(4),Array(4).fill(null));
  assert.deepEqual([...childValues[0].slice(4)].sort(),['R5','R6','R7','R8']);

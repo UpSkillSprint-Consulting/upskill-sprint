@@ -49,7 +49,8 @@ export function screeningPower(recipe,settings){
   const variance=informationForOneReplicate(first,plan.recipe.factors);
   for(let replicates=1;replicates<=cap;replicates++){
    const count=first.length*replicates;
-   const df=count-1-plan.recipe.factors.length-(recipe.blocks==='replicate'?replicates-1:0);
+   const blocks=(recipe.blocks==='replicate'?replicates:1)*(recipe.separateFoldoverBlocks?2:1);
+   const df=count-plan.recipe.factors.length-blocks;
    const result=df>0&&variance!==null?powerAt({df,variance:variance/replicates},settings):null;
    curve.push({replicates,runs:count,power:result});
   }
@@ -70,7 +71,7 @@ export function compareScreeningDesigns(input,settings){
   ...(factors.length<=8?[{label:'Full factorial',recipe:{...base,version:1}}]:[]),
   ...(input.generators?.length?[{label:'Regular fraction',recipe:{...base,version:1,generators:input.generators}}]:[]),
   {label:'Plackett–Burman',recipe:{...base,version:3,family:'plackett-burman',foldover:false}},
-  {label:'Plackett–Burman with foldover',recipe:{...base,version:3,family:'plackett-burman',foldover:true}},
+  {label:'Plackett–Burman with foldover',recipe:{...base,version:3,family:'plackett-burman',foldover:true,separateFoldoverBlocks:true}},
   ...(factors.some(factor=>factor.type==='continuous')?[{label:'Definitive screening',recipe:{...base,version:4,family:'definitive',foldover:false}}]:[]),
  ];
  const results=candidates.flatMap(({label,recipe})=>{

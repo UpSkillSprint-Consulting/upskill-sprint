@@ -196,6 +196,7 @@ export async function checkDoeFactorial(browser,origin){
   await ui.getByRole('tab',{name:'Screening reference · Foldover',exact:true}).click();
   await recorded.waitFor();
   await page.waitForFunction(()=>document.querySelector('#pe-body [data-pe-position="0"][data-pe-column="17"]')?.textContent==='34');
+  await page.waitForFunction(()=>document.querySelector('#pe-body [data-pe-position="12"][data-pe-column="3"]')?.textContent==='2');
   await command('Fold Over Worksheet');
   await fold.getByText('Saved foldover · source worksheet version 2',{exact:true}).waitFor();
   assert.equal(await fold.getByLabel('Factors to reverse',{exact:true}).locator('option:checked').count(),11);

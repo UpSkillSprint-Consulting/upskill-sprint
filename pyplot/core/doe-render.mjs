@@ -222,9 +222,9 @@ function splitPlotTables(result){
   {caption:'Split-plot coefficients',headers:['Term','Error stratum','Effect','Coefficient','SE','DF','T','P','CI lower','CI upper'],
    rows:result.coefficients.map(row=>[row.name,row.stratum,row.effect,row.estimate,row.se,row.df,row.t,row.p,row.low,row.high])},
   {caption:'Split-plot error strata',headers:['Stratum','Residual DF','Residual SS','Residual MS','Variance component'],
-   rows:[['Whole plot',result.wholeDF,result.method==='balanced'?result.wholeDF*result.wholeMS:null,result.wholeMS,result.wholeVariance],
-    ['Subplot',result.subplotDF,result.method==='balanced'?result.subplotDF*result.subplotMS:null,
-     result.method==='balanced'?result.subplotMS:null,result.subplotMS]]},
+   rows:[['Whole plot',result.wholeDF,result.wholeMS===null?null:result.wholeDF*result.wholeMS,result.wholeMS,result.wholeVariance],
+    ['Subplot',result.subplotDF,result.method==='reml'?null:result.subplotDF*result.subplotMS,
+     result.method==='reml'?null:result.subplotMS,result.subplotMS]]},
   {caption:'Whole plots',headers:['Worksheet row','Block','Whole plot','Subplots used','Observed mean','Fitted mean','Mean residual'],
    rows:result.wholePlots.map(row=>[row.row,row.block,row.plot,row.count,row.mean,row.fit,row.residual])},
   {caption:'Observed and fitted runs',headers:['Worksheet row','Run ID','Run order','Block','Whole plot','Subplot',
@@ -232,7 +232,7 @@ function splitPlotTables(result){
    rows:[...result.residuals].sort((a,b)=>a.order-b.order).map(row=>[row.row,row.run,row.order,row.block,row.wholePlot,row.subplot,
     ...row.settings,row.value,row.fit,row.residual])},
  ];
- if(result.method==='balanced')tables.splice(1,0,{caption:'Adjusted split-plot term tests',
+ if(result.method!=='reml')tables.splice(1,0,{caption:'Adjusted split-plot term tests',
   headers:['Term','Error stratum','Term DF','Adjusted SS','Denominator DF','F','P'],
   rows:result.coefficients.filter(row=>row.effect!==null).map(row=>[row.name,row.stratum,1,row.adjustedSS,row.df,row.t===null?null:row.t**2,row.p])});
  if(result.scenario)tables.splice(2,0,{caption:'Prediction from this fit',
@@ -247,7 +247,7 @@ function renderSplitPlot(document,host,data,graph,callbacks){
  const {result,request}=data;
  const exact=new Set(['Worksheet row','Run ID','Run order','Block','Whole plot','Subplot','Subplots used','DF','Residual DF','Term DF','Denominator DF']);
  const tables=splitPlotTables(result).map(table=>({...table,rows:table.rows.map(row=>row.map((value,i)=>
-  value===null?'—':typeof value!=='number'||exact.has(table.headers[i])?value:table.headers[i]==='P'?probability(value):shown(value)))}));
+  value===null?'—':typeof value!=='number'||exact.has(table.headers[i])&&Number.isInteger(value)?value:table.headers[i]==='P'?probability(value):shown(value)))}));
  const report={...data,observations:{excluded:result.excluded},result:{...result,
   conclusion:{significant:false,text:result.used+' of '+result.plannedRuns+' runs analyzed · '+result.wholePlots.length+' of '+
    result.plannedWholePlots+' whole plots · '+result.response},
@@ -258,7 +258,8 @@ function renderSplitPlot(document,host,data,graph,callbacks){
    ['Worksheet version',request.source.version],
    ['Hard-to-change factors',request.options.splitPlot.hardFactors.map(index=>result.factors[index].name).join(', ')],
    ['Inference',result.method==='balanced'?'Whole-plot and subplot effects use their own residual mean square and degrees of freedom.':
-    'Approximate Wald tests use whole-plot residual degrees of freedom for hard-only terms and the smaller stratum degrees of freedom for subplot terms.'],
+    result.method==='strata'?'Subplot tests use within-plot residual degrees of freedom. Whole-plot contrasts and predictions use approximate degrees of freedom and whole-plot mean-scale error.':
+     'Approximate Wald tests use whole-plot residual degrees of freedom for hard-only terms and the smaller stratum degrees of freedom for subplot terms.'],
    ['Prediction','Averages fixed block contrasts. Prediction intervals are approximate for one future observation in a new whole plot.'],
   ]},
   advice:'Whole-plot diagnostics show mean residuals by experimental unit. Select a plotted value to locate its source run.',

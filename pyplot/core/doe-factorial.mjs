@@ -61,7 +61,8 @@ export function normalizeFactorialOptions(input,response){
   invalid('A response surface currently supports at most one categorical factor.');
  if(split){
   if(responseMode!=='continuous')invalid('Split plots currently support continuous responses.');
-  checkFields(splitPlot,['wholePlotColumnId','subplotColumnId','hardFactors'],'INVALID_STATISTICAL_REQUEST');
+  checkFields(splitPlot,['wholePlotColumnId','subplotColumnId','hardFactors','inference'],'INVALID_STATISTICAL_REQUEST');
+  if(splitPlot.inference!==undefined&&!['strata','reml'].includes(splitPlot.inference))invalid('Choose a split-plot inference method.');
   const {wholePlotColumnId,subplotColumnId,hardFactors}=splitPlot;
   if(!id(wholePlotColumnId)||subplotColumnId!==null&&!id(subplotColumnId)||
      !Array.isArray(hardFactors)||!hardFactors.length||hardFactors.length>=factors.length||
@@ -265,7 +266,7 @@ export async function computeFactorial(dataset,request,{signal,onProgress,origin
  }
  if(!rows.some(row=>!row.center))invalid('Enter valid responses at the factorial corners.','STATISTICAL_INSUFFICIENT_DATA');
  const blocks=[...new Set(rows.map(row=>row.block))];
- const maximumBlocks=surface?64:32;
+ const maximumBlocks=surface||recipe?.separateFoldoverBlocks?64:32;
  if(blocks.length>maximumBlocks)invalid('Choose at most '+maximumBlocks+' analysis blocks.');
  const hasCurvature=options.curvature&&rows.some(row=>row.center);
  const masks=options.terms??factorialTerms(columns.factors.length,options.order);
@@ -285,7 +286,9 @@ export async function computeFactorial(dataset,request,{signal,onProgress,origin
  const supported=codes=>!codes.includes(null)&&(surface?surfaceSupport.contains(codes):
   general||definitive||!codes.includes(0)||supportsCenter&&isFactorialCenter(codes,options.factors));
  const publishPredictor=(line,predict)=>{
-  onPredictor?.({points:rows.map(row=>row.settings),predict(settings,intervals){
+  onPredictor?.({points:rows.map(row=>row.settings),
+   centers:rows.filter(row=>row.center).map(row=>options.factors.map(({levels},i)=>typeof levels[0]==='number'?
+    levels[0]/2+levels[1]/2:row.settings[i])),predict(settings,intervals){
    const codes=coding(settings,options.factors,general,surface);
    return supported(codes)?predict(line(codes),intervals):null;
   }});
@@ -295,7 +298,8 @@ export async function computeFactorial(dataset,request,{signal,onProgress,origin
   const line=codes=>terms.flatMap(term=>term.key==='block'?Array(term.width).fill(0):term.values({codes}));
   const settings=options.prediction;
   const scenario=settings?{settings,line:line(coding(settings,options.factors,false))}:null;
-  const fitted=await computeSplitPlot(rows,terms,hardMask,options.confidence,scenario,signal,onPredictor?predict=>publishPredictor(line,predict):undefined);
+  const fitted=await computeSplitPlot(rows,terms,hardMask,options.confidence,scenario,signal,
+   onPredictor?predict=>publishPredictor(line,predict):undefined,options.splitPlot.inference);
   return {schemaVersion:1,request,result:{...fitted,splitPlot:true,used:rows.length,plannedRuns:dataset.rowCount,
    plannedWholePlots:plotSettings.size,excluded,response:columns.response.column.name,
    factors:columns.factors.map(({column},i)=>({name:column.name,levels:options.factors[i].levels})),

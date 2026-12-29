@@ -79,7 +79,10 @@ export function normalizeFactorialDesign(input){
  const baseRuns=dsd?definitiveScreening(factors).length:pb?PB12_RUNS*(input.foldover?2:1):1<<base;
  const runCount=baseRuns*input.replicates+blockCount*input.centersPerBlock*2**(factors.length-continuous.length);
  if(runCount>DOE_MAX_RUNS)invalid('The design exceeds the '+DOE_MAX_RUNS+' run limit.');
- return Object.freeze({version:input.version,...(screening?{family:input.family,foldover:input.foldover}:{}),...normalizePlanning(input.planning),
+ if(input.separateFoldoverBlocks!==undefined&&(!pb||!input.foldover||typeof input.separateFoldoverBlocks!=='boolean'))
+  invalid('Separate foldover blocks require a Plackett–Burman foldover.');
+ return Object.freeze({version:input.version,...(screening?{family:input.family,foldover:input.foldover}:{}),
+  ...(input.separateFoldoverBlocks?{separateFoldoverBlocks:true}:{}),...normalizePlanning(input.planning),
   name:input.name.trim(),response,factors:Object.freeze(factors),generators:Object.freeze(generators),
   replicates:input.replicates,centersPerBlock:input.centersPerBlock,blocks:input.blocks,seed:input.seed,randomize:input.randomize,
   ...(blockGenerators?{blockGenerators}:{})});
@@ -225,7 +228,10 @@ function normalizeFoldover(input){
  const initial=factorialSchedule(base).runs;
  if(initial.length+initial.filter(run=>!['Center','Pseudo center'].includes(run.point)).length>DOE_MAX_RUNS)
   invalid('The augmented design exceeds the '+DOE_MAX_RUNS+' run limit.');
+ if(input.separateFoldoverBlocks!==undefined&&typeof input.separateFoldoverBlocks!=='boolean')
+  invalid('Choose whether to assign the added foldover runs to new blocks.');
  return Object.freeze({version:5,family:'foldover',base,flip:Object.freeze([...input.flip].sort((a,b)=>a-b)),name:input.name.trim(),
+  ...(input.separateFoldoverBlocks?{separateFoldoverBlocks:true}:{}),
   factors,response:base.response,seed:input.seed,randomize:input.randomize,
   ...(input.baseOrder===undefined?{}:{baseOrder:normalizeBaseOrder(input.baseOrder,initial.length)})});
 }
@@ -291,7 +297,8 @@ export function factorialSchedule(input){
  const blockGenerators=recipe.blockGenerators??[];
  const groupCount=blockGenerators.length?2**blockGenerators.length:blocks==='one'?1:replicates;
  const categoricalIndices=factors.flatMap(({type},i)=>type==='categorical'?[i]:[]);
- const groups=Array.from({length:groupCount},()=>[]);
+ const separate=recipe.separateFoldoverBlocks===true;
+ const groups=Array.from({length:groupCount*(separate?2:1)},()=>[]);
  let standard=0;
  function add(group,replicate,point,codes){
   const settings=factors.map(({levels,low,high},i)=>general?levels[codes[i]]:codes[i]===0?low/2+high/2:codes[i]>0?high:low);
@@ -306,7 +313,7 @@ export function factorialSchedule(input){
      const middle=dsd&&i>=screening.length-(categorical?2:1);
      add(group,rep,middle?(categorical?'Pseudo center':'Center'):'Screening',codes);
     }
-    if(recipe.foldover)for(const codes of screening)add(group,rep,'Foldover',codes.map(value=>-value));
+    if(recipe.foldover&&!separate)for(const codes of screening)add(group,rep,'Foldover',codes.map(value=>-value));
     continue;
    }
    for(let corner=0;corner<count;corner++){
@@ -330,6 +337,10 @@ export function factorialSchedule(input){
    categoricalIndices.forEach((index,bit)=>{codes[index]=combination&(1<<bit)?1:-1;});
    add(group,null,categoricalIndices.length?'Pseudo center':'Center',codes);
   }
+ }
+ if(separate)for(let rep=1;rep<=replicates;rep++){
+  const group=groupCount+(blocks==='replicate'?rep-1:0);
+  for(const codes of screening)add(group,rep,'Foldover',codes.map(value=>-value));
  }
  if(recipe.randomize){
   const random=seeded(recipe.seed);
@@ -410,10 +421,11 @@ function replicationSchedule(recipe){
 function foldoverSchedule(recipe){
  const initial=sourceSchedule(recipe.base,recipe.baseOrder),flipped=new Set(recipe.flip);
  const blocks=new Map(),random=seeded(recipe.seed);
+ const blockOffset=recipe.separateFoldoverBlocks?Math.max(...initial.map(run=>run.block)):0;
  for(const run of initial.filter(run=>!['Center','Pseudo center'].includes(run.point)).sort((a,b)=>a.standard-b.standard)){
   const codes=run.codes.map((value,i)=>flipped.has(i)?-value:value);
   const settings=recipe.factors.map(({low,high},i)=>codes[i]>0?high:low);
-  const block=recipe.base.blockGenerators?generatorBlock(codes,recipe.base.blockGenerators):run.block;
+  const block=blockOffset+(recipe.base.blockGenerators?generatorBlock(codes,recipe.base.blockGenerators):run.block);
   if(!blocks.has(block))blocks.set(block,[]);
   blocks.get(block).push({...run,codes,settings,block,point:'Foldover'});
  }

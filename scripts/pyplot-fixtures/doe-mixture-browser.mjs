@@ -30,14 +30,23 @@ export async function checkDoeMixture(browser,origin){
   await setup.getByLabel('Design degree',{exact:true}).fill('2');
   await setup.getByLabel('Component A upper proportion',{exact:true}).fill('.6');
   await setup.getByLabel('Linear constraints (JSON)',{exact:true}).fill('[{"weights":[0,1,0],"max":0.7}]');
+  const centroid=setup.getByRole('checkbox',{name:'Include region centroid',exact:true});
+  assert.equal(await centroid.isChecked(),false);
+  await setup.getByText('10 planned runs · 10 distinct blends',{exact:true}).waitFor();
+  await centroid.check();
   await setup.getByText('11 planned runs · 11 distinct blends',{exact:true}).waitFor();
+  await setup.getByLabel('Experiment name',{exact:true}).fill('Extreme-vertices reference');
+  await setup.getByRole('button',{name:'Create mixture worksheet',exact:true}).press('Enter');
+  await ui.getByText('Worksheets (1)',{exact:true}).waitFor();
+  await command('Create Mixture Design');
+  await setup.getByLabel('Experiment name',{exact:true}).fill('Mixture worksheet');
   await design.selectOption('simplex-centroid');
   await setup.getByLabel('Total mixture amounts (separate with |)',{exact:true}).fill('1 | 2');
   await setup.getByLabel('Worksheet units',{exact:true}).selectOption('amount');
   await setup.getByRole('checkbox',{name:'Randomize within blocks'}).uncheck();
   await setup.getByText('14 planned runs · 7 distinct blends',{exact:true}).waitFor();
   await setup.getByRole('button',{name:'Create mixture worksheet',exact:true}).press('Enter');
-  await ui.getByText('Worksheets (1)',{exact:true}).waitFor();
+  await ui.getByText('Worksheets (2)',{exact:true}).waitFor();
   const response=[10,12,20,23,30,34,17,20,22,24,27,31,23,27];
   await ui.locator('#pe-body [data-pe-position="0"][data-pe-column="10"]').click();
   const paste=ui.locator('#pe-paste');
@@ -100,5 +109,15 @@ export async function checkDoeMixture(browser,origin){
   assert.equal(await setup.getByLabel('Total mixture amounts (separate with |)',{exact:true}).inputValue(),'1 | 2');
   assert.equal(await setup.getByLabel('Worksheet units',{exact:true}).inputValue(),'amount');
   await setup.getByText('14 planned runs · 7 distinct blends',{exact:true}).waitFor();
+  await close.press('Enter');
+  await ui.getByRole('tab',{name:'Extreme-vertices reference',exact:true}).press('Enter');
+  await page.waitForFunction(()=>document.querySelector('.pp-worksheet-tab-item [aria-selected=true]')?.textContent==='Extreme-vertices reference');
+  const doeToolbar=toolbar.getByLabel('DOE',{exact:true});
+  await doeToolbar.press('Home');
+  await doeToolbar.locator('..').getByRole('button',{name:'Create Mixture Design',exact:true}).press('Enter');
+  await setup.getByRole('button',{name:'Load selected mixture design',exact:true}).click();
+  assert.equal(await design.inputValue(),'extreme-vertices');
+  assert.equal(await centroid.isChecked(),true);
+  await setup.getByText('11 planned runs · 11 distinct blends',{exact:true}).waitFor();
  }finally{await page.close();}
 }

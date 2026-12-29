@@ -118,3 +118,38 @@ test('Unequal custom split plots match independent REML contrasts and validate w
  unreplicated.rows=unreplicated.rows.filter(([batch])=>batch===1||batch===3);
  await assert.rejects((await runFixture(unreplicated)).fit(),/independent whole-plot replication/);
 });
+
+test('Unequal split-plot subplot tests use the reference error stratum and reopen with the chosen method',async()=>{
+ const {createWorkerService}=await import('../pyplot/core/worker-service.mjs');
+ const {defaultGraphOptions}=await import('../pyplot/core/plot-formatting.mjs');
+ const {SPLIT_PLOT_WORKSPACE_VERSION}=await import('../pyplot/core/result-workspace-contract.mjs');
+ const sheet=unequalBatches();
+ const fit=async input=>{
+  const {api,request}=await runFixture(input);
+  request.options.splitPlot.inference='strata';
+  return {api,data:await api('statisticalComputation',request)};
+ };
+ const {api,data}=await fit(sheet);
+ assert.equal(data.result.method,'strata');
+ near(data.result.subplotMS,1);
+ near(data.result.coefficients[3].df,6);
+ near(data.result.coefficients[3].p,.01339996471233105);
+ near(data.result.coefficients[1].se,Math.sqrt(8));
+ const archive=await api('workspacePersistence',{action:'capture',confirmed:true,configuration:{results:{
+  schemaVersion:SPLIT_PLOT_WORKSPACE_VERSION,
+  documents:[{id:'unequal',kind:'doe-factorial',title:'Unequal batches',graph:defaultGraphOptions(),request:data.request,policy:'manual'}],
+  open:['unequal'],active:'unequal',layout:{navigator:23,results:58,navigatorCollapsed:false,worksheetCollapsed:false}
+ }}});
+ const restored=createWorkerService({portableImportsEnabled:true});
+ const opened=await restored('workspacePersistence',{action:'importPortable',confirmed:true,blob:archive.blob});
+ const pinned=opened.configuration.results.documents[0].request;
+ assert.equal(pinned.options.splitPlot.inference,'strata');
+ assert.deepEqual(await restored('statisticalComputation',pinned),data);
+ sheet.rows[0][4]=null;
+ const {data:missing}=await fit(sheet);
+ near(missing.result.subplotMS,.6);
+ near(missing.result.coefficients[2].estimate,2.75);
+ near(missing.result.coefficients[3].estimate,1.25);
+ near(missing.result.coefficients[3].se,.25);
+ near(missing.result.coefficients[3].p,.004104715980053);
+});
