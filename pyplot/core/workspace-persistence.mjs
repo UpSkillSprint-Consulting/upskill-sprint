@@ -15,6 +15,14 @@ import {SCATTER_3D,scatter3dColumns} from './scatter-3d.mjs';
 import {PARETO,paretoColumns} from './pareto.mjs';
 import {TIME_SERIES,timeSeriesColumns} from './time-series.mjs';
 import {TWO_WAY_ANOVA,twoWayAnovaColumns} from './two-way-anova.mjs';
+import {MIXTURE} from './doe-mixture-design.mjs';
+import {mixtureColumns} from './doe-mixture.mjs';
+import {TAGUCHI} from './doe-taguchi-design.mjs';
+import {taguchiColumns} from './doe-taguchi.mjs';
+import {OPTIMAL,optimalColumns} from './doe-optimal.mjs';
+import {OPTIMIZER,optimizerColumns} from './doe-optimizer.mjs';
+import {FACTORIAL,normalizeFactorialDesign} from './doe-design.mjs';
+import {factorialColumns} from './doe-factorial.mjs';
 import {ONE_WAY_ANOVA,oneWayAnovaColumns} from './one-way-anova.mjs';
 import {ONE_SAMPLE_T,oneSampleTColumns} from './one-sample-t.mjs';
 import {PAIRED_T,pairedTColumns} from './paired-t.mjs';
@@ -95,7 +103,7 @@ const configurationFamilies={
  provider:{normalize:providerConfiguration,pin:configuration=>configuration.selection.datasetPin}
 };
 const configurationFamilyEntries=Object.entries(configurationFamilies);
-const configurationFamilyKeys=[...Object.keys(configurationFamilies),'results','analyses'];
+const configurationFamilyKeys=[...Object.keys(configurationFamilies),'results','analyses','doeDraft'];
 function savedAnalyses(entries,registry){
  if(!Array.isArray(entries)||entries.length>MAX_SAVED_ANALYSES)
   fail('INVALID_WORKSPACE_CONFIGURATION','A workspace can keep up to '+MAX_SAVED_ANALYSES+' analysis configurations');
@@ -115,12 +123,22 @@ function validateConfiguration(input,registry){
  const validated=Object.fromEntries(configurationFamilyEntries.map(([family,{normalize}])=>[
   family,config[family]?normalize(config[family],registry):null
  ]));
+ if(config.doeDraft!=null){
+  if(![1,2,3,4,6,7].includes(config.doeDraft.version))
+   fail('INVALID_WORKSPACE_CONFIGURATION','Choose a supported factorial design draft.');
+  validated.doeDraft=normalizeFactorialDesign(config.doeDraft);
+ }
  if(config.results!=null)validated.results=normalizeResultWorkspace(config.results,
   request=>validateStatisticalProfileRequest(request,registry),(request,snapshot)=>validateHistogramSource(request,snapshot,registry),
   request=>validateScatterSource(request,registry.get(request.source.datasetId,request.source.version)),
   request=>{
     if(request.method===MULTIVARIABLE_QUANTILE_METHOD)return validateQuantileModelSource(registry,request);
     const dataset=registry.get(request.source.datasetId,request.source.version);
+    if(request.method===MIXTURE)return mixtureColumns(dataset,request);
+    if(request.method===TAGUCHI)return taguchiColumns(dataset,request);
+    if(request.method===OPTIMAL)return optimalColumns(dataset,request);
+    if(request.method===OPTIMIZER)return optimizerColumns(dataset,request);
+    if(request.method===FACTORIAL)return factorialColumns(dataset,request);
     if(request.method===RAINCLOUD)raincloudSubjectColumn(dataset,request);
     return isSubgroupChart(request.method)?xbarColumns(dataset,request):request.method===IMR?imrColumns(dataset,request):
       isDefectChart(request.method)?cChartColumns(dataset,request):request.method===CAPABILITY?capabilityColumns(dataset,request):

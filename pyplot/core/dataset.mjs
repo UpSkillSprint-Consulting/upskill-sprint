@@ -1,4 +1,8 @@
 import {normalizeMarks} from './column-marks.mjs';
+import {normalizeMixtureDesign} from './doe-mixture-design.mjs';
+import {normalizeTaguchiDesign,TAGUCHI_VERSION} from './doe-taguchi-design.mjs';
+import {EXPERIMENT_DESIGN_VERSIONS,normalizeFactorialDesign} from './doe-design.mjs';
+import {normalizeExperiment,normalizeFactorialDefinition} from './doe-experiment.mjs';
 import {TEMPORAL_TYPES,isTemporalValue} from './temporal.mjs';
 import {storeFromRows,storeFromRowsCooperatively,storeFromComputedRows,isColumnStore,columnBytes,columnValue,createRowsView,storeWithCells,storeWithColumnOrder,storeWithColumns,trackedStoreBytes,storeFromColumnSelection,workspaceColumnGraph,restoreWorkspaceColumns} from './column-store.mjs';
 import {yieldToEventLoop} from './ingest/yield-to-event-loop.mjs';
@@ -53,6 +57,20 @@ function sourceRecord(source) {
   record(source, 'source');
   if (!SOURCES.includes(source.kind)) fail('INVALID_SOURCE', 'Unsupported source kind');
   const out = {kind: source.kind};
+  if(source.doe!==undefined){
+    out.doe=source.doe?.version===TAGUCHI_VERSION?normalizeTaguchiDesign(source.doe):
+      source.doe?.version===9?normalizeMixtureDesign(source.doe,'face-centroids'):normalizeFactorialDesign(source.doe);
+    if(['foldover','axial-augmentation','replication'].includes(out.doe.family)?source.kind!=='derived'||source.parentDatasetId===undefined:source.kind!=='manual')
+      fail('INVALID_SOURCE','DOE augmentation requires its pinned source worksheet. Other generated experiments use a manual worksheet source.');
+  }
+  if(source.factorialDefinition!==undefined){
+    if(out.doe)fail('INVALID_SOURCE','A generated worksheet already has a factorial definition.');
+    out.factorialDefinition=normalizeFactorialDefinition(source.factorialDefinition);
+  }
+  if(source.experiment!==undefined){
+    if(!EXPERIMENT_DESIGN_VERSIONS.includes(out.doe?.version))fail('INVALID_SOURCE','Experiment tracking requires a generated two-level design.');
+    out.experiment=normalizeExperiment(source.experiment);
+  }
   for (const key of ['filename','sheet','table','range','encoding','delimiter','parentDatasetId']) {
     if (source[key] !== undefined) out[key] = key==='delimiter'&&source[key]==='\t' ? '\t' : requireText(source[key], key);
   }
@@ -239,7 +257,7 @@ export function matchesRegistration(original,input){
   return true;
 }
 /* Only metadata edits in milestone 1.1. No implicit casts, row deletion or overwrite. */
-export function reviseMetadata(previous, patch, {clock=()=>new Date(),limits={}}={}) {
+export function reviseMetadata(previous, patch, {clock=()=>new Date(),limits={},doeSource}={}) {
   const budget=checkedLimits(limits);
   if (!snapshots.has(previous)) fail('INVALID_SNAPSHOT','Expected a validated dataset snapshot');
   record(patch,'Patch');
@@ -266,7 +284,7 @@ export function reviseMetadata(previous, patch, {clock=()=>new Date(),limits={}}
   const validationPolicy=patch.validationPolicy===undefined?previous.validationPolicy:
     patch.validationPolicy===null?undefined:normalizeValidationPolicy(patch.validationPolicy);
   const rowFilter=patch.rowFilter===undefined?previous.rowFilter:normalizeRowFilter(patch.rowFilter,columns);
-  return snapshot({...previous,rowFilter,name:patch.name===undefined?previous.name:requireText(patch.name,'Dataset name'),columns,validationPolicy,version:previous.version+1,parentVersion:previous.version,updatedAt:timestamp(clock),operation:'metadata'},{...internals.get(previous),edit:undefined,structure:undefined});
+  return snapshot({...previous,...(doeSource?{source:sourceRecord({...previous.source,...doeSource})}:{}),rowFilter,name:patch.name===undefined?previous.name:requireText(patch.name,'Dataset name'),columns,validationPolicy,version:previous.version+1,parentVersion:previous.version,updatedAt:timestamp(clock),operation:'metadata'},{...internals.get(previous),edit:undefined,structure:undefined});
 }
 function usage(d) {
   const {store}=internals.get(d);
@@ -402,11 +420,14 @@ export class DatasetRegistry {
   revise(id,expectedVersion,patch) {
     return this.commitMetadata(this.prepareMetadata(id,expectedVersion,patch));
   }
-  prepareMetadata(id,expectedVersion,patch) {
+  prepareMetadata(id,expectedVersion,patch,doeSource) {
     const current=this.get(id);
     if(current.version!==expectedVersion) fail('VERSION_CONFLICT','Dataset changed; reload before editing');
     if(current.version>=this.#workspaceLimits.versions) fail('WORKSPACE_LIMIT','Dataset version limit reached');
-    return reviseMetadata(current,patch,this.#options);
+    if(current.source.experiment&&patch.columns?.some(change=>current.columns.slice(0,6+current.source.doe.factors.length)
+      .some(column=>column.id===change.id&&(change.name!==undefined||change.type!==undefined))))
+      fail('INVALID_WORKSHEET_EDIT','The active experiment has locked the planned column names and types.');
+    return reviseMetadata(current,patch,{...this.#options,doeSource});
   }
   commitMetadata(next) {
     const current=this.get(next.id),id=current.id;
@@ -525,6 +546,8 @@ export class DatasetRegistry {
       const {row,column,value}=entry??{};
       if(!Number.isSafeInteger(row)||row<0||row>=parent.rowCount||!Number.isSafeInteger(column)||column<0||column>=parent.columnCount)
         fail('INVALID_CELL','Cell is outside the dataset');
+      if(parent.source.experiment&&column<6+parent.source.doe.factors.length)
+        fail('INVALID_WORKSHEET_EDIT','The active experiment has locked run IDs, order, blocks, and factor settings.');
       const key=row*parent.columnCount+column;
       if(keys.has(key))fail('INVALID_CELL','A cell can only be edited once per revision');
       keys.add(key);cell(value);
@@ -555,6 +578,9 @@ export class DatasetRegistry {
   #structurePlan(parent, change){
     const inner=internals.get(parent);
     const {axis,action,index,to,column}=change;
+    if(parent.source.experiment&&((axis==='row'&&action!=='move')||
+       axis==='column'&&Math.min(index,to??index)<6+parent.source.doe.factors.length))
+      fail('INVALID_WORKSHEET_EDIT','The active experiment has locked its planned rows and columns.');
     if(!['row','column'].includes(axis))fail('INVALID_WORKSHEET_EDIT','Choose rows or columns.');
     const mapping=worksheetAxisEdit(axis==='row'?parent.rowCount:parent.columnCount,{action,index,to});
     const rowCount=axis==='row'?mapping.size:parent.rowCount;
@@ -657,6 +683,7 @@ export class DatasetRegistry {
     if(!Number.isSafeInteger(rows)||rows<0||!Array.isArray(columns)||columns.length>this.#options.limits.columns||!rows&&!columns.length||
        !Array.isArray(cells)||cells.length>MAX_EXTENSION_CELLS)fail('INVALID_WORKSHEET_EDIT','Choose rows or columns to add.');
     checkAbort(signal);
+    if(rows&&parent.source.experiment)fail('INVALID_WORKSHEET_EDIT','Add runs through a derived experiment stage.');
     if(columns.some(({type})=>!EXTENSION_TYPES.includes(type)))fail('INVALID_TYPE','Unsupported type for a new column');
     const added=columns.map(({name,type})=>columnRecord({name,type},this.#options.idFactory??idDefault));
     const plan=this.#extensionPlan(parent,{rows,columns:added}),values=new Map();
@@ -704,12 +731,21 @@ export class DatasetRegistry {
     if(Object.hasOwn(request,'restore')){
       const source=this.get(id,request.restore);
       if(source.version>=version)fail('INVALID_WORKSHEET_EDIT','Choose an earlier worksheet revision.');
+      if(JSON.stringify(source.source.experiment?.order)!==JSON.stringify(parent.source.experiment?.order))
+        fail('INVALID_WORKSHEET_EDIT','A worksheet undo cannot replace the released experiment order.');
       plan={inner:internals.get(source),columns:source.columns,rowFilter:source.rowFilter,restored:true,cells:0};
       store=plan.inner.store;
       structure={restore:source.version};
     }else if(request.change){
       // Deletes or copies several rows or columns, or rewrites whole columns, as one step.
       structure=this.#bulkChange(parent,request.change);
+      if(parent.source.experiment&&!request.experiment){
+        const floor=6+parent.source.doe.factors.length;
+        if(structure.remove&&(structure.remove.axis==='row'||structure.remove.ranges.some(([first])=>first<floor))||
+           structure.copy&&(structure.copy.axis==='row'||structure.copy.index<floor)||
+           structure.rewrite?.columns.some(column=>column<floor))
+          fail('INVALID_WORKSHEET_EDIT','The active experiment has locked its planned rows and columns.');
+      }
       plan=this.#bulkPlan(parent,structure);
       if(this.usage.cells+plan.cells>this.#workspaceLimits.cells)
         fail('WORKSPACE_LIMIT','Worksheet edit exceeds the workspace cell history budget.');
@@ -754,7 +790,8 @@ export class DatasetRegistry {
     if(beforeCommit)await beforeCommit();
     checkAbort(signal);
     if(epoch!==this.#epoch||this.get(id)!==parent)fail('VERSION_CONFLICT','Dataset changed before the edit could commit');
-    const next=snapshot({...parent,columns:plan.columns,...(plan.restored?{rowFilter:plan.rowFilter}:{}),version:version+1,parentVersion:version,operation:'derived',
+    const source=request.experiment?sourceRecord({...parent.source,experiment:request.experiment}):parent.source;
+    const next=snapshot({...parent,source,columns:plan.columns,...(plan.restored?{rowFilter:plan.rowFilter}:{}),version:version+1,parentVersion:version,operation:'derived',
       updatedAt:timestamp(this.#options.clock??(()=>new Date()))},
     {...plan.inner,store,rows:undefined,edit:undefined,structure});
     return this.#chargeStructure(next,plan.cells,stringUnits,bytes);
@@ -919,7 +956,7 @@ export class DatasetRegistry {
       if(logicalCells>workspace.cells)fail('WORKSPACE_LIMIT','Restored workspace exceeds cell budget');
     }
     const stores=await restoreWorkspaceColumns(input.storage,{limits:caps,checkpoint}),namespaces=new Set();
-    const sources=['kind','filename','sheet','table','range','encoding','delimiter','parentDatasetId','parentVersion'];
+    const sources=['kind','filename','sheet','table','range','encoding','delimiter','parentDatasetId','parentVersion','doe','factorialDefinition','experiment'];
     const normalized=d=>{
       fields(d,['schemaVersion','id','name','source','columns','version','createdAt','updatedAt','parentVersion',
        'operation','rowCount','columnCount','validationPolicy','rowFilter']);
@@ -944,8 +981,24 @@ export class DatasetRegistry {
            !size(version.store,stores.length-1)||meta.rowCount!==store.rowCount||meta.columnCount!==store.columns.length||
            meta.columns.length!==store.columns.length||!Array.isArray(version.storedTypes)||
            version.storedTypes.length!==meta.columns.length||version.storedTypes.some(t=>!TYPES.includes(t)))invalid();
-        if(prior&&(namespace!==prior.namespace||meta.createdAt!==prior.snapshot.createdAt||
-           JSON.stringify(meta.source)!==JSON.stringify(prior.snapshot.source)))invalid();
+        if(prior){
+          const {experiment,factorialDefinition,...base}=meta.source;
+          const {experiment:previousExperiment,factorialDefinition:previousDefinition,...previousBase}=prior.snapshot.source;
+          const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+          if(namespace!==prior.namespace||meta.createdAt!==prior.snapshot.createdAt||!same(base,previousBase)||
+             !same(factorialDefinition,previousDefinition)&&meta.operation!=='metadata'||
+             !same(experiment,previousExperiment)&&meta.operation!=='metadata'&&
+              !same(version.structure?.rewrite?.columns,[2]))invalid();
+          if(experiment&&(!previousExperiment&&experiment.state!=='In progress'||previousExperiment?.state==='Completed'&&!same(experiment,previousExperiment)))invalid();
+          if(experiment&&!same(experiment.order,previousExperiment?.order)){
+            if(previousExperiment&&!same(version.structure?.rewrite?.columns,[2]))invalid();
+            if(experiment.order.length!==meta.rowCount)invalid();
+            for(let row=0;row<meta.rowCount;row++){
+              const standard=columnValue(store.columns[1],row);
+              if(columnValue(store.columns[2],row)!==experiment.order[standard-1])invalid();
+            }
+          }
+        }
         if(Object.hasOwn(version,'structure')){
           if(!prior)invalid();
           let restored;

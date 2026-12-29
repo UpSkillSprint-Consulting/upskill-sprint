@@ -1,4 +1,12 @@
 import {RUN_CHART} from './run-chart.mjs';
+import {MIXTURE} from './doe-mixture-design.mjs';
+import {computeMixture,normalizeMixtureOptions} from './doe-mixture.mjs';
+import {TAGUCHI} from './doe-taguchi-design.mjs';
+import {computeTaguchi,normalizeTaguchiOptions} from './doe-taguchi.mjs';
+import {OPTIMAL,computeOptimal,normalizeOptimalOptions} from './doe-optimal.mjs';
+import {OPTIMIZER,computeOptimizer,normalizeOptimizerOptions} from './doe-optimizer.mjs';
+import {FACTORIAL} from './doe-design.mjs';
+import {computeFactorial,normalizeFactorialOptions} from './doe-factorial.mjs';
 import {fusionAggregate,fusionSizes,normalizeFusion} from './scatter-fusion.mjs';
 import {computeFusionAggregate} from './scatter-fusion-aggregate.mjs';
 import { DataError } from './data-error.mjs';
@@ -59,6 +67,11 @@ const referenceTolerance = Object.freeze({
 });
 
 export const STATISTICAL_METHODS = Object.freeze({
+  [MIXTURE]:Object.freeze({version:1,measurement:'mixture-experiment',referenceTolerance}),
+  [TAGUCHI]:Object.freeze({version:1,measurement:'taguchi-experiment',referenceTolerance}),
+  [OPTIMAL]:Object.freeze({version:1,measurement:'optimal-design',referenceTolerance}),
+  [OPTIMIZER]:Object.freeze({version:1,measurement:'response-optimization',referenceTolerance}),
+  [FACTORIAL]:Object.freeze({version:1,measurement:'factorial-experiment',referenceTolerance}),
   [MULTIVARIABLE_QUANTILE_METHOD]:Object.freeze({version:1,measurement:'numeric-and-categorical-design'}),
   [GPM]:Object.freeze({version:1,measurement:'mixed-column-matrix',referenceTolerance}),
   [SCATTER_MATRIX]:Object.freeze({version:1,measurement:'numeric-column-matrix',referenceTolerance}),
@@ -325,6 +338,11 @@ export function normalizeStatisticalRequest(input) {
     method===SCATTER_3D?normalizeScatter3dOptions(input.options??{},source.columnId):
     method===PARETO?normalizeParetoOptions(input.options??{},source.columnId):
     method===TIME_SERIES?normalizeTimeSeriesOptions(input.options??{},source.columnId):
+    method===MIXTURE?normalizeMixtureOptions(input.options??{},source.columnId):
+    method===TAGUCHI?normalizeTaguchiOptions(input.options??{},source.columnId):
+    method===OPTIMAL?normalizeOptimalOptions(input.options??{},source.columnId):
+    method===OPTIMIZER?normalizeOptimizerOptions(input.options??{},source.columnId):
+    method===FACTORIAL?normalizeFactorialOptions(input.options??{},source.columnId):
     method===TWO_WAY_ANOVA?normalizeTwoWayAnovaOptions(input.options??{},source.columnId):
     method===ONE_WAY_ANOVA?normalizeOneWayAnovaOptions(input.options??{},source.columnId):
     method===ONE_SAMPLE_T?normalizeOneSampleTOptions(input.options??{},source.columnId):
@@ -413,6 +431,11 @@ export function createStatisticalComputation(registry,{runQuantileModel}={}) {
     if(method===SCATTER_3D)return computeScatter3d(dataset,request,{signal,onProgress});
     if(method===PARETO)return computePareto(dataset,request,{signal,onProgress});
     if(method===TIME_SERIES)return computeTimeSeries(dataset,request,{signal,onProgress});
+    if(method===MIXTURE)return computeMixture(dataset,request,{signal,onProgress,original:registry.get(source.datasetId,1)});
+    if(method===TAGUCHI)return computeTaguchi(dataset,request,{signal,onProgress,original:registry.get(source.datasetId,1)});
+    if(method===OPTIMAL)return computeOptimal(dataset,request,{signal,onProgress});
+    if(method===OPTIMIZER)return computeOptimizer(dataset,request,{signal,onProgress,original:registry.get(source.datasetId,1)});
+    if(method===FACTORIAL)return computeFactorial(dataset,request,{signal,onProgress,original:registry.get(source.datasetId,1)});
     if(method===TWO_WAY_ANOVA)return computeTwoWayAnova(dataset,request,{signal,onProgress});
     if(method===ONE_WAY_ANOVA)return computeOneWayAnova(dataset,request,{signal,onProgress});
     if(method===ONE_SAMPLE_T)return computeOneSampleT(dataset,request,{signal,onProgress});

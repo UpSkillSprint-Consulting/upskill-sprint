@@ -49,6 +49,13 @@ function spreadWeights(df){
  for(let i=0;i<=count;i++){const u=low+i*step,weight=Math.exp(height(u));total+=weight;list.push([Math.exp(u),weight]);}
  return list.map(([ratio,weight])=>[ratio,weight/total]);
 }
+// Noncentral Student t rejection probability for a two-sided test.
+export function twoSidedStudentPower(df,critical,noncentrality){
+ if(!Number.isSafeInteger(df)||df<1||!(critical>0)||!(noncentrality>=0))return null;
+ if(noncentrality===Infinity)return 1;
+ return average(spreadWeights(df),ratio=>normalCdf(noncentrality-critical*ratio)+normalCdf(-noncentrality-critical*ratio));
+}
+
 function normalWeights(step){
  const list=[],half=Math.ceil(8.5/step);
  for(let i=-half;i<=half;i++){const z=i*step;list.push([z,Math.exp(-z*z/2)/Math.sqrt(2*Math.PI)*step]);}

@@ -29,6 +29,19 @@ export function plotlyBounds(bounds,fallback){
 
 export function adjustableAxes(series){
  const plot=series[0];
+ if(plot?.factorial)return [['value','Effect axis'],['x','Fitted value axis'],['y','Residual axis']];
+ if(plot?.optimizer){
+  const {request:{options},result}=plot.optimizer;
+  return [...(typeof result.domains[options.sensitivity].levels?.[0]==='string'?[]:[['x','Sensitivity factor']]),['y','Desirability']];
+ }
+ if(plot?.optimal){
+  const {request:{options},result}=plot.optimal;
+  return options.display==='leverage'?[['x','Run order'],['y','Leverage']]:[
+   ...(result.columns[options.horizontal].levels?[]:[['x','Horizontal factor']]),
+   ...(result.columns[options.vertical]?.levels?[]:[['y','Vertical axis']]),
+  ];
+ }
+ if(plot?.taguchi)return [...(['residuals','signal'].includes(plot.taguchi.request.options.view)?[['x','Horizontal axis']]:[]),['y','Statistic axis']];
  if(!plot||plot.correlationMatrix||plot.scatterMatrix||plot.gpm)return [];
  if(plot.imr)return plot.imr.request.method==='np-chart'?[['x','Sample axis'],['y','Defective count axis']]:
   plot.imr.request.method==='p-chart'?[['x','Sample axis'],['y','Defective proportion axis (0–1)']]:

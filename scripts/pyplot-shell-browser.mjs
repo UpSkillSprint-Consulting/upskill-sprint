@@ -1,4 +1,11 @@
 import assert from 'node:assert/strict';
+import {checkDoeMixture} from './pyplot-fixtures/doe-mixture-browser.mjs';
+import {checkDoeOptimal} from './pyplot-fixtures/doe-optimal-browser.mjs';
+import {checkDoeOptimizer} from './pyplot-fixtures/doe-optimizer-browser.mjs';
+import {checkDoeTaguchi} from './pyplot-fixtures/doe-taguchi-browser.mjs';
+import {checkDoeSurface} from './pyplot-fixtures/doe-surface-browser.mjs';
+import {checkDoeSplitPlot} from './pyplot-fixtures/doe-split-plot-browser.mjs';
+import {checkDoeFactorial,checkDoeResponse,checkDoeScreeningCentersAndSeed} from './pyplot-fixtures/doe-factorial-browser.mjs';
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { chromium, firefox, webkit } from 'playwright';
@@ -44,7 +51,10 @@ const repo = new URL('../', import.meta.url);
 const types = { html: 'text/html', css: 'text/css', js: 'text/javascript', mjs: 'text/javascript', wasm: 'application/wasm' };
 // The longest checks come first so that the two queues finish close together.
 const featureChecks=[
-  {flag:'PYPLOT_QUANTILE_REGRESSION_ONLY',message:'quantile regression fitting, edit, export and restore',
+  {flag:'PYPLOT_DOE_SCREENING_CENTERS_ONLY',message:'DOE screening centers, WebKit seed input and save/reopen',run:checkDoeScreeningCentersAndSeed},
+  {flag:'PYPLOT_DOE_ONLY',message:'DOE factorial and screening design, power, foldover, analysis and save/reopen',run:checkDoeFactorial},
+  {flag:'PYPLOT_DOE_RESPONSE_ONLY',message:'DOE binary response, variability, CSV and save/reopen',run:checkDoeResponse},
+  {flag:'PYPLOT_QUANTILE_REGRESSION_ONLY',isolatedInWebKit:true,message:'quantile regression fitting, edit, export and restore',
     run:async(...args)=>{await checkQuantileRegression(...args);await checkQuantileModel(...args);}},
   {flag:'PYPLOT_SCATTER_ONLY',message:'scatterplot create, edit, save, restore, exports, authorization and accessibility',run:checkScatterplot},
   {flag:'PYPLOT_BAR_ONLY',message:'Bar Chart, Pareto Chart and Scatter & Bubble layouts, row lookup, exports and restore',
@@ -88,6 +98,12 @@ const featureChecks=[
   {flag:'PYPLOT_ONE_WAY_ANOVA_ONLY',message:'One-Way ANOVA setup, comparisons, report, options, resizing, export, editing and restore',run:checkOneWayAnova},
   {flag:'PYPLOT_ONE_SAMPLE_T_ONLY',message:'1-Sample t setup, report, options, resizing, export, editing and restore',run:checkOneSampleT},
   {flag:'PYPLOT_VIOLIN_ONLY',message:'Violin Plot layouts, smoothing, customization and workspace restore',run:checkViolinPlot},
+  {flag:'PYPLOT_DOE_SPLIT_ONLY',message:'DOE split-plot worksheet, separate error strata, and save/reopen',run:checkDoeSplitPlot},
+  {flag:'PYPLOT_DOE_SURFACE_ONLY',message:'DOE response surface, axial-stage preview, and save/reopen',run:checkDoeSurface},
+  {flag:'PYPLOT_DOE_MIXTURE_ONLY',message:'DOE mixture designs, ternary and trace views, and save/reopen',run:checkDoeMixture},
+  {flag:'PYPLOT_DOE_TAGUCHI_ONLY',message:'DOE Taguchi design, dynamic fits, confirmation, and save/reopen',run:checkDoeTaguchi},
+  {flag:'PYPLOT_DOE_OPTIMAL_ONLY',message:'DOE optimal design selection, exchange, audit, augmentation, and save/reopen',run:checkDoeOptimal},
+  {flag:'PYPLOT_DOE_OPTIMIZER_ONLY',message:'DOE response optimization, sensitivity, confirmation, exports and save/reopen',run:checkDoeOptimizer},
   // The Bar Chart group already runs these two.
   {flag:'PYPLOT_PARETO_ONLY',onlyWhenNamed:true,message:'Pareto Chart setup, styling, row lookup and docked editing',run:checkPareto},
   {flag:'PYPLOT_SPATIAL_ONLY',onlyWhenNamed:true,message:'Scatter & Bubble linked views, row lookup, settings and CSV',
@@ -130,15 +146,19 @@ try {
         const only=Object.keys(process.env).filter(key=>/^PYPLOT_.*_ONLY$/.test(key)&&process.env[key]==='1');
         assert.ok(only.every(flag=>flag==='PYPLOT_RENDERER_ONLY'||featureChecks.some(check=>check.flag===flag)),'Unknown check: '+only);
         const selected=featureChecks.filter(check=>only.length?only.includes(check.flag):!check.onlyWhenNamed);
-        // Each check opens its own isolated page, so two can share a browser.
-        const queue=[...selected];
+        // WebKit's quantile resampling can exhaust runner resources alongside another active worksheet.
+        const isolated=check=>name==='WebKit'&&check.isolatedInWebKit;
+        const queue=selected.filter(check=>!isolated(check));
+        async function runCheck(check){
+          const started=Date.now();
+          try{await check.run(browser,origin,name);}
+          catch(error){queue.length=0;console.error(name,check.flag,'failed',error.message);throw error;}
+          console.log(name,check.message,'passed ('+Math.round((Date.now()-started)/1000)+' s)');
+        }
+        for(const check of selected.filter(isolated))await runCheck(check);
+        // The remaining checks use isolated pages and can share a browser.
         await Promise.all(Array.from({length:2},async()=>{
-          for(let check=queue.shift();check;check=queue.shift()){
-            const started=Date.now();
-            try{await check.run(browser,origin,name);}
-            catch(error){queue.length=0;console.error(name,check.flag,'failed');throw error;}
-            console.log(name,check.message,'passed ('+Math.round((Date.now()-started)/1000)+' s)');
-          }
+          for(let check=queue.shift();check;check=queue.shift())await runCheck(check);
         }));
         if(only.length&&!only.includes('PYPLOT_RENDERER_ONLY'))continue;
         // Renderer and shell checks measure speed, so they run alone.
@@ -203,11 +223,18 @@ try {
       const size=page.viewportSize();
       await page.setViewportSize({width:1440,height:size.height});
       await page.waitForFunction(()=>!document.querySelector('.pp-shell-toolbar').matches('.pp-toolbar-compact'));
-      assert.deepEqual(await toolbarLabels(),['New','Open','Save','Undo','Redo','Import','Graph','Stat','Capability']);
-      await page.setViewportSize({width:800,height:size.height});
-      await page.waitForFunction(()=>document.querySelector('.pp-shell-toolbar').matches('.pp-toolbar-compact'));
-      assert.deepEqual(await toolbarLabels(),['Import','Graph','Stat','Capability']);
+      assert.deepEqual(await toolbarLabels(),['New','Open','Save','Undo','Redo','Import','Graph','Stat','DOE','Capability']);
+      const compactToolbar=ui.locator('.pp-shell-toolbar.pp-toolbar-compact:not(.pp-toolbar-icons)');
+      for(let width=1080;width>=760;width-=20){
+        await page.setViewportSize({width,height:size.height});
+        await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+        if(await compactToolbar.count())break;
+      }
+      await compactToolbar.waitFor();
+      assert.deepEqual(await toolbarLabels(),['Import','Graph','Stat','DOE','Capability']);
       assert.equal(await ui.locator('.pp-toolbar-more').isVisible(),false);
+      await page.setViewportSize({width:800,height:size.height});
+      await ui.locator('.pp-shell-toolbar').getByLabel('DOE',{exact:true}).waitFor();
       await page.setViewportSize(size);
       const flatGraph=ui.locator('.pp-shell-toolbar .pp-flat-chart-menu');
       const graphTrigger=flatGraph.locator(':scope > summary');
@@ -244,8 +271,10 @@ try {
       const layout=ui.locator('.pp-shell-titlebar summary').filter({hasText:/^Layout$/});
       for(const [label,expected] of [['Chart only',[true,false,false]],['Worksheet only',[false,true,false]],
         ['Split view',[true,true,false]],['Standard',[true,true,true]]]){
-        await layout.press('Enter');
-        await ui.getByRole('button',{name:label,exact:true}).click();
+        await layout.press('Home');
+        const choice=layout.locator('..').getByRole('button',{name:label,exact:true});
+        await choice.waitFor();
+        await choice.press('Enter');
         assert.deepEqual(await Promise.all(['#pp-results-pane','#pp-worksheet-pane','#pp-project-navigator']
           .map(id=>ui.locator(id).isVisible())),expected);
       }

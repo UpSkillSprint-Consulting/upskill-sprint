@@ -89,13 +89,13 @@ function controls(page){
  return {view,selector,adp,vs,has,status,vsStatus,register,active,analysis,assign,confirm,plan,prepare,exact,snapshot};
 }
 
-async function keyboardTo(page,target,key){
+async function keyboardTo(page,target,key,direction='Tab'){
  for(let i=0;i<140;i++){
   if(await target.evaluate(element=>document.activeElement===element)){
    if(key)await page.keyboard.press(key);
    return;
   }
-  await page.keyboard.press('Tab');
+  await page.keyboard.press(direction);
  }
  throw Error('Tab order did not reach '+await target.evaluate(element=>element.id||element.textContent));
 }
@@ -155,7 +155,7 @@ export async function checkAnalysisDataProvider(browser,address,errors,{capture}
   assert.equal(await f.adp('page').getByRole('table').count(),0);
   await f.adp('release').press('Enter');
   await f.status('Prepared data released.');
-  await keyboardTo(page,f.adp('scope'),'ArrowDown');
+  await keyboardTo(page,f.adp('scope'),'ArrowDown','Shift+Tab');
   assert.equal(await f.adp('scope').inputValue(),'range');
   await keyboardTo(page,f.adp('first'),'Control+a');
   await page.keyboard.type('0');
@@ -177,7 +177,7 @@ export async function checkAnalysisDataProvider(browser,address,errors,{capture}
   assert.deepEqual(rangeRows,['2','3','4']);
   await keyboardTo(page,f.adp('page').getByRole('region',{name:'Bounded prepared observations'}));
   assert.equal(await f.adp('page').getByRole('region').evaluate(node=>document.activeElement===node),true);
-  await keyboardTo(page,f.adp('scope'),'ArrowUp');
+  await keyboardTo(page,f.adp('scope'),'ArrowUp','Shift+Tab');
   await f.exact();
   await f.adp('next').press('Enter');await f.has('adp-page-status','13–16 of 16');
   const editableHandle=await page.evaluate(()=>window.adpBrowser.outcomes.findLast(item=>item.action==='prepare').result.handle);

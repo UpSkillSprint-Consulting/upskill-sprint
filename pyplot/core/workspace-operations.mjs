@@ -11,6 +11,11 @@ operations.add('manageDatasets');
 operations.add('statisticalProfile');
 operations.add('statisticalComputation');
 cooperativeExplorer.add('statisticalComputation');
+for(const operation of ['doeExperiment','doeDefineFactorial']){operations.add(operation);cooperativeExplorer.add(operation);}
+operations.add('doeFoldover');
+cooperativeExplorer.add('doeFoldover');
+operations.add('doeAxial');
+cooperativeExplorer.add('doeAxial');
 operations.add('transform');
 operations.add('variableSelection');
 cooperativeExplorer.add('variableSelection');
@@ -21,7 +26,7 @@ cooperativeExplorer.add('workspacePersistence');
 export const isCooperativeExplorerOperation=operation=>cooperativeExplorer.has(operation);
 for(const operation of ['explorerEditStructure','explorerExtend','explorerBulk','explorerFilter','explorerValues','explorerStats','explorerCleanPreview','explorerClean','explorerClearMarks']){operations.add(operation);cooperativeExplorer.add(operation);}
 export const requiresWorkspaceCommitCheck=operation=>
- operation==='importSource'||operation==='explorerEditStructure'||operation==='explorerExtend'||operation==='explorerBulk'||operation==='explorerClean'||operation==='explorerReplayEdit';
+ operation==='doeExperiment'||operation==='doeDefineFactorial'||operation==='importSource'||operation==='explorerEditStructure'||operation==='explorerExtend'||operation==='explorerBulk'||operation==='explorerClean'||operation==='explorerReplayEdit';
 export const isSourceOperation=operation=>operation==='discoverSource'||operation==='validateSource'||operation==='importSource';
 export const isCancellableWorkspaceOperation=operation=>
  operation==='register'||operation==='revise'||isSourceOperation(operation)||isCooperativeExplorerOperation(operation);
