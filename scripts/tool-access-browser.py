@@ -22,8 +22,10 @@ FIXTURE = r"""(() => {
       return {data:{status:row.request_status}};
     }
     if(name==='owner_manage_access')return {data:{owner:false}};
+    if(name==='admin_list_tool_access')return {data:{people:[],total:0,items:[]}};
     if(name==='admin_manage_tool_access'){
       if(args.operation==='status')return {data:{administrator:true}};
+      if(args.operation==='requests')return {data:{requests:[],next_cursor:null}};
       if(args.operation==='grant'||args.operation==='revoke'){
         const row=tools.find(r=>r.tool_key===args.requested_tool_key);row.can_use=args.operation==='grant';row.access_status=row.can_use?'granted':'revoked';row.grant_status=row.can_use?'active':'revoked';row.grant_revision++;
       }
@@ -97,7 +99,7 @@ def main():
                 expect(page.locator('#tool-access-status')).to_contain_text('This tool is locked')
                 # Tool admin uses the same explicit review flow as exams.
                 page.goto(args.url+'/admin-tool-access',wait_until='domcontentloaded')
-                page.get_by_label('Account email',exact=True).fill('learner@example.invalid')
+                page.get_by_label('Find an account',exact=True).fill('learner@example.invalid')
                 page.get_by_role('button',name='Find account',exact=True).click()
                 page.locator('[data-exam="'+other+'"]').click()
                 page.get_by_role('button',name='Grant access',exact=True).click()
