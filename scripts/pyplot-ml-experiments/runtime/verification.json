@@ -1,0 +1,2968 @@
+{
+ "schemaVersion": 1,
+ "measuredAt": "2026-12-29T22:56:37.031Z",
+ "host": {
+  "platform": "linux",
+  "arch": "x64",
+  "cpu": "Intel(R) Xeon(R) Processor @ 2.60GHz",
+  "cores": 2,
+  "memoryBytes": 8413339648
+ },
+ "bundles": {
+  "ml": {
+   "file": "ml-565a63872ee55f18.zip",
+   "bytes": 29166692,
+   "sha256": "565a63872ee55f18837fd7ed1025010853d1dbf89e9d09c9dbeb7d79c292346b",
+   "entries": 2934
+  },
+  "explain": {
+   "file": "explain-205b7097e0e08270.zip",
+   "bytes": 10422220,
+   "sha256": "205b7097e0e08270f4c23bb257f5de657f94c0828781b39c83bfa53e9eca29f6",
+   "entries": 1708
+  }
+ },
+ "tolerance": {
+  "metric": 1e-06,
+  "prediction": 1e-06,
+  "explanation": 1e-06,
+  "additivity": 1e-06
+ },
+ "reference": {
+  "python": "3.13.18",
+  "numpy": "2.4.6",
+  "scipy": "1.18.0",
+  "sklearn": "1.8.0",
+  "shap": "0.54.1"
+ },
+ "verification": [
+  {
+   "engine": "chromium",
+   "build": "159.0.8154.112",
+   "driver": "playwright",
+   "versions": {
+    "python": "3.14.2",
+    "numpy": "2.4.6",
+    "scipy": "1.18.0",
+    "sklearn": "1.8.0"
+   },
+   "security": {
+    "policy": "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'self'",
+    "page": {
+     "scope": "page",
+     "eval": {
+      "ran": false,
+      "error": "EvalError",
+      "message": "Evaluating a string as JavaScript violates the following Content Security Policy directive because 'unsafe-eval' is not an allowed source of script: script-src 'self' 'wasm-unsafe-eval'\".\n",
+      "violations": [
+       {
+        "rule": "script-src",
+        "blocked": "eval"
+       }
+      ]
+     },
+     "functionConstructor": {
+      "ran": false,
+      "error": "EvalError",
+      "message": "Evaluating a string as JavaScript violates the following Content Security Policy directive because 'unsafe-eval' is not an allowed source of script: script-src 'self' 'wasm-unsafe-eval'\".\n",
+      "violations": [
+       {
+        "rule": "script-src",
+        "blocked": "eval"
+       }
+      ]
+     },
+     "timerText": {
+      "ran": false,
+      "error": "Error",
+      "message": "The text was not run",
+      "violations": [
+       {
+        "rule": "script-src",
+        "blocked": "eval"
+       }
+      ]
+     },
+     "dataImport": {
+      "ran": false,
+      "error": "TypeError",
+      "message": "Failed to fetch dynamically imported module: data:text/javascript,export default 42",
+      "violations": [
+       {
+        "rule": "script-src-elem",
+        "blocked": "data"
+       }
+      ]
+     },
+     "blobImport": {
+      "ran": false,
+      "error": "TypeError",
+      "message": "Failed to fetch dynamically imported module: blob:http://127.0.0.1:34517/a1bdf43a-e04a-435c-b9f6-faa82dc9dbcc",
+      "violations": [
+       {
+        "rule": "script-src-elem",
+        "blocked": "blob"
+       }
+      ]
+     },
+     "outsideFetch": {
+      "ran": false,
+      "error": "TypeError",
+      "message": "Failed to fetch",
+      "violations": [
+       {
+        "rule": "connect-src",
+        "blocked": "http://127.0.0.1:45335/"
+       }
+      ]
+     },
+     "assetFetch": {
+      "ran": true,
+      "value": 119077,
+      "violations": []
+     },
+     "webAssembly": {
+      "ran": true,
+      "value": 42,
+      "violations": []
+     },
+     "outsideServerHits": 0
+    },
+    "mlWorker": {
+     "scope": "worker",
+     "eval": {
+      "ran": false,
+      "error": "EvalError",
+      "message": "Evaluating a string as JavaScript violates the following Content Security Policy directive because 'unsafe-eval' is not an allowed source of script: script-src 'self' 'wasm-unsafe-eval'\".\n",
+      "violations": [
+       {
+        "rule": "script-src",
+        "blocked": "eval"
+       }
+      ]
+     },
+     "functionConstructor": {
+      "ran": false,
+      "error": "EvalError",
+      "message": "Evaluating a string as JavaScript violates the following Content Security Policy directive because 'unsafe-eval' is not an allowed source of script: script-src 'self' 'wasm-unsafe-eval'\".\n",
+      "violations": [
+       {
+        "rule": "script-src",
+        "blocked": "eval"
+       }
+      ]
+     },
+     "timerText": {
+      "ran": false,
+      "error": "Error",
+      "message": "The text was not run",
+      "violations": [
+       {
+        "rule": "script-src",
+        "blocked": "eval"
+       }
+      ]
+     },
+     "dataImport": {
+      "ran": false,
+      "error": "TypeError",
+      "message": "Failed to fetch dynamically imported module: data:text/javascript,export default 42",
+      "violations": [
+       {
+        "rule": "script-src-elem",
+        "blocked": "data"
+       }
+      ]
+     },
+     "blobImport": {
+      "ran": false,
+      "error": "TypeError",
+      "message": "Failed to fetch dynamically imported module: blob:http://127.0.0.1:34517/f6a8bc07-ffe0-416b-bab6-217d5e4e9b88",
+      "violations": [
+       {
+        "rule": "script-src-elem",
+        "blocked": "blob"
+       }
+      ]
+     },
+     "outsideFetch": {
+      "ran": false,
+      "error": "TypeError",
+      "message": "Failed to fetch",
+      "violations": [
+       {
+        "rule": "connect-src",
+        "blocked": "http://127.0.0.1:45335/"
+       }
+      ]
+     },
+     "assetFetch": {
+      "ran": true,
+      "value": 119077,
+      "violations": []
+     },
+     "webAssembly": {
+      "ran": true,
+      "value": 42,
+      "violations": []
+     },
+     "outsideServerHits": 0
+    },
+    "controls": {
+     "strict": {
+      "policy": "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'self'",
+      "scope": "worker",
+      "eval": {
+       "ran": false,
+       "error": "EvalError",
+       "message": "Evaluating a string as JavaScript violates the following Content Security Policy directive because 'unsafe-eval' is not an allowed source of script: script-src 'self' 'wasm-unsafe-eval'\".\n",
+       "violations": [
+        {
+         "rule": "script-src",
+         "blocked": "eval"
+        }
+       ]
+      },
+      "functionConstructor": {
+       "ran": false,
+       "error": "EvalError",
+       "message": "Evaluating a string as JavaScript violates the following Content Security Policy directive because 'unsafe-eval' is not an allowed source of script: script-src 'self' 'wasm-unsafe-eval'\".\n",
+       "violations": [
+        {
+         "rule": "script-src",
+         "blocked": "eval"
+        }
+       ]
+      },
+      "timerText": {
+       "ran": false,
+       "error": "Error",
+       "message": "The text was not run",
+       "violations": [
+        {
+         "rule": "script-src",
+         "blocked": "eval"
+        }
+       ]
+      },
+      "dataImport": {
+       "ran": false,
+       "error": "TypeError",
+       "message": "Failed to fetch dynamically imported module: data:text/javascript,export default 42",
+       "violations": [
+        {
+         "rule": "script-src-elem",
+         "blocked": "data"
+        }
+       ]
+      },
+      "blobImport": {
+       "ran": false,
+       "error": "TypeError",
+       "message": "Failed to fetch dynamically imported module: blob:http://127.0.0.1:34517/357a5665-506e-4691-8d61-0463f47388a2",
+       "violations": [
+        {
+         "rule": "script-src-elem",
+         "blocked": "blob"
+        }
+       ]
+      },
+      "outsideFetch": {
+       "ran": false,
+       "error": "TypeError",
+       "message": "Failed to fetch",
+       "violations": [
+        {
+         "rule": "connect-src",
+         "blocked": "http://127.0.0.1:45335/"
+        }
+       ]
+      },
+      "assetFetch": {
+       "ran": true,
+       "value": 119077,
+       "violations": []
+      },
+      "webAssembly": {
+       "ran": true,
+       "value": 42,
+       "violations": []
+      },
+      "outsideServerHits": 0
+     },
+     "open": {
+      "policy": "default-src 'none'; script-src 'self' 'unsafe-eval' 'wasm-unsafe-eval' data: blob:; connect-src 'self' http://127.0.0.1:45335",
+      "scope": "worker",
+      "eval": {
+       "ran": true,
+       "value": 42,
+       "violations": []
+      },
+      "functionConstructor": {
+       "ran": true,
+       "value": 42,
+       "violations": []
+      },
+      "timerText": {
+       "ran": true,
+       "value": 42,
+       "violations": []
+      },
+      "dataImport": {
+       "ran": true,
+       "value": 42,
+       "violations": []
+      },
+      "blobImport": {
+       "ran": true,
+       "value": 42,
+       "violations": []
+      },
+      "outsideFetch": {
+       "ran": true,
+       "value": "reached",
+       "violations": []
+      },
+      "assetFetch": {
+       "ran": true,
+       "value": 119077,
+       "violations": []
+      },
+      "webAssembly": {
+       "ran": true,
+       "value": 42,
+       "violations": []
+      },
+      "outsideServerHits": 1
+     },
+     "nowasm": {
+      "policy": "default-src 'none'; script-src 'self'; connect-src 'self'",
+      "scope": "worker",
+      "eval": {
+       "ran": false,
+       "error": "EvalError",
+       "message": "Evaluating a string as JavaScript violates the following Content Security Policy directive because 'unsafe-eval' is not an allowed source of script: script-src 'self'\".\n",
+       "violations": [
+        {
+         "rule": "script-src",
+         "blocked": "eval"
+        }
+       ]
+      },
+      "functionConstructor": {
+       "ran": false,
+       "error": "EvalError",
+       "message": "Evaluating a string as JavaScript violates the following Content Security Policy directive because 'unsafe-eval' is not an allowed source of script: script-src 'self'\".\n",
+       "violations": [
+        {
+         "rule": "script-src",
+         "blocked": "eval"
+        }
+       ]
+      },
+      "timerText": {
+       "ran": false,
+       "error": "Error",
+       "message": "The text was not run",
+       "violations": [
+        {
+         "rule": "script-src",
+         "blocked": "eval"
+        }
+       ]
+      },
+      "dataImport": {
+       "ran": false,
+       "error": "TypeError",
+       "message": "Failed to fetch dynamically imported module: data:text/javascript,export default 42",
+       "violations": [
+        {
+         "rule": "script-src-elem",
+         "blocked": "data"
+        }
+       ]
+      },
+      "blobImport": {
+       "ran": false,
+       "error": "TypeError",
+       "message": "Failed to fetch dynamically imported module: blob:http://127.0.0.1:34517/057e2bcf-e6b2-48a0-8077-aaa4bd287991",
+       "violations": [
+        {
+         "rule": "script-src-elem",
+         "blocked": "blob"
+        }
+       ]
+      },
+      "outsideFetch": {
+       "ran": false,
+       "error": "TypeError",
+       "message": "Failed to fetch",
+       "violations": [
+        {
+         "rule": "connect-src",
+         "blocked": "http://127.0.0.1:45335/"
+        }
+       ]
+      },
+      "assetFetch": {
+       "ran": true,
+       "value": 119077,
+       "violations": []
+      },
+      "webAssembly": {
+       "ran": false,
+       "error": "CompileError",
+       "message": "WebAssembly.instantiate(): Compiling or instantiating WebAssembly module violates the following Content Security policy directive because 'unsafe-eval' is not an allowed source of script in the follow",
+       "violations": [
+        {
+         "rule": "script-src",
+         "blocked": "wasm-eval"
+        }
+       ]
+      },
+      "outsideServerHits": 0
+     }
+    },
+    "trainedAfterProbes": {
+     "id": "ridge/2000",
+     "metrics": {
+      "r2": 0.7445190900520269,
+      "mae": 1.0320468088659318
+     },
+     "difference": {
+      "metric": 4.47358451701047e-16,
+      "prediction": 2.1038726316646716e-14
+     }
+    }
+   },
+   "lifecycle": {
+    "busy": {
+     "jobStarted": true,
+     "workerBusy": true,
+     "openRequests": 2,
+     "processorShare": 1.01
+    },
+    "stopped": {
+     "code": "ML_CANCELLED",
+     "acknowledgedMs": 0.10000000009313226,
+     "openRequests": 0,
+     "forgedAnswerRefused": true,
+     "workerIdleAfterMs": 2524
+    },
+    "replaced": {
+     "lateMessages": 0,
+     "readyMs": 10221,
+     "newEpoch": true,
+     "oldEpochRefused": true
+    },
+    "fitAfterReplacement": {
+     "id": "hist-gradient-boosting/2000",
+     "metrics": {
+      "r2": 0.8267877517006266,
+      "mae": 0.8141521309973087
+     },
+     "difference": {
+      "metric": 0,
+      "prediction": 0
+     }
+    }
+   },
+   "memory": [
+    {
+     "stage": "page open",
+     "wasmAllocatedBytes": null,
+     "residentBytes": 91537408,
+     "peakBytes": 93712384
+    },
+    {
+     "stage": "runtime ready",
+     "wasmAllocatedBytes": 113115136,
+     "residentBytes": 541716480,
+     "peakBytes": 544526336
+    },
+    {
+     "stage": "one fit",
+     "wasmAllocatedBytes": 168165376,
+     "residentBytes": 578478080,
+     "peakBytes": 580165632
+    },
+    {
+     "stage": "25 more fits",
+     "wasmAllocatedBytes": 168165376,
+     "residentBytes": 543690752,
+     "peakBytes": 581304320
+    },
+    {
+     "stage": "50 more fits",
+     "wasmAllocatedBytes": 168165376,
+     "residentBytes": 548270080,
+     "peakBytes": 581304320
+    },
+    {
+     "stage": "random forest, 10,000 rows",
+     "wasmAllocatedBytes": 242221056,
+     "residentBytes": 609804288,
+     "peakBytes": 619352064
+    },
+    {
+     "stage": "SHAP loaded",
+     "wasmAllocatedBytes": 242221056,
+     "residentBytes": 727011328,
+     "peakBytes": 804397056
+    },
+    {
+     "stage": "SHAP, hist gradient boosting",
+     "wasmAllocatedBytes": 242221056,
+     "residentBytes": 727339008,
+     "peakBytes": 804397056
+    },
+    {
+     "stage": "SHAP, random forest 100",
+     "wasmAllocatedBytes": 242221056,
+     "residentBytes": 724996096,
+     "peakBytes": 804397056
+    },
+    {
+     "stage": "40 s after stopping",
+     "wasmAllocatedBytes": null,
+     "residentBytes": 158949376,
+     "peakBytes": 804397056
+    },
+    {
+     "stage": "replacement ready, one fit",
+     "wasmAllocatedBytes": 113115136,
+     "residentBytes": 554688512,
+     "peakBytes": 804397056
+    }
+   ]
+  },
+  {
+   "engine": "webkit",
+   "build": "2.52.6",
+   "driver": "webkitgtk",
+   "versions": {
+    "python": "3.14.2",
+    "numpy": "2.4.6",
+    "scipy": "1.18.0",
+    "sklearn": "1.8.0"
+   },
+   "security": {
+    "policy": "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'self'",
+    "page": {
+     "scope": "page",
+     "eval": {
+      "ran": false,
+      "error": "EvalError",
+      "message": "Refused to evaluate a string as JavaScript because 'unsafe-eval' or 'trusted-types-eval' is not an allowed source of script in the following Content Security Policy directive: \"script-src 'self' 'wasm",
+      "violations": [
+       {
+        "rule": "script-src",
+        "blocked": "eval"
+       }
+      ]
+     },
+     "functionConstructor": {
+      "ran": false,
+      "error": "EvalError",
+      "message": "Refused to evaluate a string as JavaScript because 'unsafe-eval' or 'trusted-types-eval' is not an allowed source of script in the following Content Security Policy directive: \"script-src 'self' 'wasm",
+      "violations": [
+       {
+        "rule": "script-src",
+        "blocked": "eval"
+       }
+      ]
+     },
+     "timerText": {
+      "ran": false,
+      "error": "Error",
+      "message": "The text was not run",
+      "violations": [
+       {
+        "rule": "script-src",
+        "blocked": "eval"
+       }
+      ]
+     },
+     "dataImport": {
+      "ran": false,
+      "error": "TypeError",
+      "message": "Importing a module script failed.",
+      "violations": [
+       {
+        "rule": "script-src-elem",
+        "blocked": "data"
+       }
+      ]
+     },
+     "blobImport": {
+      "ran": false,
+      "error": "TypeError",
+      "message": "Importing a module script failed.",
+      "violations": [
+       {
+        "rule": "script-src-elem",
+        "blocked": "blob"
+       }
+      ]
+     },
+     "outsideFetch": {
+      "ran": false,
+      "error": "TypeError",
+      "message": "Load failed",
+      "violations": [
+       {
+        "rule": "connect-src",
+        "blocked": "http://127.0.0.1:42697/"
+       }
+      ]
+     },
+     "assetFetch": {
+      "ran": true,
+      "value": 119077,
+      "violations": []
+     },
+     "webAssembly": {
+      "ran": true,
+      "value": 42,
+      "violations": []
+     },
+     "outsideServerHits": 0
+    },
+    "mlWorker": {
+     "scope": "worker",
+     "eval": {
+      "ran": false,
+      "error": "EvalError",
+      "message": "Refused to evaluate a string as JavaScript because 'unsafe-eval' or 'trusted-types-eval' is not an allowed source of script in the following Content Security Policy directive: \"script-src 'self' 'wasm",
+      "violations": []
+     },
+     "functionConstructor": {
+      "ran": false,
+      "error": "EvalError",
+      "message": "Refused to evaluate a string as JavaScript because 'unsafe-eval' or 'trusted-types-eval' is not an allowed source of script in the following Content Security Policy directive: \"script-src 'self' 'wasm",
+      "violations": []
+     },
+     "timerText": {
+      "ran": false,
+      "error": "Error",
+      "message": "The text was not run",
+      "violations": []
+     },
+     "dataImport": {
+      "ran": false,
+      "error": "TypeError",
+      "message": "Importing a module script failed.",
+      "violations": []
+     },
+     "blobImport": {
+      "ran": false,
+      "error": "TypeError",
+      "message": "Importing a module script failed.",
+      "violations": []
+     },
+     "outsideFetch": {
+      "ran": false,
+      "error": "TypeError",
+      "message": "Load failed",
+      "violations": []
+     },
+     "assetFetch": {
+      "ran": true,
+      "value": 119077,
+      "violations": []
+     },
+     "webAssembly": {
+      "ran": true,
+      "value": 42,
+      "violations": []
+     },
+     "outsideServerHits": 0
+    },
+    "controls": {
+     "strict": {
+      "policy": "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'self'",
+      "scope": "worker",
+      "eval": {
+       "ran": false,
+       "error": "EvalError",
+       "message": "Refused to evaluate a string as JavaScript because 'unsafe-eval' or 'trusted-types-eval' is not an allowed source of script in the following Content Security Policy directive: \"script-src 'self' 'wasm",
+       "violations": []
+      },
+      "functionConstructor": {
+       "ran": false,
+       "error": "EvalError",
+       "message": "Refused to evaluate a string as JavaScript because 'unsafe-eval' or 'trusted-types-eval' is not an allowed source of script in the following Content Security Policy directive: \"script-src 'self' 'wasm",
+       "violations": []
+      },
+      "timerText": {
+       "ran": false,
+       "error": "Error",
+       "message": "The text was not run",
+       "violations": []
+      },
+      "dataImport": {
+       "ran": false,
+       "error": "TypeError",
+       "message": "Importing a module script failed.",
+       "violations": []
+      },
+      "blobImport": {
+       "ran": false,
+       "error": "TypeError",
+       "message": "Importing a module script failed.",
+       "violations": []
+      },
+      "outsideFetch": {
+       "ran": false,
+       "error": "TypeError",
+       "message": "Load failed",
+       "violations": []
+      },
+      "assetFetch": {
+       "ran": true,
+       "value": 119077,
+       "violations": []
+      },
+      "webAssembly": {
+       "ran": true,
+       "value": 42,
+       "violations": []
+      },
+      "outsideServerHits": 0
+     },
+     "open": {
+      "policy": "default-src 'none'; script-src 'self' 'unsafe-eval' 'wasm-unsafe-eval' data: blob:; connect-src 'self' http://127.0.0.1:42697",
+      "scope": "worker",
+      "eval": {
+       "ran": true,
+       "value": 42,
+       "violations": []
+      },
+      "functionConstructor": {
+       "ran": true,
+       "value": 42,
+       "violations": []
+      },
+      "timerText": {
+       "ran": true,
+       "value": 42,
+       "violations": []
+      },
+      "dataImport": {
+       "ran": true,
+       "value": 42,
+       "violations": []
+      },
+      "blobImport": {
+       "ran": true,
+       "value": 42,
+       "violations": []
+      },
+      "outsideFetch": {
+       "ran": true,
+       "value": "reached",
+       "violations": []
+      },
+      "assetFetch": {
+       "ran": true,
+       "value": 119077,
+       "violations": []
+      },
+      "webAssembly": {
+       "ran": true,
+       "value": 42,
+       "violations": []
+      },
+      "outsideServerHits": 1
+     },
+     "nowasm": {
+      "policy": "default-src 'none'; script-src 'self'; connect-src 'self'",
+      "scope": "worker",
+      "eval": {
+       "ran": false,
+       "error": "EvalError",
+       "message": "Refused to evaluate a string as JavaScript because 'unsafe-eval' or 'trusted-types-eval' is not an allowed source of script in the following Content Security Policy directive: \"script-src 'self'\".\n",
+       "violations": []
+      },
+      "functionConstructor": {
+       "ran": false,
+       "error": "EvalError",
+       "message": "Refused to evaluate a string as JavaScript because 'unsafe-eval' or 'trusted-types-eval' is not an allowed source of script in the following Content Security Policy directive: \"script-src 'self'\".\n",
+       "violations": []
+      },
+      "timerText": {
+       "ran": false,
+       "error": "Error",
+       "message": "The text was not run",
+       "violations": []
+      },
+      "dataImport": {
+       "ran": false,
+       "error": "TypeError",
+       "message": "Importing a module script failed.",
+       "violations": []
+      },
+      "blobImport": {
+       "ran": false,
+       "error": "TypeError",
+       "message": "Importing a module script failed.",
+       "violations": []
+      },
+      "outsideFetch": {
+       "ran": false,
+       "error": "TypeError",
+       "message": "Load failed",
+       "violations": []
+      },
+      "assetFetch": {
+       "ran": true,
+       "value": 119077,
+       "violations": []
+      },
+      "webAssembly": {
+       "ran": false,
+       "error": "CompileError",
+       "message": "Refused to create a WebAssembly object because 'unsafe-eval' or 'wasm-unsafe-eval' is not an allowed source of script in the following Content Security Policy directive: \"script-src 'self'\".\n",
+       "violations": []
+      },
+      "outsideServerHits": 0
+     }
+    },
+    "trainedAfterProbes": {
+     "id": "ridge/2000",
+     "metrics": {
+      "r2": 0.7445190900520269,
+      "mae": 1.0320468088659318
+     },
+     "difference": {
+      "metric": 4.47358451701047e-16,
+      "prediction": 2.1038726316646716e-14
+     }
+    }
+   },
+   "lifecycle": {
+    "busy": {
+     "jobStarted": true,
+     "workerBusy": true,
+     "openRequests": 2,
+     "processorShare": 1
+    },
+    "stopped": {
+     "code": "ML_CANCELLED",
+     "acknowledgedMs": 0,
+     "openRequests": 0,
+     "forgedAnswerRefused": true,
+     "workerIdleAfterMs": 531
+    },
+    "replaced": {
+     "lateMessages": 0,
+     "readyMs": 10220,
+     "newEpoch": true,
+     "oldEpochRefused": true
+    },
+    "fitAfterReplacement": {
+     "id": "hist-gradient-boosting/2000",
+     "metrics": {
+      "r2": 0.8267877517006266,
+      "mae": 0.8141521309973087
+     },
+     "difference": {
+      "metric": 0,
+      "prediction": 0
+     }
+    }
+   },
+   "memory": [
+    {
+     "stage": "page open",
+     "wasmAllocatedBytes": null,
+     "residentBytes": 141246464,
+     "peakBytes": 141688832
+    },
+    {
+     "stage": "runtime ready",
+     "wasmAllocatedBytes": 113115136,
+     "residentBytes": 803102720,
+     "peakBytes": 818601984
+    },
+    {
+     "stage": "one fit",
+     "wasmAllocatedBytes": 168099840,
+     "residentBytes": 730124288,
+     "peakBytes": 818601984
+    },
+    {
+     "stage": "25 more fits",
+     "wasmAllocatedBytes": 168099840,
+     "residentBytes": 772071424,
+     "peakBytes": 818601984
+    },
+    {
+     "stage": "50 more fits",
+     "wasmAllocatedBytes": 168099840,
+     "residentBytes": 768585728,
+     "peakBytes": 818601984
+    },
+    {
+     "stage": "random forest, 10,000 rows",
+     "wasmAllocatedBytes": 242089984,
+     "residentBytes": 803819520,
+     "peakBytes": 833261568
+    },
+    {
+     "stage": "SHAP loaded",
+     "wasmAllocatedBytes": 242089984,
+     "residentBytes": 997629952,
+     "peakBytes": 1039851520
+    },
+    {
+     "stage": "SHAP, hist gradient boosting",
+     "wasmAllocatedBytes": 242089984,
+     "residentBytes": 968974336,
+     "peakBytes": 1039851520
+    },
+    {
+     "stage": "SHAP, random forest 100",
+     "wasmAllocatedBytes": 242089984,
+     "residentBytes": 956170240,
+     "peakBytes": 1039851520
+    },
+    {
+     "stage": "40 s after stopping",
+     "wasmAllocatedBytes": null,
+     "residentBytes": 180428800,
+     "peakBytes": 1039851520
+    },
+    {
+     "stage": "replacement ready, one fit",
+     "wasmAllocatedBytes": 113115136,
+     "residentBytes": 780537856,
+     "peakBytes": 1039851520
+    }
+   ]
+  }
+ ],
+ "results": [
+  {
+   "engine": "chromium",
+   "build": "159.0.8154.112",
+   "driver": "playwright",
+   "coldStart": {
+    "marks": {
+     "coreVerified": 100,
+     "pythonReady": 3029,
+     "packagesUnpacked": 4165,
+     "ready": 10011
+    },
+    "heapBytes": 113115136,
+    "versions": {
+     "python": "3.14.2",
+     "numpy": "2.4.6",
+     "scipy": "1.18.0",
+     "sklearn": "1.8.0"
+    },
+    "totalMs": 10031
+   },
+   "coldBytes": 52318126,
+   "warmStarts": [10529,9959,9567],
+   "security": {
+    "evalBlocked": true,
+    "externalFetchBlocked": true
+   },
+   "missing": {
+    "code": "ML_ASSET_MISSING",
+    "originalStillWorks": true
+   },
+   "corrupt": {
+    "code": "ML_ASSET_CORRUPT",
+    "originalStillWorks": true
+   },
+   "transfer": {
+    "bytes": 2400000,
+    "sum": 14399202,
+    "copyMs": 3.8999999999068677,
+    "roundTripMs": 5.5,
+    "complete": true,
+    "sourceReleased": true
+   },
+   "groupedFolds": {
+    "folds": 5,
+    "sharedGroups": 0,
+    "heapBytes": 113115136,
+    "longestPageStallMs": 0
+   },
+   "fits": [
+    {
+     "id": "ridge/480",
+     "fitMs": {
+      "n": 20,
+      "p50": 15,
+      "p95": 35.1
+     },
+     "scoreMs": {
+      "n": 20,
+      "p50": 6.1,
+      "p95": 8.1
+     },
+     "encodedWidth": 50,
+     "sparse": false,
+     "metrics": {
+      "r2": 0.7482497891377663,
+      "mae": 1.107507899129271
+     },
+     "predictions": [-4.437501193683595,4.578482868527645,3.2911720041348875,-2.3553314421998177,3.145083326266165,2.8839443983965793,-3.6036371088503243,-0.843947582689835,-1.3522312321789398,1.344880479521859,-0.38082541162840755,1.09674993954538,0.25366936091314873,-2.152738569210282,-3.6981898229428998,2.0026714154248806,4.405959682920869,-0.8089106969328685,-0.7229541813418909,2.2882014321995547,0.3028415056567979,-2.3092317143646452,0.3529007096355061,-4.364375651239808,-0.36818311116638247],
+     "difference": {
+      "metric": 4.45127966920447e-16,
+      "prediction": 1.432187701766452e-14
+     },
+     "longestPageStallMs": 1,
+     "heapBytes": 165740544,
+     "warnings": []
+    },
+    {
+     "id": "ridge/2000",
+     "fitMs": {
+      "n": 20,
+      "p50": 25,
+      "p95": 27.4
+     },
+     "scoreMs": {
+      "n": 20,
+      "p50": 6.5,
+      "p95": 7.9
+     },
+     "encodedWidth": 50,
+     "sparse": false,
+     "metrics": {
+      "r2": 0.7445190900520269,
+      "mae": 1.0320468088659318
+     },
+     "predictions": [-2.4027479048171205,-1.2278403950860755,0.1834254686955385,-4.962976852009082,-0.04536664318727612,-0.49206736272966833,4.123320358256212,0.47426195144876127,0.5945776127286321,-3.282239325330469,2.5526155882770443,2.697772610336001,0.5886102908043571,-0.02936733200081776,6.157312230439035,1.7989625216414746,-0.7973466753303129,1.435381294066144,1.7467009400537046,2.2757764865736263,-0.4394319237241785,0.7726051044459102,-1.3624976306329943,1.0947910523036104,5.151597644150533],
+     "difference": {
+      "metric": 4.47358451701047e-16,
+      "prediction": 2.1038726316646716e-14
+     },
+     "longestPageStallMs": 2,
+     "heapBytes": 165740544,
+     "warnings": []
+    },
+    {
+     "id": "ridge/10000",
+     "fitMs": {
+      "n": 20,
+      "p50": 112.7,
+      "p95": 121.1
+     },
+     "scoreMs": {
+      "n": 20,
+      "p50": 8.6,
+      "p95": 10
+     },
+     "encodedWidth": 50,
+     "sparse": false,
+     "metrics": {
+      "r2": 0.7749589540834366,
+      "mae": 1.0198515782411945
+     },
+     "predictions": [-1.173651274619795,-2.2086500136724756,1.2278479077280031,1.2415258418662938,-0.34058530746863014,4.337746243648481,0.18960902536158086,2.6874249422533776,1.7909323160572255,1.1850554099358606,-1.68734193764495,-0.03261259163834451,3.0135922420778356,-2.888249851809443,0.6533360568361923,-2.4329056389445602,-4.597872084017586,2.3600711692591854,-2.1159780798152417,2.578577275328448,-2.3462865491132088,1.1500346999056883,4.732475309357597,0.5797180965375954,5.090092721091929],
+     "difference": {
+      "metric": 6.531674108147068e-16,
+      "prediction": 5.077910353493623e-14
+     },
+     "longestPageStallMs": 4,
+     "heapBytes": 165740544,
+     "warnings": []
+    },
+    {
+     "id": "hist-gradient-boosting/480",
+     "fitMs": {
+      "n": 20,
+      "p50": 252.7,
+      "p95": 278.8
+     },
+     "scoreMs": {
+      "n": 20,
+      "p50": 7.7,
+      "p95": 10.2
+     },
+     "encodedWidth": 50,
+     "sparse": false,
+     "metrics": {
+      "r2": 0.8127649716360799,
+      "mae": 0.9673894595603226
+     },
+     "predictions": [-2.3026800974136736,6.353935837846803,2.5858387671740073,-2.9377959119375414,4.81274753780209,2.80998029545721,-4.3163569423263235,-0.8528845194414718,-0.6457228165439178,1.441731364539376,-0.26637522262671626,2.483282790094623,1.0371128180901106,-1.623214515519009,-2.6344369272224704,1.3283204474216959,3.018246305477604,-1.2056072629844516,1.0204243771304422,3.728896122319758,3.2997029815819245,-4.175277132557894,2.094133795206226,-4.791093700956354,-0.30318555165288413],
+     "difference": {
+      "metric": 0,
+      "prediction": 0
+     },
+     "longestPageStallMs": 2,
+     "heapBytes": 165740544,
+     "warnings": []
+    },
+    {
+     "id": "hist-gradient-boosting/2000",
+     "fitMs": {
+      "n": 12,
+      "p50": 672.4,
+      "max": 749.7
+     },
+     "scoreMs": {
+      "n": 12,
+      "p50": 11.5,
+      "max": 18.7
+     },
+     "encodedWidth": 50,
+     "sparse": false,
+     "metrics": {
+      "r2": 0.8267877517006266,
+      "mae": 0.8141521309973087
+     },
+     "predictions": [-1.6309115291594483,-0.1320690254146219,-0.27894892795432397,-4.418700705567213,0.46823100518327204,-0.2033231630645539,5.253811346977795,0.44486275570675116,0.7065206093046403,-1.5154000565839676,3.19962890387572,3.0602789910601524,-0.5726453330596301,-0.763053562886428,6.668927165661969,2.1929471649627534,-1.586744255180416,1.273162575191196,1.7767831825244298,1.4231174015958499,0.00309453931903062,0.6089201308257481,-2.7516237204750524,1.3552823973185826,5.160806302932241],
+     "difference": {
+      "metric": 0,
+      "prediction": 0
+     },
+     "longestPageStallMs": 1,
+     "heapBytes": 165740544,
+     "warnings": []
+    },
+    {
+     "id": "hist-gradient-boosting/10000",
+     "fitMs": {
+      "n": 8,
+      "p50": 999,
+      "max": 1029.4
+     },
+     "scoreMs": {
+      "n": 8,
+      "p50": 21.1,
+      "max": 25.4
+     },
+     "encodedWidth": 50,
+     "sparse": false,
+     "metrics": {
+      "r2": 0.889504208922983,
+      "mae": 0.6824711216586001
+     },
+     "predictions": [-0.13054355053854863,-1.9606825790043727,1.5680107333928044,1.02660338070147,-0.32005344888497483,4.582403595622652,-1.3067931209811012,2.287776551721422,1.5165165154174025,2.7497193175150625,-0.9372146938318264,0.9156258776869994,3.1134374634192383,-2.3396745594512875,2.2012848943194787,-2.266885305209219,-3.9275195887802936,3.314016737109217,-2.003036088580667,2.482155855263181,-2.0802178659200026,1.0715482182445477,4.556800409070729,1.2668828803039827,5.420317980741259],
+     "difference": {
+      "metric": 0,
+      "prediction": 0
+     },
+     "longestPageStallMs": 3,
+     "heapBytes": 165740544,
+     "warnings": []
+    },
+    {
+     "id": "gradient-boosting/480",
+     "fitMs": {
+      "n": 19,
+      "p50": 416.3,
+      "max": 429
+     },
+     "scoreMs": {
+      "n": 19,
+      "p50": 6.7,
+      "max": 9
+     },
+     "encodedWidth": 50,
+     "sparse": false,
+     "metrics": {
+      "r2": 0.7815000641385201,
+      "mae": 1.067779393857814
+     },
+     "predictions": [-2.0846671027560855,4.954525633297722,3.1076134211673283,-2.8217341503496742,3.6799692011901626,2.8157499408207656,-4.612686985618049,-1.0876154678860386,-0.9184557079886924,-0.1908671165866123,-0.4929201238595816,2.204614428007772,0.5773862017820365,-2.515041309619876,-2.104959988648431,1.6077216059913977,3.0504174299533866,-0.9145663916869881,0.19267473593659992,3.494410666329533,4.636341297991991,-3.98293532358184,0.3203633031124686,-4.889105875496938,-0.3090100868692034],
+     "difference": {
+      "metric": 0,
+      "prediction": 0
+     },
+     "longestPageStallMs": 4,
+     "heapBytes": 165740544,
+     "warnings": []
+    },
+    {
+     "id": "gradient-boosting/2000",
+     "fitMs": {
+      "n": 6,
+      "p50": 1447.9,
+      "max": 1482.7
+     },
+     "scoreMs": {
+      "n": 6,
+      "p50": 6.9,
+      "max": 7.7
+     },
+     "encodedWidth": 50,
+     "sparse": false,
+     "metrics": {
+      "r2": 0.7803603977087408,
+      "mae": 0.9010844564155327
+     },
+     "predictions": [-1.8403154053583493,-0.5353059355237685,-0.33499690710087254,-4.7256449141294405,0.6105863997595585,0.44313409867759246,5.026153136147147,0.9120962592882031,1.558412267035852,-2.237429058692085,2.3829073696736667,2.853065569056319,0.16873149759782258,-0.6273964812172861,6.308723028098528,2.040746556974793,-1.00053178430154,1.511123461882204,2.4171432222351132,1.7766177937292764,-1.2877353844099775,0.29683497543649356,-2.167209280322679,0.1481240958902341,5.126150273501272],
+     "difference": {
+      "metric": 0,
+      "prediction": 0
+     },
+     "longestPageStallMs": 1,
+     "heapBytes": 165740544,
+     "warnings": []
+    },
+    {
+     "id": "gradient-boosting/10000",
+     "fitMs": {
+      "n": 1,
+      "p50": 8471.3,
+      "max": 8471.3
+     },
+     "scoreMs": {
+      "n": 1,
+      "p50": 12.9,
+      "max": 12.9
+     },
+     "encodedWidth": 50,
+     "sparse": false,
+     "metrics": {
+      "r2": 0.8223261585736873,
+      "mae": 0.8671130773938227
+     },
+     "predictions": [-0.5475075253282664,-1.9865370970684468,1.1546309498345138,0.6921780930985277,-0.6432898015313941,4.6396681771632755,-1.4470646567645697,2.329287415780873,0.6900053862913856,2.649437970837116,-1.571965210371214,0.8877550227622781,3.5773736797209494,-2.474425153733407,1.3724149090590168,-1.5961123780742368,-3.7267608031216035,3.174365829621602,-1.9523112614610887,2.769512872424099,-2.0242281358576157,0.9112192486999707,4.794055240884501,0.5355056391855022,5.409976222512317],
+     "difference": {
+      "metric": 0,
+      "prediction": 0
+     },
+     "longestPageStallMs": 3,
+     "heapBytes": 165740544,
+     "warnings": []
+    },
+    {
+     "id": "random-forest-100/480",
+     "fitMs": {
+      "n": 10,
+      "p50": 853,
+      "max": 879.9
+     },
+     "scoreMs": {
+      "n": 10,
+      "p50": 20.5,
+      "max": 22.4
+     },
+     "encodedWidth": 50,
+     "sparse": false,
+     "metrics": {
+      "r2": 0.7289244980118385,
+      "mae": 1.1577278645833333
+     },
+     "predictions": [-1.76953125,4.950625,2.729375,-2.8509375,3.68328125,2.5853125,-3.6234375,-1.64953125,-1.521875,1.42796875,0.290625,2.193125,1.03671875,-1.8596875,-2.75140625,1.7378125,3.10203125,-1.41765625,-0.515,3.6203125,2.87640625,-2.78375,-0.135,-3.92265625,-0.83515625],
+     "difference": {
+      "metric": 0,
+      "prediction": 0
+     },
+     "longestPageStallMs": 4,
+     "heapBytes": 165740544,
+     "warnings": []
+    },
+    {
+     "id": "random-forest-100/2000",
+     "fitMs": {
+      "n": 3,
+      "p50": 3696.3,
+      "max": 3750.5
+     },
+     "scoreMs": {
+      "n": 3,
+      "p50": 29.8,
+      "max": 29.9
+     },
+     "encodedWidth": 50,
+     "sparse": false,
+     "metrics": {
+      "r2": 0.7104029225827518,
+      "mae": 1.073477734375
+     },
+     "predictions": [-2.919375,-0.18875,-0.53109375,-4.776875,0.19046875,-0.1721875,5.41796875,0.06046875,1.2303125,-1.9784375,2.5621875,2.43703125,0.71984375,-0.34078125,5.69234375,2.14453125,-0.4546875,1.71859375,1.860625,1.57,-1.5365625,0.4028125,-1.9828125,0.16578125,4.9696875],
+     "difference": {
+      "metric": 0,
+      "prediction": 0
+     },
+     "longestPageStallMs": 1,
+     "heapBytes": 165740544,
+     "warnings": []
+    },
+    {
+     "id": "random-forest-100/10000",
+     "fitMs": {
+      "n": 1,
+      "p50": 21263.5,
+      "max": 21263.5
+     },
+     "scoreMs": {
+      "n": 1,
+      "p50": 79.4,
+      "max": 79.4
+     },
+     "encodedWidth": 50,
+     "sparse": false,
+     "metrics": {
+      "r2": 0.7985699388178652,
+      "mae": 0.95307515625
+     },
+     "predictions": [-0.286875,-1.89859375,0.4609375,0.2715625,-0.5003125,5.0421875,-1.80875,2.20484375,0.615,2.53140625,-1.75125,0.571875,3.314375,-2.54875,1.30578125,-2.1440625,-3.85546875,3.48984375,-2.45390625,2.788125,-1.37359375,0.3040625,4.634375,0.31546875,5.19828125],
+     "difference": {
+      "metric": 0,
+      "prediction": 0
+     },
+     "longestPageStallMs": 2,
+     "heapBytes": 238682112,
+     "warnings": []
+    },
+    {
+     "id": "svr-rbf/480",
+     "fitMs": {
+      "n": 20,
+      "p50": 37,
+      "p95": 48.5
+     },
+     "scoreMs": {
+      "n": 20,
+      "p50": 14.5,
+      "p95": 15.9
+     },
+     "encodedWidth": 50,
+     "sparse": false,
+     "metrics": {
+      "r2": 0.6465226090391503,
+      "mae": 1.3914629163226915
+     },
+     "predictions": [-2.300333136328028,3.8382956385293805,2.524217789627275,-2.4128147957588952,2.206250922092323,1.3307744761911526,-1.1728659818954834,-0.459636385965894,-0.5637283325644407,0.8673689346146596,0.5473959475940673,1.5611192465644643,0.48762945230134036,-0.3246652989194058,-1.948958433727505,1.0171974065353682,2.2937638995595933,-0.37071526714978015,-0.06750631378768479,1.874198841812846,0.7003268892759204,-1.2225546501914621,0.44271948353258184,-2.2671452291064527,-0.20800248561918305],
+     "difference": {
+      "metric": 3.1915274538805933e-16,
+      "prediction": 2.3314683517128287e-15
+     },
+     "longestPageStallMs": 1,
+     "heapBytes": 238682112,
+     "warnings": []
+    },
+    {
+     "id": "svr-rbf/2000",
+     "fitMs": {
+      "n": 15,
+      "p50": 394.6,
+      "max": 427
+     },
+     "scoreMs": {
+      "n": 15,
+      "p50": 138.5,
+      "max": 166.5
+     },
+     "encodedWidth": 50,
+     "sparse": false,
+     "metrics": {
+      "r2": 0.7326730127255808,
+      "mae": 1.066086571993175
+     },
+     "predictions": [-3.0938827354840086,-1.0184195157825418,-0.3526538342595146,-3.2961913691108977,0.30658202684359304,-0.17587177724122116,2.8229475722121764,0.6721115798010144,1.1976039766478475,-3.239457757360638,2.583257680846703,2.7104402247882713,0.10392195593563869,0.1377354069901503,5.707037601363978,1.8614369075142645,-0.6882988802504825,1.070812077552442,1.307805897805559,2.635261537927772,0.4166603753296551,0.9738531091837055,-1.2170503028774053,1.201445975859587,4.6409706571561875],
+     "difference": {
+      "metric": 2.0828008790120358e-16,
+      "prediction": 6.5408586977365614e-15
+     },
+     "longestPageStallMs": 2,
+     "heapBytes": 238682112,
+     "warnings": []
+    },
+    {
+     "id": "svr-rbf/10000",
+     "fitMs": {
+      "n": 1,
+      "p50": 9451.8,
+      "max": 9451.8
+     },
+     "scoreMs": {
+      "n": 1,
+      "p50": 3138.5,
+      "max": 3138.5
+     },
+     "encodedWidth": 50,
+     "sparse": false,
+     "metrics": {
+      "r2": 0.8518077331132847,
+      "mae": 0.8422362522794826
+     },
+     "predictions": [0.4285926969733467,-2.442047773397643,1.641134603248939,1.0225712681897043,-0.29104934083563305,3.867625960190686,-0.15242903181669576,2.993407008679499,1.2947402516114395,0.8387582168985089,-0.05979126684999603,0.6452346694887653,3.3185581455064255,-3.8514914249430703,1.5958213918922155,-2.301201329850631,-3.8533532742998284,2.801985191663233,0.004680007569533906,2.2822667652233424,-2.7432076503370286,0.5746403318228743,3.5914966816475875,1.2572162117448493,5.301270865967765],
+     "difference": {
+      "metric": 5.27273919459238e-16,
+      "prediction": 2.042810365310288e-14
+     },
+     "longestPageStallMs": 8,
+     "heapBytes": 412614656,
+     "warnings": []
+    },
+    {
+     "id": "mlp-100/480",
+     "fitMs": {
+      "n": 20,
+      "p50": 332.8,
+      "p95": 339.2
+     },
+     "scoreMs": {
+      "n": 20,
+      "p50": 6.3,
+      "p95": 7.8
+     },
+     "encodedWidth": 50,
+     "sparse": false,
+     "metrics": {
+      "r2": 0.572814088050275,
+      "mae": 1.5290452362137519
+     },
+     "predictions": [-2.254924891538382,3.9045525649574957,2.49438522488618,-2.251870511854337,1.3760213271331285,1.846849407092243,-0.9880198801981486,0.09993035509591647,-0.8064363969054387,0.16227094491737315,0.3292326285712635,0.24970632350232186,0.8333319243540247,-1.0532904783573864,-1.0484076116440004,2.4714545643544015,3.0895909297387556,0.3129681355120331,-0.913114449510743,1.894779058759931,-0.44344991497761527,-1.427718328615426,0.009070820131833551,-2.2883138203162456,0.510257585927167],
+     "difference": {
+      "metric": 0,
+      "prediction": 1.1718759709659883e-15
+     },
+     "longestPageStallMs": 2,
+     "heapBytes": 412614656,
+     "warnings": [
+      "ConvergenceWarning"
+     ]
+    },
+    {
+     "id": "mlp-100/2000",
+     "fitMs": {
+      "n": 7,
+      "p50": 1313.4,
+      "max": 1335.2
+     },
+     "scoreMs": {
+      "n": 7,
+      "p50": 8.6,
+      "max": 12.3
+     },
+     "encodedWidth": 50,
+     "sparse": false,
+     "metrics": {
+      "r2": 0.8172427141036863,
+      "mae": 0.9045693294281315
+     },
+     "predictions": [-2.802436698308492,-1.4336524348199375,-0.09592269413646927,-4.6543748929503055,0.19444154348022163,-0.8902920058257686,3.2893789036585117,0.608059425975463,0.7231504643179905,-3.4583088783289813,2.9470848996526082,3.2915202318092285,0.113361235267943,-0.2520323620768272,6.694475743344545,2.4707516982171094,-0.6529962192970056,1.8099770937048938,1.0703285136640397,2.4547486356894175,1.9234969107350255,0.8837910671430078,-1.2677841789354312,2.0246127606973108,4.520546025966154],
+     "difference": {
+      "metric": 0,
+      "prediction": 1.2490009027033011e-15
+     },
+     "longestPageStallMs": 2,
+     "heapBytes": 412614656,
+     "warnings": [
+      "ConvergenceWarning"
+     ]
+    },
+    {
+     "id": "mlp-100/10000",
+     "fitMs": {
+      "n": 2,
+      "p50": 6534.3,
+      "max": 6643.2
+     },
+     "scoreMs": {
+      "n": 2,
+      "p50": 19.4,
+      "max": 20
+     },
+     "encodedWidth": 50,
+     "sparse": false,
+     "metrics": {
+      "r2": 0.9119713688512359,
+      "mae": 0.6265508820210146
+     },
+     "predictions": [-0.08209219133227329,-2.097553016658408,1.6501371438026526,1.0873351521158763,-0.4392322006253464,4.693357783924101,-1.377729013170052,3.028164765997317,1.892160421176482,0.9142887403921816,0.334811181388337,0.806638281558469,3.46002789794497,-2.5633686223201875,2.13448350041924,-2.3515407355236517,-4.724993815225947,2.9163550434414445,0.3355639606311842,2.1931028605216727,-2.6494303209371033,0.12324445434081707,4.978515414792468,1.669365848973837,5.63401283459445],
+     "difference": {
+      "metric": 0,
+      "prediction": 9.43689570931383e-16
+     },
+     "longestPageStallMs": 2,
+     "heapBytes": 412614656,
+     "warnings": [
+      "ConvergenceWarning"
+     ]
+    },
+    {
+     "id": "logistic/2000/2-class",
+     "fitMs": {
+      "n": 20,
+      "p50": 23.5,
+      "p95": 27.9
+     },
+     "scoreMs": {
+      "n": 20,
+      "p50": 5.9,
+      "p95": 7.1
+     },
+     "encodedWidth": 50,
+     "sparse": false,
+     "metrics": {
+      "balancedAccuracy": 0.8271986196894301,
+      "logLoss": 0.3593974861975093
+     },
+     "predictions": [0.979386642962487,0.02061335703751298,0.8565968368725381,0.14340316312746193,0.4875381600740595,0.5124618399259405,0.9992749158001559,0.0007250841998440636,0.6360208635889928,0.36397913641100715,0.5844717138541846,0.41552828614581544,0.0073870129522837225,0.9926129870477163,0.4198375067806881,0.5801624932193119,0.5313119317439408,0.4686880682560593,0.9933325305455596,0.0066674694544404415,0.0577741527251191,0.9422258472748809,0.04418859597728808,0.9558114040227119,0.42344107115277396,0.576558928847226,0.5960209019325127,0.40397909806748733,0.0007272962461721821,0.9992727037538278,0.05930066513046828,0.9406993348695317,0.8047943789791352,0.19520562102086483,0.19100230795978934,0.8089976920402107,0.11474625908742486,0.8852537409125751,0.09464212625497048,0.9053578737450295,0.6131213158771098,0.3868786841228901,0.543996157229618,0.456003842770382,0.8840246310227832,0.11597536897721679,0.26991126753663564,0.7300887324633644,0.0011064061013701387,0.9988935938986299],
+     "difference": {
+      "metric": 3.0891229551200194e-16,
+      "prediction": 2.220446049250313e-16
+     },
+     "longestPageStallMs": 1,
+     "heapBytes": 412614656,
+     "warnings": []
+    },
+    {
+     "id": "logistic/2000/5-class",
+     "fitMs": {
+      "n": 20,
+      "p50": 74.4,
+      "p95": 79.9
+     },
+     "scoreMs": {
+      "n": 20,
+      "p50": 6.5,
+      "p95": 7.2
+     },
+     "encodedWidth": 50,
+     "sparse": false,
+     "metrics": {
+      "balancedAccuracy": 0.5481009683873171,
+      "logLoss": 1.0719615114667433
+     },
+     "predictions": [0.7512076433996172,0.2049811131358764,0.04124526525691123,0.002557794434622161,8.183772973134138e-06,0.21542352488709604,0.49113275473478585,0.2656595826002797,0.027357256449388613,0.0004268813284499286,0.038178858651365735,0.28412256156532095,0.5462249643393339,0.12621888800633188,0.005254727437647447,0.9858252153237381,0.013630817902616,0.0005328583958929943,1.1107285709990094e-05,1.0920430285968593e-09,0.12369519390312164,0.2377839128487674,0.38538135542651464,0.2386446007222236,0.01449493709937283,0.14045023378116517,0.28713183408977827,0.43929864864462714,0.12926789923473747,0.003851384249691825,6.811119119387345e-07,0.0004677958787969985,0.018798148437561807,0.05470718328347254,0.9260261912882568,0.017176220550606233,0.23671002146388598,0.4869331801787838,0.24718805373319988,0.011992524073524065,0.02026998947014114,0.348807535027439,0.45789996606916716,0.1235183800671346,0.04950412936611792,0.7856851024107083,0.1997991797874063,0.013878217087261219,0.0006366689862852439,8.317283388921203e-07,0.00033175818391071996,0.009740396908739348,0.09842870459881994,0.49542837671496465,0.3960707635935653,7.168042316860468e-05,0.008367966381713516,0.10165939080656083,0.48949037311449334,0.40041058927406376,0.03199605354264282,0.23246648980903653,0.4265354398507174,0.28361032919027757,0.02539168760732582,0.08363718267647631,0.29603728168891896,0.39111630815791576,0.22118600427788662,0.008023223198802321,1.1010020775337912e-09,1.54432082351666e-06,0.0002782398396343581,0.010355432527538047,0.9893647822110021,0.0011900866908128437,0.026002830008397624,0.39716744972989815,0.33464866825903583,0.2409909653118556,0.20903465927231424,0.3982498922033283,0.31096503461872266,0.08092726401201132,0.0008231498936234363,0.0021033686997771073,0.05746938100507275,0.5715854353146832,0.2227783582091811,0.14606345677128588,0.0016049127008103982,0.06439237278642033,0.25191916465955194,0.5086561445654072,0.1734274052878102,0.00038587248627171397,0.038227056754259255,0.13940312153534523,0.4453054614909777,0.3766784877331462,0.06968947022546318,0.4560663070890003,0.34093236757251233,0.1307581376577931,0.0025537174552310343,0.020087459465496737,0.20910735768265165,0.1927927553006823,0.5042490916879463,0.07376333586322306,0.3969394644106395,0.44902490024815944,0.11789336712208766,0.03584751873364309,0.0002947494854702735,0.00836551587316008,0.11437314556449912,0.4342989131818631,0.39499945943954945,0.04796296594092831,1.8700267059634208e-08,2.8426376613637983e-05,0.0012511813860801848,0.04518653831539726,0.9535338352216418],
+     "difference": {
+      "metric": 1.4499701881539453e-15,
+      "prediction": 1.965094753586527e-14
+     },
+     "longestPageStallMs": 1,
+     "heapBytes": 412614656,
+     "warnings": []
+    },
+    {
+     "id": "logistic/10000/2-class",
+     "fitMs": {
+      "n": 20,
+      "p50": 73.3,
+      "p95": 81.4
+     },
+     "scoreMs": {
+      "n": 20,
+      "p50": 8.3,
+      "p95": 10.2
+     },
+     "encodedWidth": 50,
+     "sparse": false,
+     "metrics": {
+      "balancedAccuracy": 0.8475170283343884,
+      "logLoss": 0.3327389832040278
+     },
+     "predictions": [0.9039082192985943,0.09609178070140571,0.9684981837877631,0.031501816212236876,0.2788169388740366,0.7211830611259634,0.2802095046487255,0.7197904953512745,0.6894566797901953,0.3105433202098047,0.005232864960718175,0.9947671350392818,0.5964181374136911,0.4035818625863089,0.05811982036450003,0.9418801796355,0.1301836152273137,0.8698163847726863,0.24495091281618164,0.7550490871838184,0.9598679755762793,0.040132024423720714,0.6197121219091916,0.38028787809080844,0.03757496073929467,0.9624250392607053,0.9878220831250066,0.01217791687499335,0.4426064496235982,0.5573935503764018,0.9616066562833638,0.0383933437166362,0.9982552733230531,0.0017447266769469356,0.09562927470929039,0.9043707252907096,0.9681525078887095,0.031847492111290496,0.0609009501488883,0.9390990498511117,0.9749157482560271,0.025084251743972913,0.3207695989265906,0.6792304010734094,0.005071764922608746,0.9949282350773913,0.39456238691041257,0.6054376130895874,0.002822808838987223,0.9971771911610128],
+     "difference": {
+      "metric": 3.3366184326661635e-16,
+      "prediction": 2.7755575615628914e-15
+     },
+     "longestPageStallMs": 0,
+     "heapBytes": 412614656,
+     "warnings": []
+    },
+    {
+     "id": "hist-gradient-boosting-class/2000/2-class",
+     "fitMs": {
+      "n": 12,
+      "p50": 658.9,
+      "max": 758.8
+     },
+     "scoreMs": {
+      "n": 12,
+      "p50": 10,
+      "max": 10.9
+     },
+     "encodedWidth": 50,
+     "sparse": false,
+     "metrics": {
+      "balancedAccuracy": 0.8601185266685004,
+      "logLoss": 0.3574897248897997
+     },
+     "predictions": [0.9911836653328999,0.008816334667100063,0.939810413689151,0.060189586310849,0.9284371005489105,0.07156289945108946,0.9994073241832545,0.0005926758167454396,0.8908824208503457,0.10911757914965421,0.8996499397655459,0.1003500602344541,0.0010270748445496691,0.9989729251554503,0.09179192247108436,0.9082080775289156,0.44731546264009137,0.5526845373599086,0.9846569506669225,0.015343049333077495,0.005882228119751698,0.9941177718802483,0.006420017108885623,0.9935799828911144,0.9574735028257778,0.04252649717422224,0.8579741131076095,0.14202588689239048,0.0006055898393219072,0.9993944101606781,0.0028083248165077235,0.9971916751834923,0.9833914309638102,0.01660856903618976,0.029594956383056648,0.9704050436169434,0.027209707542532602,0.9727902924574674,0.016753409171367806,0.9832465908286322,0.9393806012609041,0.06061939873909592,0.23272105426542355,0.7672789457345764,0.9987300857346585,0.001269914265341522,0.6754798112453213,0.32452018875467864,0.0017044404678083769,0.9982955595321916],
+     "difference": {
+      "metric": 0,
+      "prediction": 0
+     },
+     "longestPageStallMs": 1,
+     "heapBytes": 412614656,
+     "warnings": []
+    },
+    {
+     "id": "hist-gradient-boosting-class/2000/5-class",
+     "fitMs": {
+      "n": 3,
+      "p50": 3036,
+      "max": 3079
+     },
+     "scoreMs": {
+      "n": 3,
+      "p50": 27.9,
+      "max": 28.2
+     },
+     "encodedWidth": 50,
+     "sparse": false,
+     "metrics": {
+      "balancedAccuracy": 0.5148657229477707,
+      "logLoss": 1.4733516621775886
+     },
+     "predictions": [0.9779035187581739,0.018697889046966634,0.002540228784951093,0.0008445740946476427,1.3789315260552084e-05,0.00908823623450266,0.00849609405512223,0.9774871163086025,0.004881334407067973,4.721899470487198e-05,0.017609893416359594,0.5787970258017199,0.39621483119717854,0.007012668923916649,0.0003655806608254137,0.9998512202591305,0.0001400988376293965,8.278089083773667e-06,1.5162504649480866e-07,2.511891098069064e-07,0.002252677772813462,0.8753039829884178,0.09590577883499486,0.024950983043342388,0.0015865773604314963,0.032949785406680886,0.503099317067848,0.29176520175877524,0.17074855891753263,0.0014371368491631344,1.5440708699423184e-08,4.479967116118473e-08,4.655408115897586e-06,0.00011930892853961205,0.9998759754229646,0.017753203512113708,0.1519646977168795,0.651035118552069,0.15253785135172587,0.02670912886721187,0.00017587305010285373,0.01661902210382122,0.8370968893285156,0.11167441865180523,0.034433796865755206,0.8742194005238537,0.11331064509738573,0.0116203081536768,0.0003181027081843097,0.0005315435168993471,6.377465487559282e-05,0.003815384454899886,0.020233102479581114,0.5177061909618548,0.4581815474487886,0.0001520037291663811,0.006633204393024528,0.04679244089638728,0.9266679767125299,0.01975437426889187,0.01479282741648143,0.022900154044751087,0.9536598909735896,0.008089436656000317,0.0005576909091775974,0.010388145707391364,0.361232317853584,0.3863383437507587,0.24013642048255202,0.001904772205713826,1.541643291973216e-08,2.8951463220022374e-07,1.8210907871514842e-06,2.4008534538526782e-05,0.9999738654436091,0.00024084858304295712,0.017670396312839724,0.2344361238549282,0.518195129905613,0.229457501343576,0.2351900736942247,0.7334210531489663,0.031231027634020334,0.00011200816416063192,4.583735862792632e-05,0.0008078890770273309,0.021561849196537943,0.1769312621292951,0.7790056741331269,0.021693325464012703,0.0004199090493869289,0.010792018447705403,0.17988318396787284,0.6821198166005975,0.12678507193443733,0.0002513235346056167,0.044546952102188626,0.5584136352767938,0.39257924290899593,0.004208846177415951,0.15183323736753354,0.8341101543978688,0.013855533754937659,0.00010568409314702368,9.539038651302596e-05,0.005521260914827605,0.1106619177576216,0.19184111189091385,0.6867739006028801,0.00520180883375682,0.9030225576799014,0.0848982799830556,0.011505478009486774,0.0005689550236481582,4.7293039081778625e-06,0.007571837721362628,0.017326446866004912,0.9472792814374108,0.025125637707926137,0.002696796267295438,1.2872844824384981e-06,1.3023836225240776e-05,4.9248166232896155e-05,0.0004472405366056371,0.9994892001764538],
+     "difference": {
+      "metric": 0,
+      "prediction": 5.551115123125783e-17
+     },
+     "longestPageStallMs": 0,
+     "heapBytes": 412614656,
+     "warnings": []
+    },
+    {
+     "id": "hist-gradient-boosting-class/10000/2-class",
+     "fitMs": {
+      "n": 8,
+      "p50": 1015.7,
+      "max": 1126.4
+     },
+     "scoreMs": {
+      "n": 8,
+      "p50": 19.6,
+      "max": 27.9
+     },
+     "encodedWidth": 50,
+     "sparse": false,
+     "metrics": {
+      "balancedAccuracy": 0.8834907910487614,
+      "logLoss": 0.25068486597897194
+     },
+     "predictions": [0.7833328072637837,0.21666719273621626,0.9855968281781509,0.014403171821849177,0.21554386308053575,0.7844561369194643,0.37229907923349614,0.6277009207665039,0.6663923754818862,0.33360762451811377,0.0023915482066231286,0.9976084517933769,0.9316133004047482,0.06838669959525176,0.01784594069434231,0.9821540593056577,0.14081262346090617,0.8591873765390938,0.1287707038948177,0.8712292961051823,0.9349195670684233,0.0650804329315767,0.2692787163826277,0.7307212836173723,0.009958692313491557,0.9900413076865084,0.9941703348288522,0.005829665171147819,0.08836783342378896,0.911632166576211,0.9931692275631178,0.006830772436882186,0.9953522577007697,0.0046477422992302255,0.012388337297790986,0.987611662702209,0.9267280183012734,0.07327198169872662,0.026373205919652865,0.9736267940803471,0.9924001932018173,0.00759980679818272,0.41481406090159034,0.5851859390984097,0.005125804596556982,0.994874195403443,0.7281969722775814,0.27180302772241866,0.003733225501002857,0.9962667744989971],
+     "difference": {
+      "metric": 0,
+      "prediction": 0
+     },
+     "longestPageStallMs": 1,
+     "heapBytes": 412614656,
+     "warnings": []
+    },
+    {
+     "id": "random-forest-100-class/2000/2-class",
+     "fitMs": {
+      "n": 11,
+      "p50": 733.1,
+      "max": 742.5
+     },
+     "scoreMs": {
+      "n": 11,
+      "p50": 21.8,
+      "max": 22.2
+     },
+     "encodedWidth": 50,
+     "sparse": false,
+     "metrics": {
+      "balancedAccuracy": 0.8126453452026706,
+      "logLoss": 0.4490788543459736
+     },
+     "predictions": [0.81,0.19,0.6,0.4,0.65,0.35,0.85,0.15,0.5,0.5,0.36,0.64,0.21,0.79,0.61,0.39,0.46,0.54,0.74,0.26,0.31,0.69,0.21,0.79,0.52,0.48,0.53,0.47,0.15,0.85,0.21,0.79,0.8,0.2,0.28,0.72,0.28,0.72,0.4,0.6,0.77,0.23,0.35,0.65,0.79,0.21,0.58,0.42,0.13,0.87],
+     "difference": {
+      "metric": 0,
+      "prediction": 0
+     },
+     "longestPageStallMs": 1,
+     "heapBytes": 412614656,
+     "warnings": []
+    },
+    {
+     "id": "random-forest-100-class/2000/5-class",
+     "fitMs": {
+      "n": 9,
+      "p50": 915.3,
+      "max": 946.5
+     },
+     "scoreMs": {
+      "n": 9,
+      "p50": 24,
+      "max": 24.6
+     },
+     "encodedWidth": 50,
+     "sparse": false,
+     "metrics": {
+      "balancedAccuracy": 0.5121078777939461,
+      "logLoss": 1.2505748177131712
+     },
+     "predictions": [0.58,0.21,0.09,0.09,0.03,0.15,0.32,0.31,0.15,0.07,0.22,0.27,0.33,0.09,0.09,0.51,0.3,0.07,0.07,0.05,0.15,0.16,0.23,0.3,0.16,0.14,0.28,0.15,0.26,0.17,0.01,0.08,0.11,0.17,0.63,0.19,0.21,0.19,0.18,0.23,0.11,0.14,0.42,0.13,0.2,0.29,0.2,0.21,0.2,0.1,0.1,0.12,0.19,0.24,0.35,0.07,0.14,0.11,0.42,0.26,0.08,0.22,0.35,0.2,0.15,0.21,0.17,0.36,0.17,0.09,0.01,0.07,0.08,0.16,0.68,0.05,0.15,0.15,0.33,0.32,0.22,0.21,0.31,0.14,0.12,0.08,0.15,0.26,0.29,0.22,0.09,0.16,0.2,0.26,0.29,0.09,0.17,0.17,0.31,0.26,0.31,0.36,0.15,0.15,0.03,0.13,0.14,0.21,0.41,0.11,0.41,0.28,0.16,0.13,0.02,0.1,0.17,0.41,0.19,0.13,0.02,0.07,0.07,0.24,0.6],
+     "difference": {
+      "metric": 0,
+      "prediction": 0
+     },
+     "longestPageStallMs": 3,
+     "heapBytes": 412614656,
+     "warnings": []
+    },
+    {
+     "id": "random-forest-100-class/10000/2-class",
+     "fitMs": {
+      "n": 3,
+      "p50": 3541.8,
+      "max": 3582.1
+     },
+     "scoreMs": {
+      "n": 3,
+      "p50": 48.9,
+      "max": 49.3
+     },
+     "encodedWidth": 50,
+     "sparse": false,
+     "metrics": {
+      "balancedAccuracy": 0.8715182043920152,
+      "logLoss": 0.3678480356395612
+     },
+     "predictions": [0.8,0.2,0.81,0.19,0.38,0.62,0.44,0.56,0.78,0.22,0.12,0.88,0.69,0.31,0.22,0.78,0.34,0.66,0.3,0.7,0.74,0.26,0.48,0.52,0.19,0.81,0.96,0.04,0.43,0.57,0.89,0.11,0.77,0.23,0.24,0.76,0.75,0.25,0.19,0.81,0.89,0.11,0.41,0.59,0.14,0.86,0.54,0.46,0.07,0.93],
+     "difference": {
+      "metric": 0,
+      "prediction": 0
+     },
+     "longestPageStallMs": 4,
+     "heapBytes": 412614656,
+     "warnings": []
+    },
+    {
+     "id": "ridge/2000/wide-dense",
+     "fitMs": {
+      "n": 19,
+      "p50": 437.4,
+      "max": 512.2
+     },
+     "scoreMs": {
+      "n": 19,
+      "p50": 7.7,
+      "max": 9
+     },
+     "encodedWidth": 420,
+     "sparse": false,
+     "metrics": {
+      "r2": 0.699323860753161,
+      "mae": 1.2014816213842727
+     },
+     "predictions": [2.9716016029854893,-0.34840742005426323,0.20395861214890815,0.8757045759898554,-2.9501510361897467,-0.7165343001200672,-3.6107320441467508,1.445497583172399,0.8095951406239115,1.2145380391289173,0.6908188879220107,-1.1195616689393872,1.2126845753384685,-2.528139544234017,0.6960908235735777,-1.362307813063312,2.7753547099352613,-1.1417337315744631,-3.9465805931907765,2.604323457354555,4.602101090040311,-0.9501238737929005,-0.13886493034556263,3.085792289758728,-4.230144207077031],
+     "difference": {
+      "metric": 2.956943839646314e-15,
+      "prediction": 6.972200594645983e-14
+     },
+     "longestPageStallMs": 3,
+     "heapBytes": 412614656,
+     "warnings": []
+    },
+    {
+     "id": "ridge/2000/wide-sparse",
+     "fitMs": {
+      "n": 20,
+      "p50": 28.3,
+      "p95": 30.7
+     },
+     "scoreMs": {
+      "n": 20,
+      "p50": 8.2,
+      "p95": 9.5
+     },
+     "encodedWidth": 420,
+     "sparse": true,
+     "metrics": {
+      "r2": 0.6992307195056933,
+      "mae": 1.2017192639639844
+     },
+     "predictions": [2.971050449237315,-0.3490436045423552,0.2074037102793599,0.876711743404265,-2.951726057306841,-0.7149624279530982,-3.61085822510752,1.4439916483555486,0.8088409910974421,1.217135048814691,0.6911017970999087,-1.1179153271652218,1.2141558268541621,-2.525897235194576,0.6960904946541235,-1.358863551314397,2.779470075351255,-1.1407392771804892,-3.9440290974931664,2.610091137001324,4.603423768919304,-0.9511301942024302,-0.1411396965705885,3.086406536202398,-4.232305564505408],
+     "difference": {
+      "metric": 0,
+      "prediction": 3.3306690738754696e-15
+     },
+     "longestPageStallMs": 1,
+     "heapBytes": 412614656,
+     "warnings": []
+    },
+    {
+     "id": "random-forest-100/2000/wide-dense",
+     "fitMs": {
+      "n": 2,
+      "p50": 5751.1,
+      "max": 5846.1
+     },
+     "scoreMs": {
+      "n": 2,
+      "p50": 30.2,
+      "max": 31.2
+     },
+     "encodedWidth": 420,
+     "sparse": false,
+     "metrics": {
+      "r2": 0.7377954494897406,
+      "mae": 1.062637890625
+     },
+     "predictions": [1.12921875,-2.244375,0.38234375,1.585,-4.18234375,0.4325,-2.6003125,-0.7271875,0.6478125,1.10390625,1.01890625,-0.84640625,0.564375,-1.57671875,0.57421875,-1.87015625,0.91453125,-1.9828125,-3.72546875,0.82734375,3.6996875,-1.07171875,0.10453125,3.64859375,-4.69828125],
+     "difference": {
+      "metric": 0,
+      "prediction": 0
+     },
+     "longestPageStallMs": 1,
+     "heapBytes": 412614656,
+     "warnings": []
+    }
+   ],
+   "calibration": [
+    {
+     "id": "calibrate/ridge",
+     "probeMs": 53.8,
+     "estimateMs": 70.2,
+     "actualMs": 149.4,
+     "ratio": 0.47
+    },
+    {
+     "id": "calibrate/hist-gradient-boosting",
+     "probeMs": 1304.6,
+     "estimateMs": 1048.3,
+     "actualMs": 1055.8,
+     "ratio": 0.99
+    },
+    {
+     "id": "calibrate/gradient-boosting",
+     "probeMs": 3227.7,
+     "estimateMs": 8660.6,
+     "actualMs": 10130.2,
+     "ratio": 0.85
+    },
+    {
+     "id": "calibrate/random-forest-100",
+     "probeMs": 8319.6,
+     "estimateMs": 25901.8,
+     "actualMs": 28071.4,
+     "ratio": 0.92
+    },
+    {
+     "id": "calibrate/svr-rbf",
+     "probeMs": 1153.7,
+     "estimateMs": 13876.4,
+     "actualMs": 14672.2,
+     "ratio": 0.95
+    },
+    {
+     "id": "calibrate/mlp-100",
+     "probeMs": 3116.3,
+     "estimateMs": 7198.2,
+     "actualMs": 7759.8,
+     "ratio": 0.93
+    }
+   ],
+   "explainPackage": {
+    "ms": 2276,
+    "heapBytes": 412614656,
+    "shap": "0.54.1"
+   },
+   "explain": [
+    {
+     "id": "explain/ridge/200",
+     "explainMs": 9.3,
+     "additivityError": 3.552713678800501e-15,
+     "metrics": {
+      "meanAbs0": 1.5553246368090234,
+      "meanAbs1": 1.0629613571968348
+     },
+     "shape": [200,20],
+     "inputShape": [200,20],
+     "namesMatch": true,
+     "firstRow": [0.2225700278412597,0.8116940811063251,0.540121588790519,0.010070255861150637,7.401049099691215e-05,0.009467562410842435,0.012546229940039929,0.02341266520670902,0.0814292408814063,0.0016206339340430827,0.0033050725164371405,-0.006300532266715087,-0.001251386561515422,-0.005438790427147858,0.07463899730186838,-0.012123847745880847,0.020302065912809218,-0.029703180064439783,0.009593260275263788,-0.06270965342483004],
+     "baseValue": -0.12603289766434417,
+     "difference": {
+      "metric": 9.993490732996554e-16,
+      "explanation": 1.5543122344752192e-15,
+      "additivity": 3.552713678800501e-15
+     },
+     "heapBytes": 412614656
+    },
+    {
+     "id": "explain/hist-gradient-boosting/200",
+     "explainMs": 402.1,
+     "additivityError": 1.865174681370263e-14,
+     "metrics": {
+      "meanAbs0": 1.5686942631694785,
+      "meanAbs1": 1.0622947088165193
+     },
+     "shape": [200,20],
+     "inputShape": [200,20],
+     "namesMatch": true,
+     "firstRow": [0.12172332703303954,0.7781250577836445,-0.5691323712207041,-0.0067157247356803085,-0.04855263808035569,0.010348317187584017,-0.004940613124545666,0.047902982699362384,-0.07642692359914766,0.011551297388153702,0.0032362764759066155,-0.024932420051719615,-0.016868501062231554,0.05728121442565482,-0.0063727884750153395,-0.0016658851054940052,0.01257731235231448,0.07474873908347493,-0.010817578225767309,0.01521470557468776],
+     "baseValue": -0.18870117187345647,
+     "difference": {
+      "metric": 0,
+      "explanation": 0,
+      "additivity": 1.865174681370263e-14
+     },
+     "heapBytes": 412614656
+    },
+    {
+     "id": "explain/random-forest-100/200",
+     "explainMs": 15393.4,
+     "additivityError": 8.881784197001252e-14,
+     "metrics": {
+      "meanAbs0": 1.5504704093587551,
+      "meanAbs1": 1.0618300177248812
+     },
+     "shape": [200,20],
+     "inputShape": [200,20],
+     "namesMatch": true,
+     "firstRow": [0.09572594493005245,0.663863435288944,-0.06496489042556491,0.0006916038850486372,0.001267024876735991,0.010903473881116186,-0.017356762379715857,0.00030378562135068265,0.026739472799068086,0.010073353664018287,0.021895650050126655,0.01791540332100287,-0.0003112709855394082,0.011255776910523948,0.011598114169958507,-0.07958911453412972,0.026784868778990955,0.010554492712742792,-0.005962511918915792,-0.009624960020808206],
+     "baseValue": -0.19285664062499996,
+     "difference": {
+      "metric": 0,
+      "explanation": 0,
+      "additivity": 8.881784197001252e-14
+     },
+     "heapBytes": 412614656
+    },
+    {
+     "id": "explain/svr-rbf/5",
+     "explainMs": 9325,
+     "additivityError": 3.3306690738754696e-16,
+     "metrics": {
+      "meanAbs0": 2.0740036747283517,
+      "meanAbs1": 0.4206841162757474
+     },
+     "shape": [5,20],
+     "inputShape": [5,20],
+     "namesMatch": true,
+     "firstRow": [-0.7304897057217984,0.7260403740891738,0.5312004917207669,-0.1764489046725681,0.020381655319801836,0.03513247173883741,0.007854509949067418,0.06674472638909852,-0.06040510295416657,0.08563642452130375,0.04855903477048725,0.046067778836392924,-0.004576309381092325,-0.047483631434681685,-0.23132475392200888,0.019767870929934345,-0.03293706272790736,-0.2159841604976673,0.028155478233166303,-0.035967934863073044],
+     "baseValue": 0.961905955471947,
+     "difference": {
+      "metric": 5.27817895504966e-16,
+      "explanation": 6.661338147750939e-16,
+      "additivity": 3.3306690738754696e-16
+     },
+     "heapBytes": 412614656
+    }
+   ],
+   "peakPageMemoryBytes": 940138496,
+   "cancel": {
+    "code": "ML_CANCELLED",
+    "acknowledgedMs": 0.10000000009313226,
+    "readyAgainMs": 8052
+   },
+   "endurance": {
+    "seconds": 620.1715,
+    "fits": 1489,
+    "heapBytes": 113115136,
+    "longestPageStallMs": 6
+   }
+  },
+  {
+   "engine": "webkit",
+   "build": "2.52.6",
+   "driver": "webkitgtk",
+   "coldStart": {
+    "marks": {
+     "coreVerified": 137,
+     "pythonReady": 4099,
+     "packagesUnpacked": 5426,
+     "ready": 9898
+    },
+    "heapBytes": 113115136,
+    "versions": {
+     "python": "3.14.2",
+     "numpy": "2.4.6",
+     "scipy": "1.18.0",
+     "sklearn": "1.8.0"
+    },
+    "totalMs": 9910
+   },
+   "coldBytes": 56250770,
+   "warmStarts": [10530,10646,9972],
+   "security": {
+    "evalBlocked": true,
+    "externalFetchBlocked": true
+   },
+   "missing": {
+    "code": "ML_ASSET_MISSING",
+    "originalStillWorks": true
+   },
+   "corrupt": {
+    "code": "ML_ASSET_CORRUPT",
+    "originalStillWorks": true
+   },
+   "transfer": {
+    "bytes": 2400000,
+    "sum": 14399202,
+    "copyMs": 8,
+    "roundTripMs": 11,
+    "complete": true,
+    "sourceReleased": true
+   },
+   "groupedFolds": {
+    "folds": 5,
+    "sharedGroups": 0,
+    "heapBytes": 113115136,
+    "longestPageStallMs": 0
+   },
+   "fits": [
+    {
+     "id": "ridge/480",
+     "fitMs": {
+      "n": 20,
+      "p50": 15,
+      "p95": 29
+     },
+     "scoreMs": {
+      "n": 20,
+      "p50": 6,
+      "p95": 11
+     },
+     "encodedWidth": 50,
+     "sparse": false,
+     "metrics": {
+      "r2": 0.7482497891377663,
+      "mae": 1.107507899129271
+     },
+     "predictions": [-4.437501193683595,4.578482868527645,3.2911720041348875,-2.3553314421998177,3.145083326266165,2.8839443983965793,-3.6036371088503243,-0.843947582689835,-1.3522312321789398,1.344880479521859,-0.38082541162840755,1.09674993954538,0.25366936091314873,-2.152738569210282,-3.6981898229428998,2.0026714154248806,4.405959682920869,-0.8089106969328685,-0.7229541813418909,2.2882014321995547,0.3028415056567979,-2.3092317143646452,0.3529007096355061,-4.364375651239808,-0.36818311116638247],
+     "difference": {
+      "metric": 4.45127966920447e-16,
+      "prediction": 1.432187701766452e-14
+     },
+     "longestPageStallMs": 7,
+     "heapBytes": 165740544,
+     "warnings": []
+    },
+    {
+     "id": "ridge/2000",
+     "fitMs": {
+      "n": 20,
+      "p50": 23,
+      "p95": 25
+     },
+     "scoreMs": {
+      "n": 20,
+      "p50": 6,
+      "p95": 7
+     },
+     "encodedWidth": 50,
+     "sparse": false,
+     "metrics": {
+      "r2": 0.7445190900520269,
+      "mae": 1.0320468088659318
+     },
+     "predictions": [-2.4027479048171205,-1.2278403950860755,0.1834254686955385,-4.962976852009082,-0.04536664318727612,-0.49206736272966833,4.123320358256212,0.47426195144876127,0.5945776127286321,-3.282239325330469,2.5526155882770443,2.697772610336001,0.5886102908043571,-0.02936733200081776,6.157312230439035,1.7989625216414746,-0.7973466753303129,1.435381294066144,1.7467009400537046,2.2757764865736263,-0.4394319237241785,0.7726051044459102,-1.3624976306329943,1.0947910523036104,5.151597644150533],
+     "difference": {
+      "metric": 4.47358451701047e-16,
+      "prediction": 2.1038726316646716e-14
+     },
+     "longestPageStallMs": 7,
+     "heapBytes": 165740544,
+     "warnings": []
+    },
+    {
+     "id": "ridge/10000",
+     "fitMs": {
+      "n": 20,
+      "p50": 92,
+      "p95": 94
+     },
+     "scoreMs": {
+      "n": 20,
+      "p50": 8,
+      "p95": 9
+     },
+     "encodedWidth": 50,
+     "sparse": false,
+     "metrics": {
+      "r2": 0.7749589540834366,
+      "mae": 1.0198515782411945
+     },
+     "predictions": [-1.173651274619795,-2.2086500136724756,1.2278479077280031,1.2415258418662938,-0.34058530746863014,4.337746243648481,0.18960902536158086,2.6874249422533776,1.7909323160572255,1.1850554099358606,-1.68734193764495,-0.03261259163834451,3.0135922420778356,-2.888249851809443,0.6533360568361923,-2.4329056389445602,-4.597872084017586,2.3600711692591854,-2.1159780798152417,2.578577275328448,-2.3462865491132088,1.1500346999056883,4.732475309357597,0.5797180965375954,5.090092721091929],
+     "difference": {
+      "metric": 6.531674108147068e-16,
+      "prediction": 5.077910353493623e-14
+     },
+     "longestPageStallMs": 6,
+     "heapBytes": 165740544,
+     "warnings": []
+    },
+    {
+     "id": "hist-gradient-boosting/480",
+     "fitMs": {
+      "n": 20,
+      "p50": 233,
+      "p95": 248
+     },
+     "scoreMs": {
+      "n": 20,
+      "p50": 7,
+      "p95": 8
+     },
+     "encodedWidth": 50,
+     "sparse": false,
+     "metrics": {
+      "r2": 0.8127649716360799,
+      "mae": 0.9673894595603226
+     },
+     "predictions": [-2.3026800974136736,6.353935837846803,2.5858387671740073,-2.9377959119375414,4.81274753780209,2.80998029545721,-4.3163569423263235,-0.8528845194414718,-0.6457228165439178,1.441731364539376,-0.26637522262671626,2.483282790094623,1.0371128180901106,-1.623214515519009,-2.6344369272224704,1.3283204474216959,3.018246305477604,-1.2056072629844516,1.0204243771304422,3.728896122319758,3.2997029815819245,-4.175277132557894,2.094133795206226,-4.791093700956354,-0.30318555165288413],
+     "difference": {
+      "metric": 0,
+      "prediction": 0
+     },
+     "longestPageStallMs": 7,
+     "heapBytes": 165740544,
+     "warnings": []
+    },
+    {
+     "id": "hist-gradient-boosting/2000",
+     "fitMs": {
+      "n": 14,
+      "p50": 599,
+      "max": 619
+     },
+     "scoreMs": {
+      "n": 14,
+      "p50": 10,
+      "max": 11
+     },
+     "encodedWidth": 50,
+     "sparse": false,
+     "metrics": {
+      "r2": 0.8267877517006266,
+      "mae": 0.8141521309973087
+     },
+     "predictions": [-1.6309115291594483,-0.1320690254146219,-0.27894892795432397,-4.418700705567213,0.46823100518327204,-0.2033231630645539,5.253811346977795,0.44486275570675116,0.7065206093046403,-1.5154000565839676,3.19962890387572,3.0602789910601524,-0.5726453330596301,-0.763053562886428,6.668927165661969,2.1929471649627534,-1.586744255180416,1.273162575191196,1.7767831825244298,1.4231174015958499,0.00309453931903062,0.6089201308257481,-2.7516237204750524,1.3552823973185826,5.160806302932241],
+     "difference": {
+      "metric": 0,
+      "prediction": 0
+     },
+     "longestPageStallMs": 7,
+     "heapBytes": 165740544,
+     "warnings": []
+    },
+    {
+     "id": "hist-gradient-boosting/10000",
+     "fitMs": {
+      "n": 8,
+      "p50": 1008,
+      "max": 1061
+     },
+     "scoreMs": {
+      "n": 8,
+      "p50": 20,
+      "max": 26
+     },
+     "encodedWidth": 50,
+     "sparse": false,
+     "metrics": {
+      "r2": 0.889504208922983,
+      "mae": 0.6824711216586001
+     },
+     "predictions": [-0.13054355053854863,-1.9606825790043727,1.5680107333928044,1.02660338070147,-0.32005344888497483,4.582403595622652,-1.3067931209811012,2.287776551721422,1.5165165154174025,2.7497193175150625,-0.9372146938318264,0.9156258776869994,3.1134374634192383,-2.3396745594512875,2.2012848943194787,-2.266885305209219,-3.9275195887802936,3.314016737109217,-2.003036088580667,2.482155855263181,-2.0802178659200026,1.0715482182445477,4.556800409070729,1.2668828803039827,5.420317980741259],
+     "difference": {
+      "metric": 0,
+      "prediction": 0
+     },
+     "longestPageStallMs": 7,
+     "heapBytes": 165740544,
+     "warnings": []
+    },
+    {
+     "id": "gradient-boosting/480",
+     "fitMs": {
+      "n": 20,
+      "p50": 388,
+      "p95": 422
+     },
+     "scoreMs": {
+      "n": 20,
+      "p50": 6,
+      "p95": 7
+     },
+     "encodedWidth": 50,
+     "sparse": false,
+     "metrics": {
+      "r2": 0.7815000641385201,
+      "mae": 1.067779393857814
+     },
+     "predictions": [-2.0846671027560855,4.954525633297722,3.1076134211673283,-2.8217341503496742,3.6799692011901626,2.8157499408207656,-4.612686985618049,-1.0876154678860386,-0.9184557079886924,-0.1908671165866123,-0.4929201238595816,2.204614428007772,0.5773862017820365,-2.515041309619876,-2.104959988648431,1.6077216059913977,3.0504174299533866,-0.9145663916869881,0.19267473593659992,3.494410666329533,4.636341297991991,-3.98293532358184,0.3203633031124686,-4.889105875496938,-0.3090100868692034],
+     "difference": {
+      "metric": 0,
+      "prediction": 0
+     },
+     "longestPageStallMs": 7,
+     "heapBytes": 165740544,
+     "warnings": []
+    },
+    {
+     "id": "gradient-boosting/2000",
+     "fitMs": {
+      "n": 6,
+      "p50": 1432,
+      "max": 1455
+     },
+     "scoreMs": {
+      "n": 6,
+      "p50": 7,
+      "max": 8
+     },
+     "encodedWidth": 50,
+     "sparse": false,
+     "metrics": {
+      "r2": 0.7803603977087408,
+      "mae": 0.9010844564155327
+     },
+     "predictions": [-1.8403154053583493,-0.5353059355237685,-0.33499690710087254,-4.7256449141294405,0.6105863997595585,0.44313409867759246,5.026153136147147,0.9120962592882031,1.558412267035852,-2.237429058692085,2.3829073696736667,2.853065569056319,0.16873149759782258,-0.6273964812172861,6.308723028098528,2.040746556974793,-1.00053178430154,1.511123461882204,2.4171432222351132,1.7766177937292764,-1.2877353844099775,0.29683497543649356,-2.167209280322679,0.1481240958902341,5.126150273501272],
+     "difference": {
+      "metric": 0,
+      "prediction": 0
+     },
+     "longestPageStallMs": 6,
+     "heapBytes": 165740544,
+     "warnings": []
+    },
+    {
+     "id": "gradient-boosting/10000",
+     "fitMs": {
+      "n": 1,
+      "p50": 8309,
+      "max": 8309
+     },
+     "scoreMs": {
+      "n": 1,
+      "p50": 14,
+      "max": 14
+     },
+     "encodedWidth": 50,
+     "sparse": false,
+     "metrics": {
+      "r2": 0.8223261585736873,
+      "mae": 0.8671130773938227
+     },
+     "predictions": [-0.5475075253282664,-1.9865370970684468,1.1546309498345138,0.6921780930985277,-0.6432898015313941,4.6396681771632755,-1.4470646567645697,2.329287415780873,0.6900053862913856,2.649437970837116,-1.571965210371214,0.8877550227622781,3.5773736797209494,-2.474425153733407,1.3724149090590168,-1.5961123780742368,-3.7267608031216035,3.174365829621602,-1.9523112614610887,2.769512872424099,-2.0242281358576157,0.9112192486999707,4.794055240884501,0.5355056391855022,5.409976222512317],
+     "difference": {
+      "metric": 0,
+      "prediction": 0
+     },
+     "longestPageStallMs": 5,
+     "heapBytes": 165740544,
+     "warnings": []
+    },
+    {
+     "id": "random-forest-100/480",
+     "fitMs": {
+      "n": 9,
+      "p50": 914,
+      "max": 943
+     },
+     "scoreMs": {
+      "n": 9,
+      "p50": 21,
+      "max": 25
+     },
+     "encodedWidth": 50,
+     "sparse": false,
+     "metrics": {
+      "r2": 0.7289244980118385,
+      "mae": 1.1577278645833333
+     },
+     "predictions": [-1.76953125,4.950625,2.729375,-2.8509375,3.68328125,2.5853125,-3.6234375,-1.64953125,-1.521875,1.42796875,0.290625,2.193125,1.03671875,-1.8596875,-2.75140625,1.7378125,3.10203125,-1.41765625,-0.515,3.6203125,2.87640625,-2.78375,-0.135,-3.92265625,-0.83515625],
+     "difference": {
+      "metric": 0,
+      "prediction": 0
+     },
+     "longestPageStallMs": 7,
+     "heapBytes": 165740544,
+     "warnings": []
+    },
+    {
+     "id": "random-forest-100/2000",
+     "fitMs": {
+      "n": 3,
+      "p50": 3704,
+      "max": 3714
+     },
+     "scoreMs": {
+      "n": 3,
+      "p50": 28,
+      "max": 28
+     },
+     "encodedWidth": 50,
+     "sparse": false,
+     "metrics": {
+      "r2": 0.7104029225827518,
+      "mae": 1.073477734375
+     },
+     "predictions": [-2.919375,-0.18875,-0.53109375,-4.776875,0.19046875,-0.1721875,5.41796875,0.06046875,1.2303125,-1.9784375,2.5621875,2.43703125,0.71984375,-0.34078125,5.69234375,2.14453125,-0.4546875,1.71859375,1.860625,1.57,-1.5365625,0.4028125,-1.9828125,0.16578125,4.9696875],
+     "difference": {
+      "metric": 0,
+      "prediction": 0
+     },
+     "longestPageStallMs": 7,
+     "heapBytes": 165740544,
+     "warnings": []
+    },
+    {
+     "id": "random-forest-100/10000",
+     "fitMs": {
+      "n": 1,
+      "p50": 22744,
+      "max": 22744
+     },
+     "scoreMs": {
+      "n": 1,
+      "p50": 76,
+      "max": 76
+     },
+     "encodedWidth": 50,
+     "sparse": false,
+     "metrics": {
+      "r2": 0.7985699388178652,
+      "mae": 0.95307515625
+     },
+     "predictions": [-0.286875,-1.89859375,0.4609375,0.2715625,-0.5003125,5.0421875,-1.80875,2.20484375,0.615,2.53140625,-1.75125,0.571875,3.314375,-2.54875,1.30578125,-2.1440625,-3.85546875,3.48984375,-2.45390625,2.788125,-1.37359375,0.3040625,4.634375,0.31546875,5.19828125],
+     "difference": {
+      "metric": 0,
+      "prediction": 0
+     },
+     "longestPageStallMs": 5,
+     "heapBytes": 238682112,
+     "warnings": []
+    },
+    {
+     "id": "svr-rbf/480",
+     "fitMs": {
+      "n": 20,
+      "p50": 50,
+      "p95": 71
+     },
+     "scoreMs": {
+      "n": 20,
+      "p50": 18,
+      "p95": 20
+     },
+     "encodedWidth": 50,
+     "sparse": false,
+     "metrics": {
+      "r2": 0.6465226090391503,
+      "mae": 1.3914629163226915
+     },
+     "predictions": [-2.300333136328028,3.8382956385293805,2.524217789627275,-2.4128147957588952,2.206250922092323,1.3307744761911526,-1.1728659818954834,-0.459636385965894,-0.5637283325644407,0.8673689346146596,0.5473959475940673,1.5611192465644643,0.48762945230134036,-0.3246652989194058,-1.948958433727505,1.0171974065353682,2.2937638995595933,-0.37071526714978015,-0.06750631378768479,1.874198841812846,0.7003268892759204,-1.2225546501914621,0.44271948353258184,-2.2671452291064527,-0.20800248561918305],
+     "difference": {
+      "metric": 3.1915274538805933e-16,
+      "prediction": 2.3314683517128287e-15
+     },
+     "longestPageStallMs": 7,
+     "heapBytes": 238682112,
+     "warnings": []
+    },
+    {
+     "id": "svr-rbf/2000",
+     "fitMs": {
+      "n": 10,
+      "p50": 631,
+      "max": 659
+     },
+     "scoreMs": {
+      "n": 10,
+      "p50": 204,
+      "max": 223
+     },
+     "encodedWidth": 50,
+     "sparse": false,
+     "metrics": {
+      "r2": 0.7326730127255808,
+      "mae": 1.066086571993175
+     },
+     "predictions": [-3.0938827354840086,-1.0184195157825418,-0.3526538342595146,-3.2961913691108977,0.30658202684359304,-0.17587177724122116,2.8229475722121764,0.6721115798010144,1.1976039766478475,-3.239457757360638,2.583257680846703,2.7104402247882713,0.10392195593563869,0.1377354069901503,5.707037601363978,1.8614369075142645,-0.6882988802504825,1.070812077552442,1.307805897805559,2.635261537927772,0.4166603753296551,0.9738531091837055,-1.2170503028774053,1.201445975859587,4.6409706571561875],
+     "difference": {
+      "metric": 2.0828008790120358e-16,
+      "prediction": 6.5408586977365614e-15
+     },
+     "longestPageStallMs": 5,
+     "heapBytes": 238682112,
+     "warnings": []
+    },
+    {
+     "id": "svr-rbf/10000",
+     "fitMs": {
+      "n": 1,
+      "p50": 15377,
+      "max": 15377
+     },
+     "scoreMs": {
+      "n": 1,
+      "p50": 5014,
+      "max": 5014
+     },
+     "encodedWidth": 50,
+     "sparse": false,
+     "metrics": {
+      "r2": 0.8518077331132847,
+      "mae": 0.8422362522794826
+     },
+     "predictions": [0.4285926969733467,-2.442047773397643,1.641134603248939,1.0225712681897043,-0.29104934083563305,3.867625960190686,-0.15242903181669576,2.993407008679499,1.2947402516114395,0.8387582168985089,-0.05979126684999603,0.6452346694887653,3.3185581455064255,-3.8514914249430703,1.5958213918922155,-2.301201329850631,-3.8533532742998284,2.801985191663233,0.004680007569533906,2.2822667652233424,-2.7432076503370286,0.5746403318228743,3.5914966816475875,1.2572162117448493,5.301270865967765],
+     "difference": {
+      "metric": 5.27273919459238e-16,
+      "prediction": 2.042810365310288e-14
+     },
+     "longestPageStallMs": 14,
+     "heapBytes": 412614656,
+     "warnings": []
+    },
+    {
+     "id": "mlp-100/480",
+     "fitMs": {
+      "n": 20,
+      "p50": 334,
+      "p95": 381
+     },
+     "scoreMs": {
+      "n": 20,
+      "p50": 7,
+      "p95": 9
+     },
+     "encodedWidth": 50,
+     "sparse": false,
+     "metrics": {
+      "r2": 0.572814088050275,
+      "mae": 1.5290452362137519
+     },
+     "predictions": [-2.254924891538382,3.9045525649574957,2.49438522488618,-2.251870511854337,1.3760213271331285,1.846849407092243,-0.9880198801981486,0.09993035509591647,-0.8064363969054387,0.16227094491737315,0.3292326285712635,0.24970632350232186,0.8333319243540247,-1.0532904783573864,-1.0484076116440004,2.4714545643544015,3.0895909297387556,0.3129681355120331,-0.913114449510743,1.894779058759931,-0.44344991497761527,-1.427718328615426,0.009070820131833551,-2.2883138203162456,0.510257585927167],
+     "difference": {
+      "metric": 0,
+      "prediction": 1.1718759709659883e-15
+     },
+     "longestPageStallMs": 7,
+     "heapBytes": 412614656,
+     "warnings": [
+      "ConvergenceWarning"
+     ]
+    },
+    {
+     "id": "mlp-100/2000",
+     "fitMs": {
+      "n": 6,
+      "p50": 1360,
+      "max": 1388
+     },
+     "scoreMs": {
+      "n": 6,
+      "p50": 9,
+      "max": 11
+     },
+     "encodedWidth": 50,
+     "sparse": false,
+     "metrics": {
+      "r2": 0.8172427141036863,
+      "mae": 0.9045693294281315
+     },
+     "predictions": [-2.802436698308492,-1.4336524348199375,-0.09592269413646927,-4.6543748929503055,0.19444154348022163,-0.8902920058257686,3.2893789036585117,0.608059425975463,0.7231504643179905,-3.4583088783289813,2.9470848996526082,3.2915202318092285,0.113361235267943,-0.2520323620768272,6.694475743344545,2.4707516982171094,-0.6529962192970056,1.8099770937048938,1.0703285136640397,2.4547486356894175,1.9234969107350255,0.8837910671430078,-1.2677841789354312,2.0246127606973108,4.520546025966154],
+     "difference": {
+      "metric": 0,
+      "prediction": 1.2490009027033011e-15
+     },
+     "longestPageStallMs": 4,
+     "heapBytes": 412614656,
+     "warnings": [
+      "ConvergenceWarning"
+     ]
+    },
+    {
+     "id": "mlp-100/10000",
+     "fitMs": {
+      "n": 2,
+      "p50": 7546,
+      "max": 8367
+     },
+     "scoreMs": {
+      "n": 2,
+      "p50": 21,
+      "max": 29
+     },
+     "encodedWidth": 50,
+     "sparse": false,
+     "metrics": {
+      "r2": 0.9119713688512359,
+      "mae": 0.6265508820210146
+     },
+     "predictions": [-0.08209219133227329,-2.097553016658408,1.6501371438026526,1.0873351521158763,-0.4392322006253464,4.693357783924101,-1.377729013170052,3.028164765997317,1.892160421176482,0.9142887403921816,0.334811181388337,0.806638281558469,3.46002789794497,-2.5633686223201875,2.13448350041924,-2.3515407355236517,-4.724993815225947,2.9163550434414445,0.3355639606311842,2.1931028605216727,-2.6494303209371033,0.12324445434081707,4.978515414792468,1.669365848973837,5.63401283459445],
+     "difference": {
+      "metric": 0,
+      "prediction": 9.43689570931383e-16
+     },
+     "longestPageStallMs": 5,
+     "heapBytes": 412614656,
+     "warnings": [
+      "ConvergenceWarning"
+     ]
+    },
+    {
+     "id": "logistic/2000/2-class",
+     "fitMs": {
+      "n": 20,
+      "p50": 25,
+      "p95": 37
+     },
+     "scoreMs": {
+      "n": 20,
+      "p50": 7,
+      "p95": 10
+     },
+     "encodedWidth": 50,
+     "sparse": false,
+     "metrics": {
+      "balancedAccuracy": 0.8271986196894301,
+      "logLoss": 0.3593974861975093
+     },
+     "predictions": [0.979386642962487,0.02061335703751298,0.8565968368725381,0.14340316312746193,0.4875381600740595,0.5124618399259405,0.9992749158001559,0.0007250841998440636,0.6360208635889928,0.36397913641100715,0.5844717138541846,0.41552828614581544,0.0073870129522837225,0.9926129870477163,0.4198375067806881,0.5801624932193119,0.5313119317439408,0.4686880682560593,0.9933325305455596,0.0066674694544404415,0.0577741527251191,0.9422258472748809,0.04418859597728808,0.9558114040227119,0.42344107115277396,0.576558928847226,0.5960209019325127,0.40397909806748733,0.0007272962461721821,0.9992727037538278,0.05930066513046828,0.9406993348695317,0.8047943789791352,0.19520562102086483,0.19100230795978934,0.8089976920402107,0.11474625908742486,0.8852537409125751,0.09464212625497048,0.9053578737450295,0.6131213158771098,0.3868786841228901,0.543996157229618,0.456003842770382,0.8840246310227832,0.11597536897721679,0.26991126753663564,0.7300887324633644,0.0011064061013701387,0.9988935938986299],
+     "difference": {
+      "metric": 3.0891229551200194e-16,
+      "prediction": 2.220446049250313e-16
+     },
+     "longestPageStallMs": 5,
+     "heapBytes": 412614656,
+     "warnings": []
+    },
+    {
+     "id": "logistic/2000/5-class",
+     "fitMs": {
+      "n": 20,
+      "p50": 74,
+      "p95": 93
+     },
+     "scoreMs": {
+      "n": 20,
+      "p50": 7,
+      "p95": 8
+     },
+     "encodedWidth": 50,
+     "sparse": false,
+     "metrics": {
+      "balancedAccuracy": 0.5481009683873171,
+      "logLoss": 1.0719615114667433
+     },
+     "predictions": [0.7512076433996172,0.2049811131358764,0.04124526525691123,0.002557794434622161,8.183772973134138e-06,0.21542352488709604,0.49113275473478585,0.2656595826002797,0.027357256449388613,0.0004268813284499286,0.038178858651365735,0.28412256156532095,0.5462249643393339,0.12621888800633188,0.005254727437647447,0.9858252153237381,0.013630817902616,0.0005328583958929943,1.1107285709990094e-05,1.0920430285968593e-09,0.12369519390312164,0.2377839128487674,0.38538135542651464,0.2386446007222236,0.01449493709937283,0.14045023378116517,0.28713183408977827,0.43929864864462714,0.12926789923473747,0.003851384249691825,6.811119119387345e-07,0.0004677958787969985,0.018798148437561807,0.05470718328347254,0.9260261912882568,0.017176220550606233,0.23671002146388598,0.4869331801787838,0.24718805373319988,0.011992524073524065,0.02026998947014114,0.348807535027439,0.45789996606916716,0.1235183800671346,0.04950412936611792,0.7856851024107083,0.1997991797874063,0.013878217087261219,0.0006366689862852439,8.317283388921203e-07,0.00033175818391071996,0.009740396908739348,0.09842870459881994,0.49542837671496465,0.3960707635935653,7.168042316860468e-05,0.008367966381713516,0.10165939080656083,0.48949037311449334,0.40041058927406376,0.03199605354264282,0.23246648980903653,0.4265354398507174,0.28361032919027757,0.02539168760732582,0.08363718267647631,0.29603728168891896,0.39111630815791576,0.22118600427788662,0.008023223198802321,1.1010020775337912e-09,1.54432082351666e-06,0.0002782398396343581,0.010355432527538047,0.9893647822110021,0.0011900866908128437,0.026002830008397624,0.39716744972989815,0.33464866825903583,0.2409909653118556,0.20903465927231424,0.3982498922033283,0.31096503461872266,0.08092726401201132,0.0008231498936234363,0.0021033686997771073,0.05746938100507275,0.5715854353146832,0.2227783582091811,0.14606345677128588,0.0016049127008103982,0.06439237278642033,0.25191916465955194,0.5086561445654072,0.1734274052878102,0.00038587248627171397,0.038227056754259255,0.13940312153534523,0.4453054614909777,0.3766784877331462,0.06968947022546318,0.4560663070890003,0.34093236757251233,0.1307581376577931,0.0025537174552310343,0.020087459465496737,0.20910735768265165,0.1927927553006823,0.5042490916879463,0.07376333586322306,0.3969394644106395,0.44902490024815944,0.11789336712208766,0.03584751873364309,0.0002947494854702735,0.00836551587316008,0.11437314556449912,0.4342989131818631,0.39499945943954945,0.04796296594092831,1.8700267059634208e-08,2.8426376613637983e-05,0.0012511813860801848,0.04518653831539726,0.9535338352216418],
+     "difference": {
+      "metric": 1.4499701881539453e-15,
+      "prediction": 1.965094753586527e-14
+     },
+     "longestPageStallMs": 4,
+     "heapBytes": 412614656,
+     "warnings": []
+    },
+    {
+     "id": "logistic/10000/2-class",
+     "fitMs": {
+      "n": 20,
+      "p50": 76,
+      "p95": 81
+     },
+     "scoreMs": {
+      "n": 20,
+      "p50": 8,
+      "p95": 9
+     },
+     "encodedWidth": 50,
+     "sparse": false,
+     "metrics": {
+      "balancedAccuracy": 0.8475170283343884,
+      "logLoss": 0.3327389832040278
+     },
+     "predictions": [0.9039082192985943,0.09609178070140571,0.9684981837877631,0.031501816212236876,0.2788169388740366,0.7211830611259634,0.2802095046487255,0.7197904953512745,0.6894566797901953,0.3105433202098047,0.005232864960718175,0.9947671350392818,0.5964181374136911,0.4035818625863089,0.05811982036450003,0.9418801796355,0.1301836152273137,0.8698163847726863,0.24495091281618164,0.7550490871838184,0.9598679755762793,0.040132024423720714,0.6197121219091916,0.38028787809080844,0.03757496073929467,0.9624250392607053,0.9878220831250066,0.01217791687499335,0.4426064496235982,0.5573935503764018,0.9616066562833638,0.0383933437166362,0.9982552733230531,0.0017447266769469356,0.09562927470929039,0.9043707252907096,0.9681525078887095,0.031847492111290496,0.0609009501488883,0.9390990498511117,0.9749157482560271,0.025084251743972913,0.3207695989265906,0.6792304010734094,0.005071764922608746,0.9949282350773913,0.39456238691041257,0.6054376130895874,0.002822808838987223,0.9971771911610128],
+     "difference": {
+      "metric": 3.3366184326661635e-16,
+      "prediction": 2.7755575615628914e-15
+     },
+     "longestPageStallMs": 7,
+     "heapBytes": 412614656,
+     "warnings": []
+    },
+    {
+     "id": "hist-gradient-boosting-class/2000/2-class",
+     "fitMs": {
+      "n": 13,
+      "p50": 645,
+      "max": 678
+     },
+     "scoreMs": {
+      "n": 13,
+      "p50": 10,
+      "max": 11
+     },
+     "encodedWidth": 50,
+     "sparse": false,
+     "metrics": {
+      "balancedAccuracy": 0.8601185266685004,
+      "logLoss": 0.3574897248897997
+     },
+     "predictions": [0.9911836653328999,0.008816334667100063,0.939810413689151,0.060189586310849,0.9284371005489105,0.07156289945108946,0.9994073241832545,0.0005926758167454396,0.8908824208503457,0.10911757914965421,0.8996499397655459,0.1003500602344541,0.0010270748445496691,0.9989729251554503,0.09179192247108436,0.9082080775289156,0.44731546264009137,0.5526845373599086,0.9846569506669225,0.015343049333077495,0.005882228119751698,0.9941177718802483,0.006420017108885623,0.9935799828911144,0.9574735028257778,0.04252649717422224,0.8579741131076095,0.14202588689239048,0.0006055898393219072,0.9993944101606781,0.0028083248165077235,0.9971916751834923,0.9833914309638102,0.01660856903618976,0.029594956383056648,0.9704050436169434,0.027209707542532602,0.9727902924574674,0.016753409171367806,0.9832465908286322,0.9393806012609041,0.06061939873909592,0.23272105426542355,0.7672789457345764,0.9987300857346585,0.001269914265341522,0.6754798112453213,0.32452018875467864,0.0017044404678083769,0.9982955595321916],
+     "difference": {
+      "metric": 0,
+      "prediction": 0
+     },
+     "longestPageStallMs": 4,
+     "heapBytes": 412614656,
+     "warnings": []
+    },
+    {
+     "id": "hist-gradient-boosting-class/2000/5-class",
+     "fitMs": {
+      "n": 3,
+      "p50": 3101,
+      "max": 3109
+     },
+     "scoreMs": {
+      "n": 3,
+      "p50": 27,
+      "max": 28
+     },
+     "encodedWidth": 50,
+     "sparse": false,
+     "metrics": {
+      "balancedAccuracy": 0.5148657229477707,
+      "logLoss": 1.4733516621775886
+     },
+     "predictions": [0.9779035187581739,0.018697889046966634,0.002540228784951093,0.0008445740946476427,1.3789315260552084e-05,0.00908823623450266,0.00849609405512223,0.9774871163086025,0.004881334407067973,4.721899470487198e-05,0.017609893416359594,0.5787970258017199,0.39621483119717854,0.007012668923916649,0.0003655806608254137,0.9998512202591305,0.0001400988376293965,8.278089083773667e-06,1.5162504649480866e-07,2.511891098069064e-07,0.002252677772813462,0.8753039829884178,0.09590577883499486,0.024950983043342388,0.0015865773604314963,0.032949785406680886,0.503099317067848,0.29176520175877524,0.17074855891753263,0.0014371368491631344,1.5440708699423184e-08,4.479967116118473e-08,4.655408115897586e-06,0.00011930892853961205,0.9998759754229646,0.017753203512113708,0.1519646977168795,0.651035118552069,0.15253785135172587,0.02670912886721187,0.00017587305010285373,0.01661902210382122,0.8370968893285156,0.11167441865180523,0.034433796865755206,0.8742194005238537,0.11331064509738573,0.0116203081536768,0.0003181027081843097,0.0005315435168993471,6.377465487559282e-05,0.003815384454899886,0.020233102479581114,0.5177061909618548,0.4581815474487886,0.0001520037291663811,0.006633204393024528,0.04679244089638728,0.9266679767125299,0.01975437426889187,0.01479282741648143,0.022900154044751087,0.9536598909735896,0.008089436656000317,0.0005576909091775974,0.010388145707391364,0.361232317853584,0.3863383437507587,0.24013642048255202,0.001904772205713826,1.541643291973216e-08,2.8951463220022374e-07,1.8210907871514842e-06,2.4008534538526782e-05,0.9999738654436091,0.00024084858304295712,0.017670396312839724,0.2344361238549282,0.518195129905613,0.229457501343576,0.2351900736942247,0.7334210531489663,0.031231027634020334,0.00011200816416063192,4.583735862792632e-05,0.0008078890770273309,0.021561849196537943,0.1769312621292951,0.7790056741331269,0.021693325464012703,0.0004199090493869289,0.010792018447705403,0.17988318396787284,0.6821198166005975,0.12678507193443733,0.0002513235346056167,0.044546952102188626,0.5584136352767938,0.39257924290899593,0.004208846177415951,0.15183323736753354,0.8341101543978688,0.013855533754937659,0.00010568409314702368,9.539038651302596e-05,0.005521260914827605,0.1106619177576216,0.19184111189091385,0.6867739006028801,0.00520180883375682,0.9030225576799014,0.0848982799830556,0.011505478009486774,0.0005689550236481582,4.7293039081778625e-06,0.007571837721362628,0.017326446866004912,0.9472792814374108,0.025125637707926137,0.002696796267295438,1.2872844824384981e-06,1.3023836225240776e-05,4.9248166232896155e-05,0.0004472405366056371,0.9994892001764538],
+     "difference": {
+      "metric": 0,
+      "prediction": 5.551115123125783e-17
+     },
+     "longestPageStallMs": 4,
+     "heapBytes": 412614656,
+     "warnings": []
+    },
+    {
+     "id": "hist-gradient-boosting-class/10000/2-class",
+     "fitMs": {
+      "n": 7,
+      "p50": 1147,
+      "max": 1152
+     },
+     "scoreMs": {
+      "n": 7,
+      "p50": 20,
+      "max": 22
+     },
+     "encodedWidth": 50,
+     "sparse": false,
+     "metrics": {
+      "balancedAccuracy": 0.8834907910487614,
+      "logLoss": 0.25068486597897194
+     },
+     "predictions": [0.7833328072637837,0.21666719273621626,0.9855968281781509,0.014403171821849177,0.21554386308053575,0.7844561369194643,0.37229907923349614,0.6277009207665039,0.6663923754818862,0.33360762451811377,0.0023915482066231286,0.9976084517933769,0.9316133004047482,0.06838669959525176,0.01784594069434231,0.9821540593056577,0.14081262346090617,0.8591873765390938,0.1287707038948177,0.8712292961051823,0.9349195670684233,0.0650804329315767,0.2692787163826277,0.7307212836173723,0.009958692313491557,0.9900413076865084,0.9941703348288522,0.005829665171147819,0.08836783342378896,0.911632166576211,0.9931692275631178,0.006830772436882186,0.9953522577007697,0.0046477422992302255,0.012388337297790986,0.987611662702209,0.9267280183012734,0.07327198169872662,0.026373205919652865,0.9736267940803471,0.9924001932018173,0.00759980679818272,0.41481406090159034,0.5851859390984097,0.005125804596556982,0.994874195403443,0.7281969722775814,0.27180302772241866,0.003733225501002857,0.9962667744989971],
+     "difference": {
+      "metric": 0,
+      "prediction": 0
+     },
+     "longestPageStallMs": 7,
+     "heapBytes": 412614656,
+     "warnings": []
+    },
+    {
+     "id": "random-forest-100-class/2000/2-class",
+     "fitMs": {
+      "n": 11,
+      "p50": 770,
+      "max": 793
+     },
+     "scoreMs": {
+      "n": 11,
+      "p50": 23,
+      "max": 25
+     },
+     "encodedWidth": 50,
+     "sparse": false,
+     "metrics": {
+      "balancedAccuracy": 0.8126453452026706,
+      "logLoss": 0.4490788543459736
+     },
+     "predictions": [0.81,0.19,0.6,0.4,0.65,0.35,0.85,0.15,0.5,0.5,0.36,0.64,0.21,0.79,0.61,0.39,0.46,0.54,0.74,0.26,0.31,0.69,0.21,0.79,0.52,0.48,0.53,0.47,0.15,0.85,0.21,0.79,0.8,0.2,0.28,0.72,0.28,0.72,0.4,0.6,0.77,0.23,0.35,0.65,0.79,0.21,0.58,0.42,0.13,0.87],
+     "difference": {
+      "metric": 0,
+      "prediction": 0
+     },
+     "longestPageStallMs": 6,
+     "heapBytes": 412614656,
+     "warnings": []
+    },
+    {
+     "id": "random-forest-100-class/2000/5-class",
+     "fitMs": {
+      "n": 8,
+      "p50": 1015,
+      "max": 1021
+     },
+     "scoreMs": {
+      "n": 8,
+      "p50": 25,
+      "max": 43
+     },
+     "encodedWidth": 50,
+     "sparse": false,
+     "metrics": {
+      "balancedAccuracy": 0.5121078777939461,
+      "logLoss": 1.2505748177131712
+     },
+     "predictions": [0.58,0.21,0.09,0.09,0.03,0.15,0.32,0.31,0.15,0.07,0.22,0.27,0.33,0.09,0.09,0.51,0.3,0.07,0.07,0.05,0.15,0.16,0.23,0.3,0.16,0.14,0.28,0.15,0.26,0.17,0.01,0.08,0.11,0.17,0.63,0.19,0.21,0.19,0.18,0.23,0.11,0.14,0.42,0.13,0.2,0.29,0.2,0.21,0.2,0.1,0.1,0.12,0.19,0.24,0.35,0.07,0.14,0.11,0.42,0.26,0.08,0.22,0.35,0.2,0.15,0.21,0.17,0.36,0.17,0.09,0.01,0.07,0.08,0.16,0.68,0.05,0.15,0.15,0.33,0.32,0.22,0.21,0.31,0.14,0.12,0.08,0.15,0.26,0.29,0.22,0.09,0.16,0.2,0.26,0.29,0.09,0.17,0.17,0.31,0.26,0.31,0.36,0.15,0.15,0.03,0.13,0.14,0.21,0.41,0.11,0.41,0.28,0.16,0.13,0.02,0.1,0.17,0.41,0.19,0.13,0.02,0.07,0.07,0.24,0.6],
+     "difference": {
+      "metric": 0,
+      "prediction": 0
+     },
+     "longestPageStallMs": 7,
+     "heapBytes": 412614656,
+     "warnings": []
+    },
+    {
+     "id": "random-forest-100-class/10000/2-class",
+     "fitMs": {
+      "n": 3,
+      "p50": 3674,
+      "max": 3840
+     },
+     "scoreMs": {
+      "n": 3,
+      "p50": 52,
+      "max": 52
+     },
+     "encodedWidth": 50,
+     "sparse": false,
+     "metrics": {
+      "balancedAccuracy": 0.8715182043920152,
+      "logLoss": 0.3678480356395612
+     },
+     "predictions": [0.8,0.2,0.81,0.19,0.38,0.62,0.44,0.56,0.78,0.22,0.12,0.88,0.69,0.31,0.22,0.78,0.34,0.66,0.3,0.7,0.74,0.26,0.48,0.52,0.19,0.81,0.96,0.04,0.43,0.57,0.89,0.11,0.77,0.23,0.24,0.76,0.75,0.25,0.19,0.81,0.89,0.11,0.41,0.59,0.14,0.86,0.54,0.46,0.07,0.93],
+     "difference": {
+      "metric": 0,
+      "prediction": 0
+     },
+     "longestPageStallMs": 5,
+     "heapBytes": 412614656,
+     "warnings": []
+    },
+    {
+     "id": "ridge/2000/wide-dense",
+     "fitMs": {
+      "n": 17,
+      "p50": 469,
+      "max": 569
+     },
+     "scoreMs": {
+      "n": 17,
+      "p50": 9,
+      "max": 10
+     },
+     "encodedWidth": 420,
+     "sparse": false,
+     "metrics": {
+      "r2": 0.699323860753161,
+      "mae": 1.2014816213842727
+     },
+     "predictions": [2.9716016029854893,-0.34840742005426323,0.20395861214890815,0.8757045759898554,-2.9501510361897467,-0.7165343001200672,-3.6107320441467508,1.445497583172399,0.8095951406239115,1.2145380391289173,0.6908188879220107,-1.1195616689393872,1.2126845753384685,-2.528139544234017,0.6960908235735777,-1.362307813063312,2.7753547099352613,-1.1417337315744631,-3.9465805931907765,2.604323457354555,4.602101090040311,-0.9501238737929005,-0.13886493034556263,3.085792289758728,-4.230144207077031],
+     "difference": {
+      "metric": 2.956943839646314e-15,
+      "prediction": 6.972200594645983e-14
+     },
+     "longestPageStallMs": 6,
+     "heapBytes": 412614656,
+     "warnings": []
+    },
+    {
+     "id": "ridge/2000/wide-sparse",
+     "fitMs": {
+      "n": 20,
+      "p50": 31,
+      "p95": 36
+     },
+     "scoreMs": {
+      "n": 20,
+      "p50": 9,
+      "p95": 11
+     },
+     "encodedWidth": 420,
+     "sparse": true,
+     "metrics": {
+      "r2": 0.6992307195056933,
+      "mae": 1.2017192639639844
+     },
+     "predictions": [2.971050449237315,-0.3490436045423552,0.2074037102793599,0.876711743404265,-2.951726057306841,-0.7149624279530982,-3.61085822510752,1.4439916483555486,0.8088409910974421,1.217135048814691,0.6911017970999087,-1.1179153271652218,1.2141558268541621,-2.525897235194576,0.6960904946541235,-1.358863551314397,2.779470075351255,-1.1407392771804892,-3.9440290974931664,2.610091137001324,4.603423768919304,-0.9511301942024302,-0.1411396965705885,3.086406536202398,-4.232305564505408],
+     "difference": {
+      "metric": 0,
+      "prediction": 3.3306690738754696e-15
+     },
+     "longestPageStallMs": 6,
+     "heapBytes": 412614656,
+     "warnings": []
+    },
+    {
+     "id": "random-forest-100/2000/wide-dense",
+     "fitMs": {
+      "n": 2,
+      "p50": 6038,
+      "max": 6079
+     },
+     "scoreMs": {
+      "n": 2,
+      "p50": 29,
+      "max": 30
+     },
+     "encodedWidth": 420,
+     "sparse": false,
+     "metrics": {
+      "r2": 0.7377954494897406,
+      "mae": 1.062637890625
+     },
+     "predictions": [1.12921875,-2.244375,0.38234375,1.585,-4.18234375,0.4325,-2.6003125,-0.7271875,0.6478125,1.10390625,1.01890625,-0.84640625,0.564375,-1.57671875,0.57421875,-1.87015625,0.91453125,-1.9828125,-3.72546875,0.82734375,3.6996875,-1.07171875,0.10453125,3.64859375,-4.69828125],
+     "difference": {
+      "metric": 0,
+      "prediction": 0
+     },
+     "longestPageStallMs": 4,
+     "heapBytes": 412614656,
+     "warnings": []
+    }
+   ],
+   "calibration": [
+    {
+     "id": "calibrate/ridge",
+     "probeMs": 49,
+     "estimateMs": 74.8,
+     "actualMs": 138,
+     "ratio": 0.54
+    },
+    {
+     "id": "calibrate/hist-gradient-boosting",
+     "probeMs": 1212,
+     "estimateMs": 1015.5,
+     "actualMs": 1027,
+     "ratio": 0.99
+    },
+    {
+     "id": "calibrate/gradient-boosting",
+     "probeMs": 3319,
+     "estimateMs": 8860,
+     "actualMs": 10201,
+     "ratio": 0.87
+    },
+    {
+     "id": "calibrate/random-forest-100",
+     "probeMs": 8356,
+     "estimateMs": 26624.7,
+     "actualMs": 28030,
+     "ratio": 0.95
+    },
+    {
+     "id": "calibrate/svr-rbf",
+     "probeMs": 1849,
+     "estimateMs": 23283.9,
+     "actualMs": 23464,
+     "ratio": 0.99
+    },
+    {
+     "id": "calibrate/mlp-100",
+     "probeMs": 3018,
+     "estimateMs": 7329.6,
+     "actualMs": 8022,
+     "ratio": 0.91
+    }
+   ],
+   "explainPackage": {
+    "ms": 2376,
+    "heapBytes": 412614656,
+    "shap": "0.54.1"
+   },
+   "explain": [
+    {
+     "id": "explain/ridge/200",
+     "explainMs": 10,
+     "additivityError": 3.552713678800501e-15,
+     "metrics": {
+      "meanAbs0": 1.5553246368090234,
+      "meanAbs1": 1.0629613571968348
+     },
+     "shape": [200,20],
+     "inputShape": [200,20],
+     "namesMatch": true,
+     "firstRow": [0.2225700278412597,0.8116940811063251,0.540121588790519,0.010070255861150637,7.401049099691215e-05,0.009467562410842435,0.012546229940039929,0.02341266520670902,0.0814292408814063,0.0016206339340430827,0.0033050725164371405,-0.006300532266715087,-0.001251386561515422,-0.005438790427147858,0.07463899730186838,-0.012123847745880847,0.020302065912809218,-0.029703180064439783,0.009593260275263788,-0.06270965342483004],
+     "baseValue": -0.12603289766434417,
+     "difference": {
+      "metric": 9.993490732996554e-16,
+      "explanation": 1.5543122344752192e-15,
+      "additivity": 3.552713678800501e-15
+     },
+     "heapBytes": 412614656
+    },
+    {
+     "id": "explain/hist-gradient-boosting/200",
+     "explainMs": 1093,
+     "additivityError": 1.865174681370263e-14,
+     "metrics": {
+      "meanAbs0": 1.5686942631694785,
+      "meanAbs1": 1.0622947088165193
+     },
+     "shape": [200,20],
+     "inputShape": [200,20],
+     "namesMatch": true,
+     "firstRow": [0.12172332703303954,0.7781250577836445,-0.5691323712207041,-0.0067157247356803085,-0.04855263808035569,0.010348317187584017,-0.004940613124545666,0.047902982699362384,-0.07642692359914766,0.011551297388153702,0.0032362764759066155,-0.024932420051719615,-0.016868501062231554,0.05728121442565482,-0.0063727884750153395,-0.0016658851054940052,0.01257731235231448,0.07474873908347493,-0.010817578225767309,0.01521470557468776],
+     "baseValue": -0.18870117187345647,
+     "difference": {
+      "metric": 0,
+      "explanation": 0,
+      "additivity": 1.865174681370263e-14
+     },
+     "heapBytes": 412614656
+    },
+    {
+     "id": "explain/random-forest-100/200",
+     "explainMs": 42583,
+     "additivityError": 8.881784197001252e-14,
+     "metrics": {
+      "meanAbs0": 1.5504704093587551,
+      "meanAbs1": 1.0618300177248812
+     },
+     "shape": [200,20],
+     "inputShape": [200,20],
+     "namesMatch": true,
+     "firstRow": [0.09572594493005245,0.663863435288944,-0.06496489042556491,0.0006916038850486372,0.001267024876735991,0.010903473881116186,-0.017356762379715857,0.00030378562135068265,0.026739472799068086,0.010073353664018287,0.021895650050126655,0.01791540332100287,-0.0003112709855394082,0.011255776910523948,0.011598114169958507,-0.07958911453412972,0.026784868778990955,0.010554492712742792,-0.005962511918915792,-0.009624960020808206],
+     "baseValue": -0.19285664062499996,
+     "difference": {
+      "metric": 0,
+      "explanation": 0,
+      "additivity": 8.881784197001252e-14
+     },
+     "heapBytes": 412614656
+    },
+    {
+     "id": "explain/svr-rbf/5",
+     "explainMs": 17917,
+     "additivityError": 3.3306690738754696e-16,
+     "metrics": {
+      "meanAbs0": 2.0740036747283517,
+      "meanAbs1": 0.4206841162757474
+     },
+     "shape": [5,20],
+     "inputShape": [5,20],
+     "namesMatch": true,
+     "firstRow": [-0.7304897057217984,0.7260403740891738,0.5312004917207669,-0.1764489046725681,0.020381655319801836,0.03513247173883741,0.007854509949067418,0.06674472638909852,-0.06040510295416657,0.08563642452130375,0.04855903477048725,0.046067778836392924,-0.004576309381092325,-0.047483631434681685,-0.23132475392200888,0.019767870929934345,-0.03293706272790736,-0.2159841604976673,0.028155478233166303,-0.035967934863073044],
+     "baseValue": 0.961905955471947,
+     "difference": {
+      "metric": 5.27817895504966e-16,
+      "explanation": 6.661338147750939e-16,
+      "additivity": 3.3306690738754696e-16
+     },
+     "heapBytes": 412614656
+    }
+   ],
+   "peakPageMemoryBytes": 1303056384,
+   "cancel": {
+    "code": "ML_CANCELLED",
+    "acknowledgedMs": 1,
+    "readyAgainMs": 11949
+   },
+   "endurance": {
+    "seconds": 620.285,
+    "fits": 1311,
+    "heapBytes": 113115136,
+    "longestPageStallMs": 16
+   }
+  }
+ ],
+ "note": "Second run, on the final code. Each engine ran alone."
+}

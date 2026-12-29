@@ -1,4 +1,5 @@
 // Runs Python in its own worker. It never shares the dataset worker, so stopping it cannot harm a worksheet.
+import {probePolicy} from './policy-probes.mjs';
 let python=null;
 const hex=buffer=>[...new Uint8Array(buffer)].map(byte=>byte.toString(16).padStart(2,'0')).join('');
 const fail=(code,message)=>Object.assign(Error(message),{code});
@@ -15,6 +16,8 @@ async function mount(bytes){
 }
 const heap=()=>python._module.HEAPU8.length;
 const actions={
+ probe:probePolicy,
+ ping:async()=>'pong',
  async init({base,core,bundles}){
   const marks={},start=performance.now(),mark=name=>{marks[name]=Math.round(performance.now()-start);};
   await Promise.all(core.map(item=>asset(base,item.file,item.sha256)));mark('coreVerified');
@@ -44,7 +47,12 @@ const actions={
   return {...result,copyMs:performance.now()-start};
  }
 };
-onmessage=async({data:{id,action,payload}})=>{
- try{postMessage({id,ok:true,value:await actions[action](payload)});}
- catch(error){postMessage({id,ok:false,code:error.code??'ML_RUNTIME_ERROR',message:String(error.message).slice(-600)});}
+onmessage=async({data:{id,epoch,action,payload}})=>{
+ const reply=(message)=>postMessage({id,epoch,...message});
+ reply({started:true});
+ try{
+  if(!Object.hasOwn(actions,action))throw fail('ML_UNKNOWN_ACTION','Unknown action');
+  reply({ok:true,value:await actions[action](payload)});
+ }
+ catch(error){reply({ok:false,code:error.code??'ML_RUNTIME_ERROR',message:String(error.message).slice(-600)});}
 };

@@ -47,15 +47,33 @@ export async function run(browser,name,args={},{timeout=600000}={}){
  }
  throw Error(name+' did not finish in '+timeout+' ms');
 }
-/** Highest memory any page process has used, from Linux. Null on other systems. */
-export async function peakPageMemory(browser){
- let peak=0;
+/** Memory and processor time of the largest page process, from Linux. Null on other systems. */
+export async function pageProcess(browser){
+ let found=null;
  for(const entry of await readdir('/proc').catch(()=>[])){
   if(!/^\d+$/.test(entry))continue;
   const command=await readFile('/proc/'+entry+'/cmdline','utf8').catch(()=>'');
   if(!command.includes(browser.processName))continue;
-  const status=await readFile('/proc/'+entry+'/status','utf8').catch(()=>'');
-  peak=Math.max(peak,Number(/VmHWM:\s+(\d+)/.exec(status)?.[1]??0)*1024);
+  const status=await readFile('/proc/'+entry+'/status','utf8').catch(()=>''),stat=await readFile('/proc/'+entry+'/stat','utf8').catch(()=>'');
+  const bytes=name=>Number(new RegExp(name+':\\s+(\\d+)').exec(status)?.[1]??0)*1024,times=stat.slice(stat.lastIndexOf(')')+2).split(' ');
+  const item={residentBytes:bytes('VmRSS'),peakBytes:bytes('VmHWM'),cpuTicks:Number(times[11]??0)+Number(times[12]??0)};
+  if(!found||item.peakBytes>found.peakBytes)found=item;
  }
- return peak||null;
+ return found;
+}
+export const peakPageMemory=async browser=>(await pageProcess(browser))?.peakBytes??null;
+/** Share of one processor core the page uses over the next `ms`. Linux counts 100 ticks a second. */
+export async function processorShare(browser,ms=1000){
+ const before=await pageProcess(browser),start=Date.now();if(!before)return null;
+ await wait(ms);
+ return Math.round(((await pageProcess(browser)).cpuTicks-before.cpuTicks)/((Date.now()-start)/1000))/100;
+}
+/** Milliseconds until the page falls idle, or null where it cannot be measured. A browser may let a stopped worker run on briefly. */
+export async function timeUntilIdle(browser,limit=15000){
+ const start=Date.now();
+ while(Date.now()-start<limit){
+  const share=await processorShare(browser,250);if(share===null)return null;
+  if(share<.2)return Date.now()-start;
+ }
+ throw Error(browser.engine+': the stopped worker was still running after '+limit+' ms');
 }

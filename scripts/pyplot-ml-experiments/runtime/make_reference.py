@@ -13,7 +13,8 @@ import spike
 cases = {}
 for case in json.load(sys.stdin):
     args = {k: v for k, v in case['args'].items() if k not in ('repeats', 'budget')}
-    cases[case['id']] = getattr(spike, case['name'])(**args)['metrics']
+    result = getattr(spike, case['name'])(**args)
+    cases[case['id']] = {key: result[key] for key in ('metrics', 'predictions', 'firstRow', 'baseValue') if key in result}
 versions = {'python': platform.python_version(), 'numpy': numpy.__version__, 'scipy': scipy.__version__,
             'sklearn': sklearn.__version__, 'shap': shap.__version__}
-Path(__file__).with_name('reference.json').write_text(json.dumps({'versions': versions, 'cases': cases}, indent=1) + '\n')
+Path(__file__).with_name('reference.json').write_text('{"versions": ' + json.dumps(versions) + ',\n"cases": {\n' + ',\n'.join(json.dumps(k) + ': ' + json.dumps(v) for k, v in cases.items()) + '\n}}\n')

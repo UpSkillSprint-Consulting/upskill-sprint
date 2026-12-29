@@ -19,6 +19,7 @@ from sklearn.preprocessing import OneHotEncoder, StandardScaler
 from sklearn.svm import SVR
 
 SEED = 20261229
+SAMPLE = 25
 MODELS = {
     'ridge': lambda: Ridge(),
     'hist-gradient-boosting': lambda: HistGradientBoostingRegressor(random_state=SEED),
@@ -82,8 +83,10 @@ def fit_case(model, rows, numeric=26, categorical=4, levels=6, classes=0, dense=
     else:
         metrics = {'r2': r2_score(y[cut:], guess), 'mae': mean_absolute_error(y[cut:], guess)}
     encoded = pipe['columns'].transform(x[:5])
+    # The first held-back rows, so single predictions can be compared and not only averages.
+    rows_shown = pipe.predict_proba(x[cut:cut + SAMPLE]) if classes else guess[:SAMPLE]
     return {'fitMs': fits, 'scoreMs': scores, 'metrics': {k: float(v) for k, v in metrics.items()},
-            'encodedWidth': int(encoded.shape[1]), 'sparse': bool(sparse.issparse(encoded)),
+            'predictions': np.ravel(rows_shown).tolist(), 'encodedWidth': int(encoded.shape[1]), 'sparse': bool(sparse.issparse(encoded)),
             'warnings': sorted({w.category.__name__ for w in caught})}
 
 
@@ -125,17 +128,20 @@ def explain(kind, rows):
     x = np.nan_to_num(x)
     model = MODELS[kind]().fit(x[:1600], y[:1600])
     target = x[1600:1600 + rows]
+    names = [f'column {index}' for index in range(x.shape[1])]
     t = time.perf_counter()
     if kind == 'ridge':
-        explainer = shap.LinearExplainer(model, x[:100])
+        explainer = shap.LinearExplainer(model, x[:100], feature_names=names)
     elif kind == 'svr-rbf':
-        explainer = shap.PermutationExplainer(model.predict, x[:20], seed=SEED)
+        explainer = shap.PermutationExplainer(model.predict, x[:20], seed=SEED, feature_names=names)
     else:
-        explainer = shap.TreeExplainer(model)
+        explainer = shap.TreeExplainer(model, feature_names=names)
     values = explainer(target)
     elapsed = (time.perf_counter() - t) * 1000
     total = values.values.sum(axis=1) + np.ravel(values.base_values)
-    return {'explainMs': elapsed, 'additivityError': float(np.abs(total - model.predict(target)).max()),
+    return {'explainMs': elapsed, 'shape': list(values.values.shape), 'inputShape': list(target.shape),
+            'namesMatch': list(values.feature_names) == names, 'firstRow': values.values[0].tolist(), 'baseValue': float(np.ravel(values.base_values)[0]),
+            'additivityError': float(np.abs(total - model.predict(target)).max()),
             'metrics': {'meanAbs0': float(np.abs(values.values[:, 0]).mean()), 'meanAbs1': float(np.abs(values.values[:, 1]).mean())}}
 
 
