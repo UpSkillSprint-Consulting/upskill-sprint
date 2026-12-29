@@ -51,10 +51,13 @@ export async function checkCellEditing(browser,origin){
   assert.ok(says.x>=grid.x&&says.x+says.width<=grid.x+grid.width&&says.y+says.height<=grid.y+grid.height,'The reason can be read in full');
   await shot('reason');await page.keyboard.press('Escape');await focused(6,1);assert.equal(await note.isVisible(),false);
 
-  // A double-click on another cell saves the open one, and opens the other.
+  // A double-click on another cell saves the open one, and opens the other. The grid keeps its size meanwhile, or the
+  // second press on a low row would miss it.
+  await page.evaluate(()=>{window.__gridHeights=new Set();new ResizeObserver(([entry])=>window.__gridHeights.add(Math.round(entry.contentRect.height))).observe(document.querySelector('#pe-scroll'));});
   await page.keyboard.type('6.5');await cell(8,0).dblclick();
   await page.waitForFunction(()=>document.querySelector('.pp-cell-box').value==='H9'&&document.activeElement.classList.contains('pp-cell-box'));
   await text(6,1,'6.5');await saved();assert.equal(await box.isVisible(),true,'it stays open');await page.keyboard.press('Escape');
+  assert.equal(await page.evaluate(()=>window.__gridHeights.size),1,'saving a cell does not resize the grid');
 
   // Far down the sheet, an edit keeps its place, and Undo takes back one change.
   await page.locator('#pe-scroll').evaluate(item=>{item.scrollTop=200*32;});await cell(203,1).waitFor();await saved();

@@ -276,7 +276,7 @@ try{
    if(await anyway.count())await anyway.click();
    await page2.waitForFunction(()=>window.__openFileMessage,null,{timeout:20000}).catch(async error=>{throw Error(await message.textContent(),{cause:error});});
    assert.equal(await page2.evaluate(()=>window.__openFileMessage),'Imported 2 worksheets.');
-   assert.deepEqual(await page2.evaluate(()=>window.__revealed),Array(8).fill('pp-explorer'));
+   assert.deepEqual(await page2.evaluate(()=>window.__revealed),Array(8).fill('pe-scroll'));
    const fromExcel=await page2.evaluate(async()=>(await window.__datasetViews.api.list()).datasets
     .filter(d=>d.name.startsWith('multi.xlsx · ')).map(d=>d.source.sheet).sort());
    assert.deepEqual(fromExcel,["It's",'Sales Data']);
