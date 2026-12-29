@@ -179,6 +179,9 @@ const guideOpenGraph = [
   '<meta name="twitter:card" content="summary">'
 ].join('\n') + '\n';
 
+// JSON-LD for the public guide: BreadcrumbList + TechArticle (Dec 28 weekly audit).
+const guideJsonLd = '<script type="application/ld+json">\n' + "{\n  \"@context\": \"https://schema.org\",\n  \"@graph\": [\n    {\n      \"@type\": \"BreadcrumbList\",\n      \"itemListElement\": [\n        {\n          \"@type\": \"ListItem\",\n          \"position\": 1,\n          \"name\": \"Home\",\n          \"item\": \"https://upskillsprint.com/\"\n        },\n        {\n          \"@type\": \"ListItem\",\n          \"position\": 2,\n          \"name\": \"Engineering Tools\",\n          \"item\": \"https://upskillsprint.com/engineering-tools\"\n        },\n        {\n          \"@type\": \"ListItem\",\n          \"position\": 3,\n          \"name\": \"Material Specification Lookup Guide\",\n          \"item\": \"https://upskillsprint.com/engineering-tools/grade-specification-lookup/how-to-use/\"\n        }\n      ]\n    },\n    {\n      \"@type\": \"TechArticle\",\n      \"name\": \"Material Specification Lookup Guide\",\n      \"description\": \"Professional user guide for the Material Specification Lookup, Compliance Checker, calculators, and reverse lookup.\",\n      \"url\": \"https://upskillsprint.com/engineering-tools/grade-specification-lookup/how-to-use/\",\n      \"author\": {\n        \"@type\": \"Organization\",\n        \"name\": \"UpSkill Sprint Consulting\",\n        \"url\": \"https://upskillsprint.com/\"\n      },\n      \"publisher\": {\n        \"@type\": \"Organization\",\n        \"name\": \"UpSkill Sprint Consulting\",\n        \"url\": \"https://upskillsprint.com/\"\n      }\n    }\n  ]\n}" + '\n</script>\n';
+
 function prepareGuide(originalHtml, guideNotice) {
   let guide = renameTool(originalHtml)
     .replace('<title>How to Use — Material Specification Lookup</title>', '<title>Material Specification Lookup Guide | UpSkill Sprint</title>')
@@ -188,7 +191,7 @@ function prepareGuide(originalHtml, guideNotice) {
     .replaceAll('href="grade_spec_lookup.html"', 'href="../"')
     .replace('>← Back to Tool<', '>Back to Tool<')
     .replace('>↑</button>', '>Top</button>')
-    .replace('</head>', '<link rel="canonical" href="https://upskillsprint.com/engineering-tools/grade-specification-lookup/how-to-use/">\n' + guideOpenGraph + '<meta name="color-scheme" content="light dark">\n' + integrationHead + accountHead + guideSiteChrome + '\n</head>')
+    .replace('</head>', '<link rel="canonical" href="https://upskillsprint.com/engineering-tools/grade-specification-lookup/how-to-use/">\n' + guideOpenGraph + guideJsonLd + '<meta name="color-scheme" content="light dark">\n' + integrationHead + accountHead + guideSiteChrome + '\n</head>')
     .replace('<body>', '<body class="grade-spec-guide-page">\n' + siteHeader.replace('href="#app">Skip to Material Specification Lookup', 'href="#guideContent">Skip to the user guide'))
     .replace('</body>', backLink + '\n</body>');
 
