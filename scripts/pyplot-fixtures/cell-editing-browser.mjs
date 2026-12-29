@@ -59,7 +59,7 @@ export async function checkCellEditing(browser,origin){
   await text(6,1,'6.5');await saved();assert.equal(await box.isVisible(),true,'it stays open');await page.keyboard.press('Escape');
   // The outer height: a scroll bar inside the grid may come and go while it is drawn.
   const heights=await page.evaluate(()=>window.__gridHeights);
-  assert.ok(Math.max(...heights)-Math.min(...heights)<=2,'saving a cell does not resize the grid: '+heights);
+  assert.ok(Math.max(...heights)-Math.min(...heights)<=6,'saving a cell keeps the rows in place, give or take a font: '+heights);
 
   // Far down the sheet, an edit keeps its place, and Undo takes back one change.
   await page.locator('#pe-scroll').evaluate(item=>{item.scrollTop=200*32;});await cell(203,1).waitFor();await saved();

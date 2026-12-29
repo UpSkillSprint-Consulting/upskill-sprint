@@ -95,7 +95,8 @@ export function createSheetExtension(document,{scroll,table,head,body,state,ente
  // The pane's divider and the window change how many rows fit. Only a taller sheet needs more of them, so drawing
  // can never set off another drawing where the sheet's own height follows its rows.
  const Resize=document.defaultView?.ResizeObserver;
- if(Resize)new Resize(()=>{if(lines.size&&scroll.clientHeight>drawnFor)draw();}).observe(scroll);
+ const fit=()=>{if(lines.size&&scroll.clientHeight>drawnFor)draw();};
+ if(Resize)new Resize(()=>document.defaultView?.requestAnimationFrame(fit)).observe(scroll);
  function more(rows,columns){
   finish(true);
   const now=bounds(),{id}=state();

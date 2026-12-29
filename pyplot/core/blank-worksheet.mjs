@@ -105,7 +105,8 @@ export function createBlankWorksheet(document,{onUse=()=>{},onNote=()=>{},onComm
  // The pane's divider and the window change how many rows fit. Only a taller sheet needs more of them, so drawing
  // can never set off another drawing where the sheet's own height follows its rows.
  const Resize=document.defaultView?.ResizeObserver;
- if(Resize)new Resize(()=>{if(scroll.clientHeight>drawnFor)draw();}).observe(scroll);
+ const fit=()=>{if(scroll.clientHeight>drawnFor)draw();};
+ if(Resize)new Resize(()=>document.defaultView?.requestAnimationFrame(fit)).observe(scroll);
  function goTo(row,column){
   row=Math.max(0,Math.min(rowTotal,row));column=Math.max(0,Math.min(columns-1,column));
   if(!lines.has(row)){scroll.scrollTop=Math.max(0,row*ROW_HEIGHT-scroll.clientHeight/2);draw(row);}

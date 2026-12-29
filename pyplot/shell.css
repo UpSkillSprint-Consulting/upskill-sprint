@@ -43,7 +43,7 @@
   /* The line below the rows keeps its place, and the Cancel button that shows during a save sits on it. The rows must
      not change size as these come and go: a double-click on a low row would then land beside it. */
   .pp-shell-worksheet #pp-explorer { position: relative; }
-  .pp-shell-worksheet #pp-explorer > #pe-status { min-block-size: 24px; margin-block-end: 0; }
+  .pp-shell-worksheet #pp-explorer > #pe-status { min-block-size: 24px; margin-block-end: 0; line-height: 24px; }
   .pp-shell-worksheet #pp-explorer > .pp-explorer-controls:has(> #pe-cancel) { position: absolute; inset-block-end: 0; inset-inline-end: 0; margin: 0; }
   .pp-shell-worksheet #pp-explorer #pe-cancel { min-block-size: 24px; padding-block: 0; }
   /* With the worksheet tools open the pane scrolls, and the rows keep a useful height. */
