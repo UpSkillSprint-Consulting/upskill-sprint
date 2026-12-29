@@ -1,4 +1,5 @@
 import {createTestForm} from './t-test-form.mjs';
+import {doeDisplayText} from './doe-display.mjs';
 import {MIXTURE,MIXTURE_DRAFT,MIXTURE_NAME,MIXTURE_FAMILIES,MIXTURE_NAMES,MIXTURE_UNITS,
  mixtureRunCells,mixtureSchedule,mixtureWorksheet} from './doe-mixture-design.mjs';
 import {MIXTURE_MODELS,mixturePairs,normalizeMixtureOptions} from './doe-mixture.mjs';
@@ -47,7 +48,7 @@ function table(document,headers,rows){
  const wrapper=document.createElement('div');wrapper.className='pp-table-scroll';
  const body=document.createElement('table'),top=body.createTHead().insertRow(),group=body.createTBody();
  headers.forEach(title=>{const cell=document.createElement('th');cell.scope='col';cell.textContent=title;top.append(cell);});
- for(const values of rows){const row=group.insertRow();for(const value of values)row.insertCell().textContent=typeof value==='number'?String(Number(value.toPrecision(8))):value;}
+ for(const values of rows){const row=group.insertRow();for(const value of values)row.insertCell().textContent=doeDisplayText(value);}
  wrapper.append(body);return wrapper;
 }
 

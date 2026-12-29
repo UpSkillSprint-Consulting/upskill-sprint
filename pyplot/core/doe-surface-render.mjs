@@ -1,6 +1,7 @@
 import {escape} from './t-test-report.mjs';
 import {createPlotlyThemeTemplate} from './plotly-theme-adapter.mjs';
 import {plotlyBounds} from './chart-axis-bounds.mjs';
+import {DOE_TICK_FORMAT,doeNumberText} from './doe-display.mjs';
 
 function contour(grid,heights){
  const lines=[];
@@ -25,7 +26,7 @@ function contour(grid,heights){
    }
   }
   lines.push({type:'scatter',mode:'lines',x,y,showlegend:false,line:{color:'rgba(70,70,70,.6)',width:1},
-   hovertemplate:'Fitted level '+height.toPrecision(3)+'<extra></extra>'});
+   hovertemplate:'Fitted level '+doeNumberText(height)+'<extra></extra>'});
  }
  return lines;
 }
@@ -37,11 +38,11 @@ export function surfaceFigure(data,graph,width,height,spatial){
  const layout={template,width,height:height??Math.round(width*.63),showlegend:graph.legend,
   title:{text:escape(graph.title||(spatial?'Response surface':'Response surface contour'))},
   margin:{l:72,r:45,t:55,b:62},paper_bgcolor:template.layout.paper_bgcolor,plot_bgcolor:template.layout.plot_bgcolor};
- const axis=(label,bounds)=>({title:{text:escape(label)},showgrid:graph.grid,...plotlyBounds(bounds)});
+ const axis=(label,bounds)=>({title:{text:escape(label)},showgrid:graph.grid,tickformat:DOE_TICK_FORMAT,...plotlyBounds(bounds)});
  const xAxis=axis(graph.horizontalLabel||xName,graph.formatting?.axisBounds?.x);
  const yAxis=axis(graph.verticalLabel||yName,graph.formatting?.axisBounds?.y);
  const zAxis=axis(label,graph.formatting?.axisBounds?.value);
- const colorbar={title:{text:escape(label)},tickformat:'.2f'};
+ const colorbar={title:{text:escape(label)},tickformat:DOE_TICK_FORMAT};
  const traces=[];
  if(!grid?.range){
   layout.xaxis=xAxis;layout.yaxis=yAxis;

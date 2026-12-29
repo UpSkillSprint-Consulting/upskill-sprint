@@ -1,5 +1,6 @@
 import {createPlotlyThemeTemplate} from './plotly-theme-adapter.mjs';
-import {escape,numberText,renderTTest} from './t-test-report.mjs';
+import {escape,renderTTest} from './t-test-report.mjs';
+import {DOE_TICK_FORMAT,doeReportNumber as format,doeDisplayText} from './doe-display.mjs';
 import {plotlyBounds} from './chart-axis-bounds.mjs';
 import {barCsvCell} from './bar-chart-render.mjs';
 import {TAGUCHI_ARRAYS,TAGUCHI_NAME} from './doe-taguchi-design.mjs';
@@ -7,7 +8,6 @@ import {TAGUCHI_METRICS,TAGUCHI_REFERENCE,TAGUCHI_STATIC} from './doe-taguchi.mj
 
 const nameOf=new Map(TAGUCHI_METRICS);
 const mean=values=>values.length?values.reduce((sum,value)=>sum+value,0)/values.length:null;
-const format=value=>numberText(value,2);
 
 export function taguchiFigure({request,result},graph,width,height){
  const options=request.options,metric=options.metric,name=nameOf.get(metric),template=createPlotlyThemeTemplate(graph.presetId,graph.overrides);
@@ -15,15 +15,15 @@ export function taguchiFigure({request,result},graph,width,height){
   paper_bgcolor:template.layout.paper_bgcolor,plot_bgcolor:template.layout.plot_bgcolor,margin:{l:70,r:32,t:54,b:87}};
  const axes=(title,x,y)=>{
   layout.title={text:escape(graph.title||title)};
-  layout.xaxis={title:{text:escape(graph.horizontalLabel||x)},showgrid:graph.grid,...plotlyBounds(graph.formatting?.axisBounds?.x)};
-  layout.yaxis={title:{text:escape(graph.verticalLabel||y)},showgrid:graph.grid,...plotlyBounds(graph.formatting?.axisBounds?.y)};
+  layout.xaxis={title:{text:escape(graph.horizontalLabel||x)},showgrid:graph.grid,tickformat:DOE_TICK_FORMAT,...plotlyBounds(graph.formatting?.axisBounds?.x)};
+  layout.yaxis={title:{text:escape(graph.verticalLabel||y)},showgrid:graph.grid,tickformat:DOE_TICK_FORMAT,...plotlyBounds(graph.formatting?.axisBounds?.y)};
  };
  if(options.view==='interactions'){
   const [a,b]=options.pairs[options.interaction];axes('Taguchi interaction effects',result.names[a],name);
   layout.xaxis.type='category';
   result.levels[b].forEach((level,j)=>{
    const y=result.levels[a].map((_,i)=>mean(result.runs.filter(group=>group.indices[a]===i&&group.indices[b]===j&&group[metric]!==null).map(group=>group[metric])));
-   traces.push({type:'scatter',mode:'lines+markers',name:escape(result.names[b]+' = '+level),x:result.levels[a].map(value=>escape(value)),y,
+   traces.push({type:'scatter',mode:'lines+markers',name:escape(result.names[b]+' = '+doeDisplayText(level)),x:result.levels[a].map(value=>escape(value)),y,
     hovertemplate:'%{x}<br>%{y:.2f}<extra>%{fullData.name}</extra>'});
   });
  }else if(options.view==='residuals'){
@@ -47,10 +47,10 @@ export function taguchiFigure({request,result},graph,width,height){
   const ticks=[],labels=[];
   let offset=0;
   for(const row of result.tables[metric]){
-   const x=row.entries.map((entry,i)=>offset+i);ticks.push(...x);labels.push(...row.entries.map(entry=>escape(row.factor)+'<br>'+escape(entry.level)));
+   const x=row.entries.map((entry,i)=>offset+i);ticks.push(...x);labels.push(...row.entries.map(entry=>escape(row.factor)+'<br>'+escape(doeDisplayText(entry.level))));
    offset+=row.entries.length+1;
    traces.push({type:'scatter',mode:'lines+markers',name:escape(row.factor),x,y:row.entries.map(entry=>entry.value),
-    text:row.entries.map(entry=>escape(entry.level)),hovertemplate:'Level %{text}<br>%{y:.2f}<extra>%{fullData.name}</extra>'});
+    text:row.entries.map(entry=>escape(doeDisplayText(entry.level))),hovertemplate:'Level %{text}<br>%{y:.2f}<extra>%{fullData.name}</extra>'});
   }
   Object.assign(layout.xaxis,{tickmode:'array',tickvals:ticks,ticktext:labels});
  }
@@ -129,8 +129,8 @@ export function renderTaguchi(document,host,data,graph,onReady,onError,onRow,sto
  const method=[['Design',result.array??'Custom worksheet'],['Response',result.mode],['Worksheet version',request.source.version],
   ['S/N convention',options.mode==='static'?new Map(TAGUCHI_STATIC).get(options.sn):options.adjusted?'Adjusted slope² / MSE':'Slope² / MSE'],
   ...(options.mode==='dynamic'?[['Slope fit',new Map(TAGUCHI_REFERENCE).get(options.reference)]]:[]),
-  ['Prediction settings',result.names.map((name,i)=>name+' = '+result.settings[i]).join(' · ')],
-  ['Confidence level',options.confidence+'%'],...(result.confirmation?[['Independent confirmation measurements',result.confirmation.n]]:[])];
+  ['Prediction settings',result.names.map((name,i)=>name+' = '+doeDisplayText(result.settings[i])).join(' · ')],
+  ['Confidence level',doeDisplayText(options.confidence)+'%'],...(result.confirmation?[['Independent confirmation measurements',result.confirmation.n]]:[])];
  const view=renderTTest(document,host,report,graph,{
   name:TAGUCHI_NAME,figure:(width,height)=>taguchiFigure(data,graph,width,height),tables:{tables:display,method},columnOf:()=>request.source.columnId,
   limited:result.runs.length>100?'Showing the first 100 control runs. CSV includes every run.':options.view==='signal'&&result.runs.length>32?'Showing signal fits for the first 32 control runs.':null,

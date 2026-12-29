@@ -1,11 +1,12 @@
 import {createPlotlyThemeTemplate} from './plotly-theme-adapter.mjs';
-import {escape,numberText,renderTTest} from './t-test-report.mjs';
+import {escape,renderTTest} from './t-test-report.mjs';
+import {DOE_TICK_FORMAT,doeReportNumber} from './doe-display.mjs';
 import {plotlyBounds} from './chart-axis-bounds.mjs';
 import {barCsvCell} from './bar-chart-render.mjs';
 import {OPTIMIZER_NAME,OPTIMIZER_MODES} from './doe-optimizer.mjs';
 
 const goalNames=new Map(OPTIMIZER_MODES);
-const fmt=value=>typeof value==='number'?numberText(value,2):value??'—';
+const fmt=value=>typeof value==='number'?doeReportNumber(value):value??'—';
 const attr=value=>escape(value).replaceAll('"','&quot;');
 const boundText=(lower,upper)=>lower===null||upper===null?'—':fmt(lower)+' to '+fmt(upper);
 
@@ -16,17 +17,18 @@ export function optimizerFigure({request,result},graph,width,height){
   title:{text:escape(graph.title||'Response sensitivity')},paper_bgcolor:template.layout.paper_bgcolor,plot_bgcolor:template.layout.plot_bgcolor,
   margin:{l:78,r:32,t:52,b:92},legend:{orientation:'h',y:-.21},
   xaxis:{title:{text:escape(graph.horizontalLabel||field.name)},showgrid:graph.grid,
-   ...(categorical?{type:'category',categoryorder:'array',categoryarray:field.levels.map(escape)}:plotlyBounds(graph.formatting?.axisBounds?.x))},
-  yaxis:{title:{text:escape(graph.verticalLabel||'Desirability')},showgrid:graph.grid,...plotlyBounds(graph.formatting?.axisBounds?.y,[0,1])}};
+   ...(categorical?{type:'category',categoryorder:'array',categoryarray:field.levels.map(escape)}:{tickformat:DOE_TICK_FORMAT,...plotlyBounds(graph.formatting?.axisBounds?.x)})},
+  yaxis:{title:{text:escape(graph.verticalLabel||'Desirability')},showgrid:graph.grid,tickformat:DOE_TICK_FORMAT,...plotlyBounds(graph.formatting?.axisBounds?.y,[0,1])}};
  const path=result.sensitivity?.values??[];
  if(!path.length)layout.annotations=[{text:'No feasible settings for the selected scenario.',x:.5,y:.5,xref:'paper',yref:'paper',showarrow:false}];
  const x=path.map(row=>categorical?escape(row.value):row.value);
  const plot=(name,get,extra={})=>({type:'scatter',mode:'lines+markers',name:escape(name),x,
   y:path.map(entry=>entry.point?get(entry.point):null),connectgaps:false,...extra});
- const traces=[plot('Composite',row=>row.composite,{line:{width:3},hovertemplate:'%{x}<br>Composite %{y:.2f}<extra></extra>'}),
+ const hoverX=categorical?'%{x}':'%{x:.2~f}';
+ const traces=[plot('Composite',row=>row.composite,{line:{width:3},hovertemplate:hoverX+'<br>Composite %{y:.2f}<extra></extra>'}),
   ...result.responses.map((response,i)=>plot(response.name,row=>row.individual[i],{
    customdata:path.map(entry=>entry.point?.predictions[i].estimate??null),
-   hovertemplate:'%{x}<br>Desirability %{y:.2f}<br>Fitted response %{customdata:.2f}<extra>%{fullData.name}</extra>',
+   hovertemplate:hoverX+'<br>Desirability %{y:.2f}<br>Fitted response %{customdata:.2f}<extra>%{fullData.name}</extra>',
   }))];
  const chosen=result.selected?.settings[request.options.sensitivity];
  if(chosen!==undefined)layout.shapes=[{type:'line',x0:categorical?escape(chosen):chosen,x1:categorical?escape(chosen):chosen,

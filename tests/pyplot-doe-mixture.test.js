@@ -170,3 +170,38 @@ test('Degree-two extreme vertices recover Minitab edge midpoints and a four-comp
   assert.deepEqual(await restored('statisticalComputation',doc.request),fits[i]);
  }
 });
+
+test('DOE display rounding keeps the mixture fit and exported CSV at full precision',async()=>{
+ const {mixtureWorksheet}=await import('../pyplot/core/doe-mixture-design.mjs');
+ const {doeNumberText,doeReportNumber}=await import('../pyplot/core/doe-display.mjs');
+ const {mixtureCsv}=await import('../pyplot/core/doe-mixture-render.mjs');
+ const {createWorkerService}=await import('../pyplot/core/worker-service.mjs');
+ const components=[{name:'A',low:.12,high:.72},{name:'B',low:0,high:1}];
+ const input=mixtureWorksheet({...design,family:'extreme-vertices',components,regionCentroid:false});
+ const estimates=[4.12567891,7.87654321,1.123456789];
+ for(const row of input.rows){
+  const [a,b]=row.slice(7,9);
+  row[9]=estimates[0]*a+estimates[1]*b+estimates[2]*a*b;
+ }
+ const api=createWorkerService(),dataset=api('register',{input});
+ const ids=dataset.columns.map(column=>column.id);
+ const fit=await api('statisticalComputation',{
+  schemaVersion:1,methodVersion:1,method:'doe-mixture',
+  source:{datasetId:dataset.id,version:1,datasetSchemaVersion:dataset.schemaVersion,columnId:ids[9]},
+  options:{model:'quadratic',columnIds:[ids[9],ids[7],ids[8],ids[6],ids[3]],units:'proportion',
+   components:components.map((component,i)=>({...component,id:ids[i+7]})),totalColumnId:ids[6],
+   amountLevels:[1],fixedTotal:1,blockColumnId:ids[3],constraints:[],process:[]}
+ });
+ const midpoint=fit.result.residuals.find(row=>row.row===3);
+ assert.equal(midpoint.point[1],0.5800000000000001);
+ assert.equal(doeNumberText(midpoint.point[1]),'0.58');
+ near(midpoint.fit,input.rows[2][9],1e-12);
+ assert.equal(fit.result.coefficients.length,estimates.length);
+ const csv=mixtureCsv(fit).join('');
+ for(const [index,term] of fit.result.coefficients.entries()){
+  near(term.estimate,estimates[index],1e-10);
+  assert.notEqual(doeReportNumber(term.estimate),String(term.estimate));
+  assert.ok(csv.includes('"'+term.name+'",'+String(term.estimate)+','),term.name+' must export the full coefficient');
+ }
+ assert.ok(csv.includes('3,0.42,0.5800000000000001,1,1,'), 'CSV must export the full midpoint coordinates');
+});

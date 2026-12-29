@@ -14,6 +14,7 @@ import {worksheetPasteCells,worksheetClearCells} from './worksheet-paste.mjs';
 import {worksheetRange,worksheetClipboardText} from './worksheet-selection.mjs';
 import {worksheetSettings} from './worksheet-settings.mjs';
 import {registerWorkspaceSample} from './workspace-navigation.mjs';
+import {doeNumberText} from './doe-display.mjs';
 export {formatExplorerValue,parseExplorerEdit};
 
 const ROW_HEIGHT=32, STEP=EXPLORER_PAGE_ROWS-16;
@@ -32,6 +33,8 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
  // What is highlighted, by ID, so it survives scrolling, a rename or an edit: {mode:'cell'|'column'|'row',rowId,columnId}.
  let highlight=null,scrollAfterLoad=null,focusHeader=null,afterLoad=null,resume=false,longCell=null,columnNote='';
  const settings=worksheetSettings(document);
+ const displayCell=(value,type)=>typeof value==='number'&&!TEMPORAL_TYPES.includes(type)&&
+  (current?.source?.doe||current?.source?.factorialDefinition)?doeNumberText(value):formatExplorerValue(value,type);
  let visibleHeader=null;
  let requestedRow=null,runCommand=async()=>{};
  const copy=document.getElementById('pe-copy');
@@ -773,7 +776,7 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
    th.append(pick);tr.append(th);
    for(let i=0;i<row.values.length;i++){
     const c=row.values[i],col=page.columns[i];
-    const text=formatExplorerValue(c.value,col.storedType??col.type)+(c.truncated?'…':'');
+    const text=displayCell(c.value,col.storedType??col.type)+(c.truncated?'…':'');
     const td=node('td',text);td.title=text;td.setAttribute('aria-colindex',String(page.columnOffset+i+2));
     if(worksheet){td.dataset.align=cellAlignment(c.value,col.type);bindWorksheetCell(td,page,position,i);}
     if(c.value===null||c.value==='')td.classList.add('pe-empty-value');
@@ -941,7 +944,7 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
   save(place,value){
    const old=tile?.rows.find(row=>row.id===place.rowId)?.values[pointOf(place).column]?.value,type=place.column.storedType??place.column.type;
    store([{rowIndex:place.rowIndex,rowId:place.rowId,columnId:place.column.id,value}],
-    'Row '+(place.rowIndex+1)+', '+place.column.name.slice(0,60)+(old===undefined?' was changed':': '+[old,value].map(item=>formatExplorerValue(item,type).slice(0,40)).join(' → '))+'. Undo takes this back.');
+    'Row '+(place.rowIndex+1)+', '+place.column.name.slice(0,60)+(old===undefined?' was changed':': '+[old,value].map(item=>displayCell(item,type).slice(0,40)).join(' → '))+'. Undo takes this back.');
   }}):null;
  function store(edits,said){
   changes.push({id:current.id,edits,said});
@@ -951,8 +954,8 @@ export function createExplorerView({document,api,managed=false,onChanged=()=>{},
  // A change that still waits stays visible while the one before it is stored.
  function paint(){
   for(const {edits} of changes)for(const edit of edits){
-   const td=cellOf(pointOf(edit)),column=current?.columns.find(({id})=>id===edit.columnId);
-   if(td&&column){td.textContent=td.title=formatExplorerValue(edit.value,column.type);td.classList.toggle('pe-empty-value',edit.value===null);}
+   const point=pointOf(edit),td=cellOf(point),column=tile?.columns[point.column];
+   if(td&&column){td.textContent=td.title=displayCell(edit.value,column.storedType??column.type);td.classList.toggle('pe-empty-value',edit.value===null);}
   }
  }
  async function drain(){

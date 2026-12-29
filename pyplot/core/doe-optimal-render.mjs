@@ -1,11 +1,11 @@
 import {createPlotlyThemeTemplate} from './plotly-theme-adapter.mjs';
-import {escape,numberText,renderTTest} from './t-test-report.mjs';
+import {escape,renderTTest} from './t-test-report.mjs';
+import {DOE_TICK_FORMAT,doeReportNumber as format} from './doe-display.mjs';
 import {plotlyBounds} from './chart-axis-bounds.mjs';
 import {barCsvCell} from './bar-chart-render.mjs';
 import {OPTIMAL_NAME,OPTIMAL_CRITERIA,OPTIMAL_TASKS,OPTIMAL_MODELS} from './doe-optimal.mjs';
 
 const names=choices=>new Map(choices);
-const format=value=>numberText(value,2);
 const objectiveLabel=criterion=>criterion==='d-optimal'?'Log determinant of XᵀX':'Minimum squared distance';
 
 export function optimalFigure({request,result},graph,width,height){
@@ -15,7 +15,7 @@ export function optimalFigure({request,result},graph,width,height){
  const axis=(name,format,ordered)=>{
   const categorical=Boolean(ordered);
   return {title:{text:escape(name)},showgrid:graph.grid,...(categorical?
-   {type:'category',categoryorder:'array',categoryarray:ordered.map(value=>escape(value))}:plotlyBounds(format))};
+   {type:'category',categoryorder:'array',categoryarray:ordered.map(value=>escape(value))}:{tickformat:DOE_TICK_FORMAT,...plotlyBounds(format)})};
  };
  const bounds=graph.formatting?.axisBounds;
  if(options.display==='leverage'){
@@ -45,7 +45,7 @@ export function optimalFigure({request,result},graph,width,height){
   traces.push({type:'scatter',mode:'markers',name,x:values(x,xField),y:yField?values(y,yField):rows.map(row=>position.get(row.id)),
    marker:{symbol,size,opacity:name==='Unselected candidate'?.45:.9},customdata:rows.map(row=>row.row?[row.row]:null),
    text:rows.map(row=>escape(row.id+(row.row?' · worksheet row '+row.row:' · generated'))),
-   hovertemplate:'%{text}<br>%{x}<br>%{y}<extra>%{fullData.name}</extra>'});
+   hovertemplate:'%{text}<br>'+(xField.levels?'%{x}':'%{x:.2~f}')+'<br>'+(yField?.levels?'%{y}':'%{y:.2~f}')+'<extra>%{fullData.name}</extra>'});
  };
  trace(result.candidates.filter(row=>!row.selected),'Unselected candidate','circle-open',7);
  trace(result.schedule.filter(row=>['Audited','Added','Retained'].includes(row.disposition)),'Selected run','circle',10);

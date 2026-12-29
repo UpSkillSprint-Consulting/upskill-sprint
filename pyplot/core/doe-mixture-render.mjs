@@ -1,11 +1,11 @@
 import {createPlotlyThemeTemplate} from './plotly-theme-adapter.mjs';
 import {supportsWebGL} from './plotly-renderer.mjs';
-import {escape,numberText,renderTTest} from './t-test-report.mjs';
+import {escape,renderTTest} from './t-test-report.mjs';
+import {DOE_TICK_FORMAT,doeReportNumber as shown,doeDisplayText} from './doe-display.mjs';
 import {plotlyBounds} from './chart-axis-bounds.mjs';
 import {barCsvCell} from './bar-chart-render.mjs';
 import {fromMixtureProportions,MIXTURE_NAME} from './doe-mixture-design.mjs';
 
-const shown=value=>numberText(value,2);
 const pShown=value=>value!==null&&value<.005?'<0.01':shown(value);
 
 function contourLines(grid,min,max){
@@ -41,8 +41,8 @@ export function mixtureFigure({request,result},graph,width,height,spatial=false)
   paper_bgcolor:template.layout.paper_bgcolor,plot_bgcolor:template.layout.plot_bgcolor,showlegend:graph.legend,margin:{l:72,r:80,t:58,b:62}};
  const traces=[];
  const axes=(x,y)=>{
-  layout.xaxis={title:{text:escape(graph.horizontalLabel||x)},showgrid:graph.grid,...plotlyBounds(graph.formatting?.axisBounds?.x)};
-  layout.yaxis={title:{text:escape(graph.verticalLabel||y)},showgrid:graph.grid,...plotlyBounds(graph.formatting?.axisBounds?.y)};
+  layout.xaxis={title:{text:escape(graph.horizontalLabel||x)},showgrid:graph.grid,tickformat:DOE_TICK_FORMAT,...plotlyBounds(graph.formatting?.axisBounds?.x)};
+  layout.yaxis={title:{text:escape(graph.verticalLabel||y)},showgrid:graph.grid,tickformat:DOE_TICK_FORMAT,...plotlyBounds(graph.formatting?.axisBounds?.y)};
  };
  if(!slice){
   axes('Fitted '+result.response,'Residual');
@@ -61,7 +61,7 @@ export function mixtureFigure({request,result},graph,width,height,spatial=false)
  }
 
  const names=options.view.axes.map(index=>options.components[index].name);
- const colorbar={title:{text:escape(result.response)},tickformat:'.2f'};
+ const colorbar={title:{text:escape(result.response)},tickformat:DOE_TICK_FORMAT};
  const grid=slice.grid.flat().filter(point=>Number.isFinite(point.fit));
  if(!grid.length){
   axes('','');
@@ -74,7 +74,7 @@ export function mixtureFigure({request,result},graph,width,height,spatial=false)
   hovertemplate:'Worksheet row %{customdata[0]}<br>Observed %{customdata[1]:.2f}<extra></extra>'};
  if(spatial){
   layout.scene={xaxis:{title:{text:escape(names[0]+' / '+names[2])}},yaxis:{title:{text:escape(names[1])}},
-   zaxis:{title:{text:escape(result.response)},...plotlyBounds(graph.formatting?.axisBounds?.value)}};
+   zaxis:{title:{text:escape(result.response)},tickformat:DOE_TICK_FORMAT,...plotlyBounds(graph.formatting?.axisBounds?.value)}};
   traces.push({type:'surface',x:slice.grid.map(row=>row.map(point=>point.x)),y:slice.grid.map(row=>row.map(point=>point.y)),
    z:slice.grid.map(row=>row.map(point=>point.fit)),colorbar,connectgaps:false,hovertemplate:'Fitted %{z:.2f}<extra></extra>'},
    {...observations,z:slice.observations.map(row=>row.value)});
@@ -147,7 +147,7 @@ export function renderMixture(document,host,data,graph,onReady,onError,onRow){
  }
  const method=[
   ['Scheffé model',options.model],['Model basis',options.basis],['Worksheet version',request.source.version],
-  ['Confidence level',options.confidence+'%'],['R²',shown(result.rSquared===null?null:100*result.rSquared)+' %'],
+  ['Confidence level',doeDisplayText(options.confidence)+'%'],['R²',shown(result.rSquared===null?null:100*result.rSquared)+' %'],
   ['Reference (proportions)',result.reference.map(shown).join(' / ')],
   ...(options.view?[['Held settings',[['Total amount',options.view.amount],...result.processNames.map((name,i)=>[name,options.view.process[i]])]
    .map(([name,value])=>name+' = '+(typeof value==='number'?shown(value):value)).join(' · ')]]:[]),

@@ -146,5 +146,30 @@ export async function checkDoeMixture(browser,origin){
   const restoredEdges=coefficients.filter({hasText:'Component D'});
   await restoredEdges.waitFor();
   assert.equal(await restoredEdges.textContent(),edgeFit);
+
+  await command('Create Mixture Design');
+  await design.selectOption('extreme-vertices');
+  await setup.getByLabel('Worksheet units',{exact:true}).selectOption('proportion');
+  await setup.getByLabel('Total mixture amounts (separate with |)',{exact:true}).fill('1');
+  await setup.getByLabel('Number of components',{exact:true}).selectOption('2');
+  await setup.getByLabel('Component A lower proportion',{exact:true}).fill('0.12');
+  await setup.getByLabel('Component A upper proportion',{exact:true}).fill('0.72');
+  await setup.getByLabel('Component B lower proportion',{exact:true}).fill('0');
+  await setup.getByLabel('Component B upper proportion',{exact:true}).fill('1');
+  await setup.getByLabel('Experiment name',{exact:true}).fill('Two-component midpoint');
+  await centroid.uncheck();
+  await setup.getByRole('checkbox',{name:'Randomize within blocks',exact:true}).uncheck();
+  await setup.getByText('3 planned runs · 3 distinct blends',{exact:true}).waitFor();
+  await setup.getByRole('button',{name:'Create mixture worksheet',exact:true}).press('Enter');
+  await page.waitForFunction(()=>document.querySelector('.pp-worksheet-tab-item [aria-selected=true]')?.textContent==='Two-component midpoint'&&
+   document.getElementById('pe-caption')?.textContent.startsWith('Rows 1–3 of 3'));
+  const midpoint=ui.locator('#pe-body tr').filter({hasText:'Region centroid'}).locator('[data-pe-column="8"]');
+  await midpoint.waitFor();
+  assert.equal(await midpoint.textContent(),'0.58',await midpoint.locator('..').textContent());
+  assert.equal(await midpoint.getAttribute('title'),'0.58');
+  await midpoint.dblclick();
+  const cellEditor=ui.locator('.pp-cell-box');
+  assert.equal(await cellEditor.inputValue(),'0.5800000000000001');
+  await cellEditor.press('Escape');
  }finally{await page.close();}
 }
