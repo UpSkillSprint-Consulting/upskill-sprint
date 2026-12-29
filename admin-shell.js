@@ -129,8 +129,15 @@
     var inner = el('div', 'adm-header-inner');
 
     var brand = el('div', 'adm-brand');
-    var site = el('a', 'adm-brand-site', 'UpSkill Sprint');
+    var site = el('a', 'adm-brand-site');
     site.href = '/';
+    // The site's own wordmark. theme.js swaps it when the theme changes.
+    var logo = el('img', 'logo-wordmark'), dark = document.documentElement.getAttribute('data-theme') === 'dark';
+    logo.alt = 'UpSkill Sprint Consulting'; logo.width = 196; logo.height = 40;
+    logo.setAttribute('data-logo-light', '/assets/logo-wordmark.svg');
+    logo.setAttribute('data-logo-dark', '/assets/logo-wordmark-on-dark.svg');
+    logo.src = logo.getAttribute(dark ? 'data-logo-dark' : 'data-logo-light');
+    site.append(logo);
     var section = el('a', 'adm-brand-section', 'Admin');
     section.href = '/admin';
     section.setAttribute('aria-label', 'Admin overview');
@@ -139,6 +146,7 @@
     var menuButton = el('button', 'adm-menu-btn');
     menuButton.type = 'button';
     menuButton.id = 'adm-menu-btn';
+    menuButton.setAttribute('aria-label', 'Menu');  // the word itself is hidden on small phones
     menuButton.setAttribute('aria-expanded', 'false');
     menuButton.setAttribute('aria-controls', 'adm-tabs');
     menuButton.append(icon('menu'), el('span', 'adm-menu-label', 'Menu'));

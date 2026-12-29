@@ -138,9 +138,9 @@ test('the owner gets mount({page:"accounts", isOwner:true}) and the redesigned f
   assert.deepEqual(radios.map(r => r.value), ['registered', 'premium', 'special', 'administrator']);
   assert.equal(group.querySelectorAll('label .adm-help').length, 4, 'one-line explanation per level');
   assert.equal(radios.find(r => r.checked).value, 'premium');
-  assert.match(p.doc.getElementById('access-expiry-help').textContent, /Leave empty for no expiry\. Expired grants fall back to Registered\./);
+  assert.match(p.doc.getElementById('access-expiry-help').textContent, /After its end date an account falls back to Registered\./);
   assert.ok(p.doc.querySelector('.adm-summary #account-title'));
-  assert.equal(p.doc.querySelectorAll('#access-history.adm-timeline li time').length, 1);
+  assert.equal(p.doc.querySelectorAll('#access-history.adm-log li time').length, 1);
   assert.equal(p.doc.getElementById('access-history-empty').hidden, true);
   assert.ok(p.doc.getElementById('access-save').classList.contains('adm-btn--primary'));
   p.dom.window.close();

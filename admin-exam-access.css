@@ -1,10 +1,8 @@
-/* Page-specific extras for /admin-exam-access and /admin-tool-access.
-   The shared design system lives in /admin.css; this file only adds the
-   small layout details of the item cards built by admin-exam-access.js. */
-#exam-member-cards .adm-card { gap: 10px; padding: 16px 18px; }
-#exam-member-cards .adm-card-body strong { font-size: 16px; }
-#exam-member-cards .adm-card-body span { color: var(--ink-soft); font-size: 14px; }
-#exam-member-cards .adm-card-action { display: flex; flex-wrap: wrap; gap: 6px; }
-#exam-access-panel .adm-chip { margin: 0; }
-#exam-requests-table td:last-child { text-align: right; }
-@media (max-width: 639.98px) { #exam-requests-table td:last-child { text-align: left; } }
+/* Page-specific extras for /admin-exam-access, /admin-tool-access and /admin-pyplot-access.
+   The shared design system lives in /admin.css. */
+/* One thing to manage: on wide screens the decision is always open, so there is nothing to pick. */
+@media (min-width: 800px) { body[data-access-scope="pyplot"] #exam-items { display: none; } }
+.adm-people td:last-child { text-align: right; }
+.adm-people > .adm-filters > .adm-field { flex: 0 1 280px; }
+@media (max-width: 639.98px) { .adm-people td:last-child { text-align: left; } }
+@media (max-width: 479.98px) { .adm-people > .adm-filters > .adm-field { flex-basis: auto; } }

@@ -4,6 +4,7 @@ on:
     paths:
       - 'admin-access.*'
       - 'admin-shell.js'
+      - 'admin-people.js'
       - 'supabase/owner-access-admin.sql'
       - 'supabase/tests/owner-access-admin.sql'
       - 'tests/owner-admin.test.js'
@@ -17,5 +18,5 @@ jobs:
         with:
           node-version: '22'
       - run: npm ci
-      - run: node --check admin-access.js
+      - run: node --check admin-access.js && node --check admin-people.js
       - run: node --test tests/owner-admin.test.js tests/access-notice.test.js tests/premium-simulator-access.test.js
