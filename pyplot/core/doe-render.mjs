@@ -1,6 +1,7 @@
 import {barCsvCell} from './bar-chart-render.mjs';
 import {createPlotlyThemeTemplate} from './plotly-theme-adapter.mjs';
-import {escape,numberText,renderTTest} from './t-test-report.mjs';
+import {escape,renderTTest} from './t-test-report.mjs';
+import {DOE_TICK_FORMAT,doeReportNumber as shown,doeDisplayText} from './doe-display.mjs';
 import {FACTORIAL_NAME} from './doe-design.mjs';
 import {surfaceFigure} from './doe-surface-render.mjs';
 import {supportsWebGL} from './plotly-renderer.mjs';
@@ -10,7 +11,6 @@ import {FACTORIAL_DIAGNOSTICS} from './doe-factorial.mjs';
 import {createProbabilityModel,probabilityQuantile} from './probability-distributions.mjs';
 import {plotlyBounds} from './chart-axis-bounds.mjs';
 
-const shown=value=>numberText(value,2);
 const probability=value=>value!==null&&value<.005?'<0.01':shown(value);
 
 const normal=createProbabilityModel('normal',[0,1]);
@@ -20,7 +20,7 @@ function diagnosticPanels(data,colors){
  const {request,result}=data,[first,second]=colors,rows=[...result.residuals].sort((a,b)=>a.order-b.order);
  const scatter=(x,y,points=rows,mode='markers')=>({type:'scatter',mode,marker:{color:second},
   x:points.map(x),y:points.map(y),customdata:points.map(row=>[row.row]),
-  hovertemplate:'Worksheet row %{customdata[0]}<br>%{x}<br>%{y:.2f}<extra></extra>'});
+  hovertemplate:'Worksheet row %{customdata[0]}<br>'+(points.length&&typeof x(points[0])==='number'?'%{x:.2~f}':'%{x}')+'<br>%{y:.2~f}<extra></extra>'});
  const valid=rows.filter(row=>row.standardized!==null);
  const signed=result.coefficients.filter(item=>Number.isFinite(item.effect)&&Number.isFinite(item.t));
  const factorIndex=Math.max(0,request.options.factors.findIndex(({id})=>id===request.options.diagnosticFactor));
@@ -96,10 +96,10 @@ function figure(data,graph,width,height){
   const xDomain=[column/columns+gap/2,(column+1)/columns-gap/2];
   const yDomain=[1-(row+1)/rows+verticalGap/2,1-row/rows-verticalGap/2];
   layout['xaxis'+suffix]={domain:xDomain,anchor:y,title:{text:escape(axes[0])},showgrid:graph.grid,
-   ...(categories?{type:'category',categoryorder:'array',categoryarray:categories}:{}),
+   ...(categories?{type:'category',categoryorder:'array',categoryarray:categories}:{tickformat:DOE_TICK_FORMAT}),
    ...plotlyBounds(i===0?graph.formatting?.axisBounds?.value:i===1?graph.formatting?.axisBounds?.x:null)};
   layout['yaxis'+suffix]={domain:yDomain,anchor:x,title:{text:escape(i&&graph.verticalLabel&&axes[1]==='Residual'?graph.verticalLabel:axes[1])},
-   showgrid:i>0&&graph.grid,...plotlyBounds(i===1?graph.formatting?.axisBounds?.y:null)};
+   showgrid:i>0&&graph.grid,...(i===0?{}:{tickformat:DOE_TICK_FORMAT}),...plotlyBounds(i===1?graph.formatting?.axisBounds?.y:null)};
   layout.annotations.push({text:escape(name),showarrow:false,xref:'paper',yref:'paper',x:(xDomain[0]+xDomain[1])/2,
    y:yDomain[1],yanchor:'bottom',yshift:6,font:{size:12}});
   traces.push(...parts.map(part=>({...part,xaxis:x,yaxis:y})));
@@ -206,10 +206,10 @@ export function renderFactorial(document,host,data,graph,onReady,onError,onRow){
     'Definitive screening with coded linear and selected quadratic terms':result.responseSurface?
     'Second-order response surface with coded continuous factors and optional categorical contrasts':'Least squares with coded two-level factors'],
    ['Source',result.response+' · worksheet version '+request.source.version],...slice.notes,
-   ['Factor coding',result.factors.map(({name,levels})=>name+' ('+levels.join(', ')+')').join(' · ')],
+   ['Factor coding',result.factors.map(({name,levels})=>name+' ('+levels.map(doeDisplayText).join(', ')+')').join(' · ')],
    ...(result.responseSurface?[]:[['Fitted means','Factors and blocks are weighted equally.']]),
    ...(result.scenario?[['Prediction','Average across fitted blocks. Intervals assume independent errors with constant variance.']]:[]),
-   ['Confidence level',request.options.confidence+'%'],
+   ['Confidence level',doeDisplayText(request.options.confidence)+'%'],
    ['R²',result.rSquared===null?'—':shown(100*result.rSquared)+'%'],['Adjusted R²',result.adjustedRSquared===null?'—':shown(100*result.adjustedRSquared)+'%'],
    ['Predicted R²',result.predictedRSquared===null?'—':shown(100*result.predictedRSquared)+'%']]},
   advice:'Inspect the residuals for structure and unequal variation before interpreting the effects.',
@@ -254,7 +254,7 @@ function renderSplitPlot(document,host,data,graph,callbacks){
   checks:result.warning?[{ok:false,name:'Variance components',message:result.warning}]:[]}};
  return renderTTest(document,host,report,graph,{
   name:'Split-plot Analysis',figure:(width,height)=>figure(data,graph,width,height),tables:{tables,method:[
-   ['Model',SPLIT_PLOT_METHODS[result.method]],['Confidence level',request.options.confidence+'%'],
+   ['Model',SPLIT_PLOT_METHODS[result.method]],['Confidence level',doeDisplayText(request.options.confidence)+'%'],
    ['Worksheet version',request.source.version],
    ['Hard-to-change factors',request.options.splitPlot.hardFactors.map(index=>result.factors[index].name).join(', ')],
    ['Inference',result.method==='balanced'?'Whole-plot and subplot effects use their own residual mean square and degrees of freedom.':
@@ -273,7 +273,7 @@ function likelihoodPanel(result,color){
  return {name:'Observed versus fitted '+label,axes:['Fitted '+label,'Observed '+label],traces:[{
   type:'scatter',mode:'markers',x:result.diagnostics.map(row=>row.fit),y:result.diagnostics.map(row=>row.observed),
   customdata:result.diagnostics.map(row=>[row.row]),marker:{color},
-  hovertemplate:'Worksheet row %{customdata[0]}<br>Fitted %{x:.4g}<br>Observed %{y:.4g}<extra></extra>',
+  hovertemplate:'Worksheet row %{customdata[0]}<br>Fitted %{x:.2~f}<br>Observed %{y:.2~f}<extra></extra>',
  }]};
 }
 
@@ -322,7 +322,7 @@ function renderLikelihood(document,host,data,graph,callbacks){
  return renderTTest(document,host,report,graph,{
   name,figure:(width,height)=>figure(plots,graph,width,height),...slice.chart,
   tables:{tables,method:[['Model',dispersion?'Normal-theory likelihood for sample variances, with a log variance link':'Binomial likelihood with a logit link'],
-   ['Worksheet version',request.source.version],['Confidence level',request.options.confidence+'%'],...slice.notes,
+   ['Worksheet version',request.source.version],['Confidence level',doeDisplayText(request.options.confidence)+'%'],...slice.notes,
    ['Prediction',dispersion?'Fitted process SD and its confidence interval':'Estimated event probability and its confidence interval'],
    ['Block setting','Predictions use zero block contrast on the model scale.']]},
   advice:dispersion?'Measure the same response in each group under consistent conditions. Replicate mode pools rows at identical settings within a block.':

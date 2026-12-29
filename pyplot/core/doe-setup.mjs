@@ -7,6 +7,7 @@ import {isTMeasurement} from './two-sample-t.mjs';
 import {PB12_MAX_FACTORS,PB12_RUNS,plackettBurman12,screeningAliasCorrelations} from './doe-screening.mjs';
 
 import {compareScreeningDesigns,DEFAULT_DOE_PLANNING,screeningPower} from './doe-planning.mjs';
+import {doeDisplayText,doeNumberText} from './doe-display.mjs';
 
 const textNode=(document,tag,text)=>Object.assign(document.createElement(tag),{textContent:String(text)});
 function makeButton(document,label,action){
@@ -21,7 +22,7 @@ function reportTable(document,caption,headers,rows){
  for(const label of headers){const th=textNode(document,'th',label);th.scope='col';top.append(th);}
  for(const values of rows){
   const row=body.insertRow();
-  for(const value of values){const cell=row.insertCell();if(value instanceof document.defaultView.Node)cell.append(value);else cell.textContent=String(value);}
+  for(const value of values){const cell=row.insertCell();if(value instanceof document.defaultView.Node)cell.append(value);else cell.textContent=doeDisplayText(value);}
  }
  container.append(table);return container;
 }
@@ -236,7 +237,7 @@ export function createDoeDesignView(config){
      const cell=document.createElement('th');cell.scope='col';cell.textContent=name;head.append(cell);
     }
     for(const run of runs.slice(0,20)){
-     const row=body.insertRow();for(const value of [run.order,run.id,run.block,run.point,...(split?[run.wholePlot,run.subplot]:[]),...run.settings])row.insertCell().textContent=value;
+     const row=body.insertRow();for(const value of [run.order,run.id,run.block,run.point,...(split?[run.wholePlot,run.subplot]:[]),...run.settings])row.insertCell().textContent=doeDisplayText(value);
     }
     const note=document.createElement('p');note.textContent='Showing '+Math.min(20,runs.length)+' of '+runs.length+' planned runs.';
     previewBody.append(note,table);
@@ -244,7 +245,7 @@ export function createDoeDesignView(config){
      alias.blockAliases.map(({term,aliases})=>[term,aliases.map(item=>(item.sign<0?'−':'')+item.term).join(', ')])));
     if(ccd&&!prepared.inscribed&&prepared.alpha>1){
      const limits=prepared.factors.flatMap(({name,type},i)=>type==='continuous'?[[name,
-      Math.min(...runs.map(run=>run.settings[i])).toPrecision(6),Math.max(...runs.map(run=>run.settings[i])).toPrecision(6)]]:[]);
+      Math.min(...runs.map(run=>run.settings[i])),Math.max(...runs.map(run=>run.settings[i]))]]:[]);
      previewBody.append(textNode(document,'p','Axial settings extend beyond the entered factorial levels. Check these ranges before creating the worksheet.'),
       reportTable(document,'Physical ranges including axial points',['Factor','Minimum','Maximum'],limits));
     }
@@ -294,8 +295,8 @@ export function createDoeDesignView(config){
   objective.value=plan.planning?.objective??'screen';
   comparison.replaceChildren();refresh();
  }
- const percent=value=>value===null?'Unavailable':(100*value).toFixed(1)+'%';
- const shown=value=>value===null?'Unavailable':Number(value.toPrecision(4)).toString();
+ const percent=value=>value===null?'Unavailable':doeNumberText(100*value)+'%';
+ const shown=value=>value===null?'Unavailable':doeNumberText(value);
  const targetNote='Power uses a two-sided test of a linear effect, the least precise factor, and a model with all main effects, applicable replicate blocks, and Plackett–Burman curvature when center runs are included.';
  compare.addEventListener('click',()=>{
   if(!prepared)return;
@@ -677,7 +678,7 @@ export function createDoeFoldoverView(config,axial=false){
    status.textContent=result.original+' original runs retained · '+result.added+(axial?' new axial-stage runs':' new foldover runs');
    if(axial)report.replaceChildren(textNode(document,'p','Axial distance α '+result.alpha.toFixed(2)),
     ...(result.limits.length?[textNode(document,'p','Axial settings extend beyond the recorded factorial levels. Check the physical limits before proceeding.'),
-     reportTable(document,'Physical ranges for new axial settings',['Factor','Minimum','Maximum'],result.limits.map(row=>row.map(value=>typeof value==='number'?value.toPrecision(6):value)))]:[]),
+     reportTable(document,'Physical ranges for new axial settings',['Factor','Minimum','Maximum'],result.limits)]:[]),
     reportTable(document,'New axial-stage runs',result.columns,result.rows));
    else report.replaceChildren(textNode(document,'p','Largest absolute main effect to interaction correlation · Before '+result.before.toFixed(2)+
     ' · After '+result.after.toFixed(2)),reportTable(document,'New foldover runs',result.columns,result.rows));

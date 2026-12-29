@@ -1,4 +1,5 @@
 import {createTestForm} from './t-test-form.mjs';
+import {doeDisplayText} from './doe-display.mjs';
 import {isTMeasurement} from './two-sample-t.mjs';
 import {TAGUCHI,TAGUCHI_NAME,TAGUCHI_DRAFT,TAGUCHI_ARRAYS,TAGUCHI_HEADERS,TAGUCHI_VERSION,taguchiPairs,taguchiSchedule,taguchiWorksheet} from './doe-taguchi-design.mjs';
 import {TAGUCHI_STATIC,TAGUCHI_METRICS,TAGUCHI_REFERENCE,normalizeTaguchiOptions} from './doe-taguchi.mjs';
@@ -90,7 +91,7 @@ export function createTaguchiDesignView(config){
      reference:reference.value===''?null:reference.valueAsNumber}:null});
    prepared=plan.design;status.textContent=plan.runs.length+' measurement rows · '+innerArray.runs+' inner runs per replicate';
    if(preview.open)previewBody.textContent=plan.runs.slice(0,12).map(row=>row.id+' ['+[...row.factors,...row.noiseLevels,
-    ...(dynamic?[row.signal]:[])].join(', ')+']').join(' · ');
+    ...(dynamic?[row.signal]:[])].map(doeDisplayText).join(', ')+']').join(' · ');
   }catch(error){status.textContent=error.message;}
   run.disabled=!ready||!prepared;
  }
