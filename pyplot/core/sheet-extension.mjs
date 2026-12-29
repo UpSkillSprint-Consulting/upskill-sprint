@@ -90,6 +90,9 @@ export function createSheetExtension(document,{scroll,table,head,body,state,ente
   light();
  }
  scroll.addEventListener('scroll',()=>draw());
+ // The pane's divider and the window change how many rows fit.
+ const Resize=document.defaultView?.ResizeObserver;
+ if(Resize)new Resize(()=>{if(lines.size)draw();}).observe(scroll);
  function more(rows,columns){
   finish(true);
   const now=bounds(),{id}=state();

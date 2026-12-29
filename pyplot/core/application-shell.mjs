@@ -958,6 +958,12 @@ export function createApplicationShell(document) {
   const dimensions = node('span');
   const connection = node('details');
   connection.append(node('summary', 'Connection'), byId('pyplot-test-workspace'), byId('pyplot-workspace-status'));
+  // The site footer is hidden while the workspace is open, so its legal links are kept here.
+  const legal = node('p', null, 'pp-shell-legal');
+  for (const [text, href] of [['Privacy Policy', '/privacy'], ['Terms of Use', '/terms']]) {
+    const link = node('a', text); link.href = href; link.target = '_blank'; link.rel = 'noopener'; legal.append(link);
+  }
+  connection.append(legal);
   status.append(statusText, byId('pp-command-status'), byId('pp-operation-panel'), dimensions, connection);
   member.append(chrome, split, status, analysisDialogElement);
 
@@ -1270,6 +1276,7 @@ export function createApplicationShell(document) {
     show(state) {
       ready = state === 'ready';
       root.classList.toggle('pp-shell-ready', ready);
+      document.body?.classList.toggle('pp-workspace-open', ready);
       if (!ready) {
         recentCharts=[];
         navigatorSearch.value='';

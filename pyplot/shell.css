@@ -19,6 +19,30 @@
 }
 
 #pyplot-member [hidden] { display: none !important; }
+
+/* The open workspace is an app, not an article: the site footer goes, and on wider screens the workspace fills the
+   window with its status bar at the bottom edge. A window too short for that scrolls. Visitors keep the ordinary page. */
+@media screen {
+  body.pp-workspace-open > footer.site { display: none; }
+}
+@media screen and (min-width: 751px) {
+  body.pp-workspace-open { display: flex; flex-direction: column; height: 100dvh; }
+  body.pp-workspace-open > * { flex: none; }
+  body.pp-workspace-open > main { flex: 1 0 auto; display: flex; flex-direction: column; width: 100%; }
+  .pp-workspace-open #pyplot-member { flex: 1 0 auto; display: flex; flex-direction: column; }
+  .pp-workspace-open #pyplot-member > * { flex: none; }
+  .pp-workspace-open #pyplot-member > .pp-shell-split { flex: 1 0 460px; grid-template-rows: minmax(0, 1fr); block-size: 0; }
+  .pp-workspace-open .pp-shell-work { height: auto; min-height: 0; }
+  .pp-workspace-open .pp-shell-navigator { max-height: none; }
+
+  /* The rows take whatever height the worksheet pane has. */
+  .pp-shell-worksheet, .pp-shell-worksheet :is(#pp-explorer, #pe-work, .pp-blank-sheet) { display: flex; flex-direction: column; }
+  .pp-shell-worksheet > *, .pp-shell-worksheet #pp-explorer > *, .pp-shell-worksheet #pe-work > * { flex: none; }
+  .pp-shell-worksheet > :is(#pp-explorer, .pp-blank-sheet), .pp-shell-worksheet #pe-work { flex: 1 0 auto; }
+  .pp-shell-worksheet :is(#pe-scroll, .pp-blank-sheet .pp-table-scroll) { flex: 1 0 131px; block-size: 0; }
+  /* With the worksheet tools open the pane scrolls, and the rows keep a useful height. */
+  .pp-shell-worksheet #pp-worksheet-view-controls:not([hidden]) ~ #pe-scroll { flex-basis: 245px; }
+}
 #pyplot-member :focus-visible {
   outline: var(--pp-app-focus-width) solid var(--pp-app-focus);
   outline-offset: 2px;
@@ -453,7 +477,6 @@
 .pp-shell-worksheet :is(#pe-status, #pe-pin) { margin: var(--pp-app-space-1) 0; }
 .pp-shell-worksheet #pe-pin { overflow-wrap: anywhere; text-align: end; }
 .pp-shell-worksheet #pe-scroll { height: clamp(131px, calc(17dvh + 26px), 271px); }
-.pp-worksheet-only #pe-scroll { height: max(245px, calc(100dvh - 22rem)); }
 .pp-shell-worksheet { --pp-sheet-line: color-mix(in srgb, var(--pp-app-border) 45%, var(--pp-app-surface)); }
 .pp-shell-worksheet #pe-table { min-width: 0; }
 .pp-shell-worksheet #pe-table th { text-align: center; }
@@ -462,7 +485,6 @@
   .pp-results-height-default:not(.pp-worksheet-only):has(.pp-shell-welcome:not([hidden])) { --pp-results-height: 42% !important; }
   /* A result needs the height more than the worksheet does. */
   .pp-results-height-default:not(.pp-worksheet-only):has(.pp-shell-welcome[hidden]) { --pp-results-height: 78% !important; }
-  .pp-shell-work:not(.pp-worksheet-only):has(.pp-shell-welcome:not([hidden])) :is(#pe-scroll, .pp-blank-sheet .pp-table-scroll) { height: clamp(205px, 30dvh, 480px); }
 }
 .pp-shell-worksheet #pe-table :is(th, td) { border: solid var(--pp-sheet-line); border-width: 0 1px 1px 0; }
 .pp-worksheet-blank #pp-explorer { display: none; }
@@ -475,7 +497,6 @@
 .pp-blank-sheet .pp-blank-sheet-names > td[data-row] { text-align: center; font-weight: 700; }
 .pp-blank-sheet .pp-sheet-rename { block-size: 100%; margin: 0; border: 0; outline: 0; text-align: inherit; }
 .pp-blank-sheet .pp-table-scroll { height: clamp(205px, 26dvh, 420px); border-color: var(--pp-sheet-line); border-radius: 0; }
-.pp-worksheet-only .pp-blank-sheet .pp-table-scroll { height: max(245px, calc(100dvh - 22rem)); }
 .pp-blank-sheet table { width: max-content; table-layout: fixed; border-collapse: separate; border-spacing: 0; }
 .pp-blank-sheet :is(th, td) {
   box-sizing: border-box;
@@ -511,6 +532,7 @@
 .pp-shell-status p { margin: 0; }
 .pp-shell-status details[open] { flex: 0 0 100%; }
 .pp-shell-status #pp-operation-panel { display: flex; flex-wrap: wrap; gap: var(--pp-app-space-2); }
+.pp-shell-legal { display: flex; flex-wrap: wrap; gap: var(--pp-app-space-3); margin-block-start: var(--pp-app-space-1); }
 
 .pp-shell-dialog {
   box-sizing: border-box;

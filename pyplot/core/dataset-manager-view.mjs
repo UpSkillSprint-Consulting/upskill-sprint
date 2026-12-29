@@ -191,7 +191,8 @@ export function createDatasetManagerView({document,api,explorer,onWorkspaceChang
   }
   workspace=nextWorkspace;onWorkspaceChange(workspace);columns=paging.columns;history=paging.history;
   listRows();detail=value;detailRows();
-  if(focus)onReveal(document.getElementById(focus==='validation'?'pv-panel':'pp-explorer'));
+  // Opening a worksheet shows its rows. Revealing the whole explorer would open the worksheet tools as well.
+  if(focus)onReveal(document.getElementById(focus==='validation'?'pv-panel':'pe-scroll'));
   if(isDifferent){
    adopted={...pin,historical};explorer.adopt(dataset,{historical,focus});
   }else if(focus)document.getElementById(focus==='validation'?'pv-panel':'pp-explorer').focus();

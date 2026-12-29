@@ -100,6 +100,9 @@ export function createBlankWorksheet(document,{onUse=()=>{},onNote=()=>{},onComm
   showHighlight();
  }
  scroll.addEventListener('scroll',()=>draw());
+ // The pane's divider and the window change how many rows fit.
+ const Resize=document.defaultView?.ResizeObserver;
+ if(Resize)new Resize(()=>draw()).observe(scroll);
  function goTo(row,column){
   row=Math.max(0,Math.min(rowTotal,row));column=Math.max(0,Math.min(columns-1,column));
   if(!lines.has(row)){scroll.scrollTop=Math.max(0,row*ROW_HEIGHT-scroll.clientHeight/2);draw(row);}

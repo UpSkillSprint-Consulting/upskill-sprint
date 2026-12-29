@@ -293,7 +293,7 @@ export function createManagedDatasetViews({document,request,cloud,onOperationCha
   async revealImportedWorksheet(dataset){
    // The dataset manager already refreshes the active sheet after import.
    const target=document.getElementById('pp-explorer');
-   onReveal(target);
+   onReveal(document.getElementById('pe-scroll'));
    target.focus();
    // A type chosen while typing adds a version after the import. Open that one.
    if(dataset?.version>1)await Promise.race([new Promise(resolve=>setTimeout(resolve,3000)),
