@@ -19,6 +19,62 @@
   <link rel="stylesheet" href="/site-nav.css">
 <script src="/site-nav.js" defer></script>
 <script src="/site-sections.js"></script>
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+          {
+            "@type": "ListItem",
+            "position": 1,
+            "name": "Home",
+            "item": "https://upskillsprint.com/"
+          },
+          {
+            "@type": "ListItem",
+            "position": 2,
+            "name": "Lean Six Sigma, Quality & Data Training",
+            "item": "https://upskillsprint.com/services"
+          }
+        ]
+      },
+      {
+        "@type": "WebPage",
+        "name": "Lean Six Sigma, Quality & Data Training",
+        "description": "Corporate training, one-on-one coaching, consulting, and custom lessons in Lean Six Sigma, quality tools, and data analysis.",
+        "url": "https://upskillsprint.com/services",
+        "publisher": {
+          "@type": "Organization",
+          "name": "UpSkill Sprint Consulting",
+          "url": "https://upskillsprint.com/"
+        },
+        "mainEntity": {
+          "@id": "https://upskillsprint.com/services#services"
+        }
+      },
+      {
+        "@type": "Service",
+        "name": "Training, coaching, and consulting",
+        "description": "Corporate training, one-on-one coaching, consulting, and custom lessons in Lean Six Sigma, quality tools, and data analysis.",
+        "url": "https://upskillsprint.com/services",
+        "serviceType": [
+          "Corporate training",
+          "One-on-one coaching",
+          "Consulting support",
+          "Custom lessons"
+        ],
+        "provider": {
+          "@type": "Organization",
+          "name": "UpSkill Sprint Consulting",
+          "url": "https://upskillsprint.com/"
+        },
+        "@id": "https://upskillsprint.com/services#services"
+      }
+    ]
+  }
+  </script>
 </head>
 <body>
   <input type="checkbox" id="mnav-check" class="mnav-check" aria-hidden="true">

@@ -19,6 +19,41 @@
   <link rel="stylesheet" href="/site-nav.css">
 <script src="/site-nav.js" defer></script>
 <script src="/site-sections.js"></script>
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+          {
+            "@type": "ListItem",
+            "position": 1,
+            "name": "Home",
+            "item": "https://upskillsprint.com/"
+          },
+          {
+            "@type": "ListItem",
+            "position": 2,
+            "name": "Terms of Use",
+            "item": "https://upskillsprint.com/terms"
+          }
+        ]
+      },
+      {
+        "@type": "WebPage",
+        "name": "Terms of Use",
+        "description": "Read UpSkill Sprint Consulting's terms for lessons, tools and templates, including permitted use, content ownership and changes to these terms.",
+        "url": "https://upskillsprint.com/terms",
+        "publisher": {
+          "@type": "Organization",
+          "name": "UpSkill Sprint Consulting",
+          "url": "https://upskillsprint.com/"
+        }
+      }
+    ]
+  }
+  </script>
 </head>
 <body>
   <input type="checkbox" id="mnav-check" class="mnav-check" aria-hidden="true">

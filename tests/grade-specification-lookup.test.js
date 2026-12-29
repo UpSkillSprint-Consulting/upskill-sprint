@@ -709,7 +709,7 @@ test('generated guide provides landmarks, keyboard scroll regions and working gu
   window.print = () => { printed = true; };
   window.scrollTo = () => {};
   window.IntersectionObserver = class { observe() {} };
-  for (const script of window.document.querySelectorAll('script:not([src])')) window.eval(script.textContent);
+  for (const script of window.document.querySelectorAll('script:not([src]):not([type="application/ld+json"])')) window.eval(script.textContent);
   window.eval(readFileSync(join(repositoryRoot, 'site-sections.js'), 'utf8'));
   window.document.dispatchEvent(new window.Event('DOMContentLoaded'));
   const d = window.document;
