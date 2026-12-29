@@ -1,6 +1,6 @@
 // ML Studio interface prototype. It edits a pipeline and checks it. It never trains a model or shows a made-up result.
 import {LANES,ROLES,ROLES_BY_TYPE,SAMPLE,SCORES,SPLITS,SPLIT_LIMITS,STEPS,TASKS} from './catalog.mjs';
-import {addStep,changeStep,check,columnCounts,duplicateStep,finalTestStatus,findStep,fitCount,fromRecipe,initialState,moveStep,numberProblem,predictors,removeStep,resetStep,setRole,setTask,spendFinalTest,targetColumn,tasksFor,toRecipe,tuned,visible} from './model.mjs';
+import {addStep,changeStep,check,columnCounts,duplicateStep,finalTestStatus,findStep,fitCount,fromRecipe,initialState,moveStep,numberProblem,predictors,removeStep,resetStep,setRole,setTask,spendFinalTest,targetColumn,tasksFor,tidy,toRecipe,tuned,visible} from './model.mjs';
 
 const root=document.getElementById('ml-ux'),live=document.getElementById('ml-say'),narrow=matchMedia('(max-width:820px)');
 const SECTIONS=[['data','Data'],['validation','Validation'],['build','Build'],['run','Run'],['results','Results']];
@@ -29,11 +29,15 @@ function icon(name){
  path.setAttribute('d',ICONS[name]);svg.append(path);return svg;
 }
 /** A result belongs to the pipeline that made it. Any change marks it as out of date instead of altering it. */
-function outdate(){if(['partial','selected','used'].includes(view.phase))view.phase='stale';view.confirm=false;}
-function setPhase(phase){view.phase=phase;view.confirm=false;if(phase==='used')ledger=spendFinalTest(ledger,state);}
+function outdate(){
+ view.confirm=false;
+ if(finalTestStatus(ledger,state).status==='used')view.phase='used';
+ else if(['partial','selected','used'].includes(view.phase))view.phase='stale';
+}
+function setPhase(phase){view.phase=phase==='selected'&&finalTestStatus(ledger,state).status==='used'?'used':phase;view.confirm=false;if(phase==='used')ledger=spendFinalTest(ledger,state);}
 /** Applies an edit, keeps it for undo, redraws, and puts focus back where the person was working. */
 function edit(next,{message,focus}={}){
- if(next!==state){past.push(state);if(past.length>100)past.shift();future=[];state=next;outdate();}
+ if(next!==state){past.push(state);if(past.length>100)past.shift();future=[];state=tidy(next);outdate();}
  draw(focus);if(message)say(message);
 }
 function travel(from,to,message){if(!from.length)return;to.push(state);state=from.pop();outdate();if(!findStep(state,view.selected))view.selected=null;draw();say(message);}
@@ -193,22 +197,27 @@ function resultsSection(){
   :h('div',{class:'ml-two'},PLACES[view.result].map(text=>h('div',{class:'ml-place'},text)));
  return h('div',{class:'ml-stack'},h('div',{class:'ml-panel ml-row'},h('label',{class:'ml-row'},'Example state',select('phase',phase,phases,value=>{setPhase(value);draw('phase');})),h('span',{class:'ml-muted'},note),
    phase==='running'&&h('button',{type:'button','data-key':'cancel',onclick:()=>{setPhase('partial');draw('phase');say('Example: stopped early.');}},'Stop')),
-  !['none','running'].includes(phase)&&final,
+  (ledger.length>0||!['none','running'].includes(phase))&&final,
   h('div',{class:'ml-results'},h('nav',{'aria-label':'Result sections'},h('ul',{class:'ml-side'},RESULT_SECTIONS.map(name=>h('li',{},h('button',{type:'button','data-key':'result-'+name,'aria-current':view.result===name?'true':undefined,onclick:()=>{view.result=name;draw('result-'+name);}},name))))),
    h('div',{class:'ml-panel ml-stack'},h('h2',{},view.result),body)));
+}
+async function copyRecipe(){
+ const text=JSON.stringify(toRecipe(state),null,1);
+ try{await navigator.clipboard.writeText(text);say('Recipe copied.');}
+ catch{root.querySelector('[data-key=recipe]').select();say('The recipe is selected. Copy it with your keyboard.');}
 }
 function reproducibility(){
  return h('div',{class:'ml-stack'},h('label',{class:'ml-field'},'Recipe',h('textarea',{'data-key':'recipe',spellcheck:'false','aria-describedby':'recipe-error'},JSON.stringify(toRecipe(state),null,1))),
   h('p',{id:'recipe-error',role:'alert'}),h('div',{class:'ml-row'},h('button',{type:'button','data-key':'recipe-open',onclick:()=>{
    try{const next=fromRecipe(root.querySelector('[data-key=recipe]').value);view.selected=null;edit(next,{message:'Recipe opened.',focus:'recipe-open'});}
-   catch(error){root.querySelector('#recipe-error').textContent=error.message;}}},'Open this recipe'),h('span',{class:'ml-muted'},'Paste a saved recipe over the text to open it.')));
+   catch(error){root.querySelector('#recipe-error').textContent=error.message;}}},'Open this recipe'),h('button',{type:'button','data-key':'recipe-copy',onclick:copyRecipe},'Copy recipe'),h('span',{class:'ml-muted'},'Paste a saved recipe over the text to open it. Final tests already used stay on record.')));
 }
 function draw(focus){
  const before=document.activeElement?.dataset?.key,problems=check(state);
  const count=section=>problems.filter(problem=>problem.section===section&&problem.level==='error').length;
  const dark=document.documentElement.dataset.theme==='dark';
  root.replaceChildren(
-  h('div',{class:'ml-row ml-head'},h('div',{},h('h1',{},'ML Studio'),h('p',{class:'ml-muted'},'Prototype with made-up data. No model is trained.')),
+  h('div',{class:'ml-row ml-head'},h('div',{},h('h1',{},'ML Studio'),h('p',{class:'ml-muted'},'Prototype with made-up data. No model is trained, and every result shown is an example state.')),
    h('div',{class:'ml-row'},h('button',{type:'button','data-key':'undo',disabled:!past.length,onclick:undo},'Undo'),h('button',{type:'button','data-key':'redo',disabled:!future.length,onclick:redo},'Redo'),
     h('button',{type:'button','data-key':'theme',onclick:()=>{document.documentElement.dataset.theme=dark?'light':'dark';draw('theme');}},dark?'Light':'Dark'))),
   h('nav',{'aria-label':'Experiment sections'},h('ul',{class:'ml-steps'},SECTIONS.map(([id,label])=>h('li',{},h('button',{type:'button','data-key':'section-'+id,'aria-current':view.section===id?'step':undefined,onclick:()=>go(id)},label,count(id)>0&&h('span',{class:'ml-count'},String(count(id)),h('span',{class:'ml-hidden'},' to fix'))))))),

@@ -99,7 +99,8 @@ export function columnCounts(state){
  const {numeric,category}=predictors(state),counts={};
  let numbers=numeric.length,categories=category.length;
  for(const step of state.lanes.numeric){
-  if(step.type==='polynomial'){
+  // A power outside its limits is reported by check(). Counting with it could take forever.
+  if(step.type==='polynomial'&&!numberProblem(STEPS.polynomial.fields[0],step.settings.degree)){
    const {degree,interactionOnly}=step.settings;
    numbers=interactionOnly?Array.from({length:degree},(_,i)=>choose(numbers,i+1)).reduce((a,b)=>a+b,0):choose(numbers+degree,degree)-1;
   }
@@ -111,10 +112,24 @@ export function columnCounts(state){
   counts[step.id]=categories;
  }
  let width=numbers+categories;counts.combined=width;
- for(const step of state.lanes.features){const key=STEPS[step.type].width;if(key)width=Math.min(width,step.settings[key]);counts[step.id]=width;}
+ for(const step of state.lanes.features){const key=STEPS[step.type].width;if(key&&step.settings[key]>=1)width=Math.min(width,Math.floor(step.settings[key]));counts[step.id]=width;}
  counts.final=width;return counts;
 }
 const plural=(count,word)=>count+' '+word+(count===1?'':'s');
+/** Puts a bad value back to its default once its box is no longer on screen. A person could not see it to correct it,
+ *  and every number, shown or not, must be valid before a run or in a recipe. */
+export function tidy(state){
+ const next=copy(state),tuning=next.search.mode==='tune';
+ if(!SPLITS[next.split.method].time&&numberProblem(SPLIT_LIMITS.gap,next.split.gap))next.split.gap=0;
+ if(!tuning&&numberProblem(CANDIDATE_LIMITS,next.search.candidates))next.search.candidates=20;
+ for(const step of LANE_IDS.flatMap(lane=>next.lanes[lane]))for(const field of STEPS[step.type].fields){
+  if(field.type!=='number')continue;
+  const range=step.tune[field.key];
+  if(range&&!tuning&&rangeProblem(field,range))delete step.tune[field.key];
+  if((!visible(field,step)||tuning&&range)&&numberProblem(field,step.settings[field.key]))step.settings[field.key]=field.value;
+ }
+ return next;
+}
 /** Returns problems with a plain message, the section to fix it in and, where there is one, the step. */
 export function check(state){
  const problems=[],add=(level,section,message,step)=>problems.push({level,section,message,...(step?{step}:{})});
@@ -131,8 +146,10 @@ export function check(state){
  if(split.task&&split.task!==kind)add('error','validation',`“${split.name}” needs a class target.`);
  if(!split.groups&&group)add('warning','validation',`Rows with the same ${group.name} can land in both training and test. Scores will look better than they should.`);
  if(!split.time&&time)add('warning','validation',`Rows are not kept in ${time.name} order, so the model can learn from later rows. If you will predict future rows, pick a time order split.`);
- for(const [key,limits] of Object.entries(SPLIT_LIMITS)){const problem=(key!=='gap'||split.time)&&numberProblem(limits,state.split[key]);if(problem)add('error','validation',problem);}
+ for(const [key,limits] of Object.entries(SPLIT_LIMITS)){const problem=numberProblem(limits,state.split[key]);if(problem)add('error','validation',problem);}
 
+ if(!numeric.length&&state.lanes.numeric.length)add('warning','build','No numeric predictors are chosen, so the numeric steps do nothing.');
+ if(!category.length&&state.lanes.category.length)add('warning','build','No category predictors are chosen, so the category steps do nothing.');
  let numbersComplete=!numeric.some(column=>column.missing),scaled=false;
  for(const step of state.lanes.numeric){
   const rule=STEPS[step.type];
@@ -168,14 +185,14 @@ export function check(state){
   if(rule.noProbability&&state.score==='log-loss')add('error','validation',`${rule.name} gives no class chances, so log loss cannot compare it. Pick another measure.`);
  }
  for(const lane of LANE_IDS)for(const step of state.lanes[lane])for(const field of STEPS[step.type].fields){
-  if(field.type!=='number'||!visible(field,step))continue;
-  const range=state.search.mode==='tune'?step.tune[field.key]:null,problem=range?rangeProblem(field,range):numberProblem(field,step.settings[field.key]);
+  if(field.type!=='number')continue;
+  const range=step.tune[field.key],problem=numberProblem(field,step.settings[field.key])??(range?rangeProblem(field,range):null);
   if(problem)add('error','build',problem,step.id);
  }
  if(state.search.mode==='tune'){
   if(!tuned(state).length)add('error','run','Choose at least one setting to tune, or run with fixed settings.');
-  const problem=numberProblem(CANDIDATE_LIMITS,state.search.candidates);if(problem)add('error','run',problem);
  }
+ const amount=numberProblem(CANDIDATE_LIMITS,state.search.candidates);if(amount)add('error','run',amount);
  return problems;
 }
 export const visible=(field,step)=>!field.when||Object.entries(field.when).every(([key,value])=>step.settings[key]===value);
@@ -190,7 +207,7 @@ export function fitCount(state){
 /** The final test is spent once. Later experiments on the same worksheet are told so, whatever was edited or undone since. */
 export function spendFinalTest(ledger,state){
  const recipe=JSON.stringify(toRecipe(state));
- return ledger.some(entry=>entry.recipe===recipe)?ledger:[...ledger,{experiment:ledger.length+1,recipe,rows:heldBackRows(state)}];
+ return ledger.some(entry=>entry.recipe===recipe)?ledger:[...ledger,Object.freeze({experiment:ledger.length+1,recipe,rows:heldBackRows(state)})];
 }
 const heldBackRows=state=>JSON.stringify([SPLITS[state.split.method].groups?withRole(state,'group')[0]?.id:null,SPLITS[state.split.method].time?withRole(state,'time')[0]?.id:null,state.split.method,state.split.testPercent,state.split.seed]);
 export function finalTestStatus(ledger,state){
@@ -238,6 +255,7 @@ export function fromRecipe(text){
    only(step,['id','type','settings','tune'],'A step');
    if(!Object.hasOwn(STEPS,step.type))refuse('Unknown step: '+step.type+'.');
    const rule=STEPS[step.type],match=/^step-([1-9]\d{0,5})$/.exec(step.id);
+   if(rule.tasks&&!rule.tasks.includes(input.task))refuse(`${rule.name} cannot predict this kind of target.`);
    if(rule.lane!==lane)refuse(`${rule.name} cannot be used with ${LANES[lane].title.toLowerCase()}.`);
    if(!match||seen.has(step.id))refuse('Two steps share a label, or a label is not valid.');
    seen.add(step.id);highest=Math.max(highest,Number(match[1]));

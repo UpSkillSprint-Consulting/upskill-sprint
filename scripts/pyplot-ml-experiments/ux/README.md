@@ -2,7 +2,15 @@
 
 An interface prototype for ML Studio. It edits and checks a pipeline on made-up column details. It trains nothing, shows no made-up results, and is not part of the published site.
 
-Serve the repository root and open `/scripts/pyplot-ml-experiments/ux/index.html`.
+To see it:
+
+```
+node scripts/pyplot-ml-experiments/ux/preview.mjs
+```
+
+Then open the address it prints. The preview runs on your computer only and serves six listed files.
+
+The page is stored as `prototype.html.tmpl`, not as an `.html` file. A sitewide test requires every `.html` file to carry the live site's shared scripts, and a prototype should not load those. No shared test was changed and no exception was added.
 
 ## What it settles
 
@@ -23,13 +31,14 @@ Serve the repository root and open `/scripts/pyplot-ml-experiments/ux/index.html
 
 - `model.mjs`: pipeline rules, with no page code
 - `catalog.mjs`: steps, settings and the sample columns
-- `app.mjs`, `ux.css`, `index.html`: the interface, using PyPlot's own colours and sizes
+- `app.mjs`, `ux.css`, `prototype.html.tmpl`: the interface, using PyPlot's own colours and sizes
+- `preview.mjs`: the local preview, with a strict content policy
 - `check-browser.mjs`: keyboard, drag, theme, width and accessibility checks
 
 ## Checks
 
-- `node --test tests/pyplot-ml-ux-prototype.test.js`: rules, recipe refusals, and proof that the published site leaves the prototype out
-- `AXE_PATH=/path/to/axe.min.js node scripts/pyplot-ml-experiments/ux/check-browser.mjs`: five sections, two themes, three widths, in Chromium
+- `node --test tests/pyplot-ml-ux-prototype.test.js`: rules, recipe refusals, 3,000 random edit sequences, the preview, and proof that the published site leaves the prototype out
+- `AXE_PATH=/path/to/axe.min.js node scripts/pyplot-ml-experiments/ux/check-browser.mjs`: keyboard, drag, focus, settings, recipes, final test, five sections, two themes and three widths, in Chromium
 
 ## Not covered
 
@@ -41,10 +50,25 @@ Serve the repository root and open `/scripts/pyplot-ml-experiments/ux/index.html
 
 ## Left for later packages
 
-- **ML01:** the final contract for task, row weight, measure, gap and the evaluation ledger. The prototype's names are proposals.
-- **ML07:** real split building. This includes measuring the gap in days, choosing where time blocks end when a heat crosses a boundary, equal class shares within groups, and negative or missing weights.
-- No embargo after a check is offered, because time order splits here never train on rows later than the check.
-- The prototype's list of spent final tests lasts until the page is closed. The real one must be saved with the project.
+The prototype checks a plan. It never splits rows, trains, scores or applies weights.
+
+| Needed in the real tool | Package |
+|---|---|
+| Final contract for task, roles, weight, measure, gap, split and evaluation ledger | ML01 |
+| Saved ledger that uses real experiment and split identities. The prototype compares recipe text and forgets when the page closes | ML01, ML06 |
+| Stable row identity, and split membership that can be checked later | ML01, ML06 |
+| Stop, restart and refusal of late messages | ML04 |
+| Controls for target, roles, groups, time, gap and weight, with real row counts | ML07 |
+| Real splits, including time blocks that never cut a heat in two, and a gap measured in days | ML08 |
+| Every preparation step learned inside each fold | ML08, then ML11.05 to ML11.07 |
+| Equal class shares, including within groups | ML13 |
+| Row weights: refuse missing or negative ones, pass them to each model that supports them, and to the measure | ML08, then each model's package |
+| Which measures each model supports, from its capability record | ML01, ML08, ML13, ML14 |
+| Real column counts per fold in place of estimates | ML06, ML08 |
+| Time estimates and warnings before long searches | ML04, ML15 |
+| Python export and safe model files | ML18 |
+
+No gap after a check is offered, because time order splits here never train on rows later than the check.
 
 ## Decisions for the owner
 

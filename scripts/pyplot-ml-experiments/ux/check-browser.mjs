@@ -2,27 +2,20 @@
 // Set AXE_PATH to axe.min.js to include the accessibility scan.
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {createServer} from 'node:http';
-import {extname,join} from 'node:path';
-import {fileURLToPath} from 'node:url';
+import {join} from 'node:path';
 import {chromium} from 'playwright';
+import {startPreview} from './preview.mjs';
 
-const root=fileURLToPath(new URL('../../../',import.meta.url)),shots=process.argv[2];
-const types={'.html':'text/html','.css':'text/css','.mjs':'text/javascript'};
-const server=createServer(async(request,response)=>{
- const path=new URL(request.url,'http://localhost').pathname;
- if(!/^\/(?:scripts\/pyplot-ml-experiments\/ux\/[\w.-]+|pyplot\/application\.css)$/.test(path))return response.writeHead(404).end();
- try{const body=await readFile(join(root,path));response.writeHead(200,{'Content-Type':types[extname(path)]??'text/plain'}).end(body);}catch{response.writeHead(404).end();}
-});
-await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
-const origin='http://127.0.0.1:'+server.address().port,browser=await chromium.launch(process.env.PYPLOT_CHROMIUM_CHANNEL?{channel:process.env.PYPLOT_CHROMIUM_CHANNEL}:{});
+const shots=process.argv[2],preview=await startPreview(),origin=new URL(preview.url).origin;
+const browser=await chromium.launch(process.env.PYPLOT_CHROMIUM_CHANNEL?{channel:process.env.PYPLOT_CHROMIUM_CHANNEL}:{});
 const axe=process.env.AXE_PATH?await readFile(process.env.AXE_PATH,'utf8'):null;
 const errors=[];
 async function open(width,height,options={}){
  const page=await browser.newPage({viewport:{width,height},...options});
+ page.on('console',message=>{if(message.type()==='error')errors.push(message.text());});
  page.on('pageerror',error=>errors.push(error.message));
  page.on('request',request=>{if(!request.url().startsWith(origin))errors.push('Outside request: '+request.url());});
- await page.goto(origin+'/scripts/pyplot-ml-experiments/ux/index.html');await page.locator('.ml-lanes').waitFor();return page;
+ await page.goto(preview.url);await page.locator('.ml-lanes').waitFor();return page;
 }
 const names=(page,lane)=>page.locator(`[data-lane=${lane}] .ml-open strong`).allTextContents();
 const focused=page=>page.evaluate(()=>document.activeElement?.dataset.key);
@@ -51,6 +44,21 @@ try{
  assert.deepEqual(await names(page,'category'),['Fill missing categories','One column per category']);
  assert.equal(await page.locator('.ml-dragging,[data-drop],.ml-refuse').count(),0);
  await page.close();
+ // Settings: duplicate, edit, a bad value, reset and close, with focus kept.
+ const set=await open(1280,900);
+ await set.locator('[data-key=add-numeric]').selectOption('polynomial');await set.locator('[data-key=put-numeric]').click();
+ const id=(await focused(set)).slice(5);
+ await set.locator('[data-key=set-degree]').fill('2.5');await set.keyboard.press('Tab');
+ assert.ok(await set.getByText('Fix: Highest power must be a whole number').isVisible());
+ await set.locator(`[data-key=copy-${id}]`).focus();await set.keyboard.press('Enter');
+ assert.equal(await set.getByText('Fix: Highest power must be a whole number').count(),2);
+ assert.ok((await focused(set)).startsWith('open-')&&await focused(set)!=='open-'+id);
+ await set.keyboard.press('Delete');await set.locator(`[data-key=open-${id}]`).focus();
+ if(!await set.locator('[data-key=reset]').count())await set.keyboard.press('Enter');
+ await set.locator('[data-key=reset]').focus();await set.keyboard.press('Enter');
+ assert.equal(await set.getByText('Highest power must be').count(),0);assert.equal(await focused(set),'reset');
+ await set.locator('[data-key=close]').focus();await set.keyboard.press('Enter');assert.equal(await focused(set),'open-'+id);
+ await set.close();
  // Problems lead back to the step that needs fixing.
  const fix=await open(1280,900);
  await fix.locator('[data-lane=category] [aria-label="Remove One column per category"]').click();
@@ -66,6 +74,18 @@ try{
  await test.locator('[data-key=section-results]').click();
  assert.equal(await test.locator('[data-key=phase]').inputValue(),'stale');assert.ok(await test.getByText('experiment 1 already used these held-back rows').isVisible());
  await test.locator('[data-key=undo]').click();assert.ok(await test.getByText('Experiment 1 already used its final test').isVisible());
+ assert.equal(await test.locator('[data-key=phase]').inputValue(),'used');
+ await test.locator('[data-key=phase]').selectOption('selected');
+ assert.equal(await test.locator('[data-key=phase]').inputValue(),'used','A used final test must not look unused');
+ await test.locator('[data-key=redo]').click();assert.ok(await test.getByText('Final tests used: experiment 1').isVisible());
+ // Opening a recipe refuses bad ones, keeps the record of used tests, and gives back what was saved.
+ await test.locator('[data-key=result-Reproducibility]').click();
+ const recipe=test.locator('[data-key=recipe]'),saved=await recipe.inputValue();
+ await recipe.fill(saved.replace('"folds": 5','"folds": 2.5'));await test.locator('[data-key=recipe-open]').click();
+ assert.ok(await test.getByText('Folds must be a whole number').isVisible());
+ await recipe.fill(saved.replace('"seed": 1','"seed": 42'));await test.locator('[data-key=recipe-open]').click();
+ assert.match(await recipe.inputValue(),/"seed": 42/);assert.ok(await test.getByText('Final tests used: experiment 1').isVisible());
+ for(const phase of ['none','running','failed']){await test.locator('[data-key=phase]').selectOption(phase);assert.ok(await test.getByText('Final tests used: experiment 1').isVisible());}
  await test.close();
  // Every section, both themes, three widths.
  for(const [width,height,name] of [[1280,900,'desktop'],[390,844,'phone'],[320,700,'small']]){
@@ -92,4 +112,4 @@ try{
  }
  assert.deepEqual(errors,[]);
  console.log('Prototype browser checks passed'+(axe?', including the accessibility scan.':'. The accessibility scan was skipped.'));
-}finally{await browser.close();server.close();}
+}finally{await browser.close();await preview.close();}
