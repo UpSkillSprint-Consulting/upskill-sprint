@@ -1561,6 +1561,33 @@
       "evidence": [
         "architecture"
       ]
+    },
+    {
+      "id": "stat.ml-studio",
+      "phase": "9",
+      "family": "machine-learning",
+      "method": "prediction.supervised.pipeline",
+      "configurationVersion": 1,
+      "entry": "proposed ML Studio capability (not a registered runtime command)",
+      "roles": "Typed target and predictors; optional group, time, identifier, weight and exclusion roles; explicit no-target contract for separately approved unsupervised slices",
+      "status": "proposed",
+      "requires": [
+        "ML10"
+      ],
+      "schema": "docs/upskillsprint-plotly/PyPlot_ML_Studio_Master_Implementation_Plan.md",
+      "acceptance": "Qualified prediction workflow with frozen evaluation and separately gated capabilities; statistical inference remains with existing statistical tools.",
+      "ownership": {
+        "supervisedPrediction": "ML Studio",
+        "linearMultipleLogisticInference": "Existing statistical regression tools",
+        "pca": "Existing PCA analysis tool owns exploratory PCA; ML Studio owns fold-local preprocessing",
+        "clustering": "Existing exploratory clustering tool owns standalone analysis; ML Studio optional slice owns deployable pipeline and scoring, shares qualified primitives",
+        "forecasting": "Existing forecasting tool owns time-series forecasts; ML Studio group/time splits are validation for supervised prediction, not forecasting"
+      },
+      "evidence": [
+        "mlStudioPlan",
+        "mlStudioRemediation",
+        "mlStudioExecution"
+      ]
     }
   ]
 }

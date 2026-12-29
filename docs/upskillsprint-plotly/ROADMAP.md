@@ -101,7 +101,7 @@ This is a cross-phase UI workstream, not evidence of implementation or closure o
 
 ### Proposed Phase 9 workstream — ML Studio
 
-Read the [ML Studio master implementation plan](PyPlot_ML_Studio_Master_Implementation_Plan.md) and its [machine-readable execution register](PyPlot_ML_Studio_Execution_Register.json) before planning or modifying ML Studio. They define the proposed ML00–ML26 sequence, runtime qualification gates, concurrent agent ownership and shared-file reservations. Begin with ML00 baseline reconciliation; dependent implementation and activation remain subject to the existing roadmap, prerequisites and explicit owner approval. This reference does not change the status or priority of other phases or authorize a deployment.
+Read the [ML Studio master implementation plan v1.1](PyPlot_ML_Studio_Master_Implementation_Plan.md), the [24-finding audit remediation matrix](PyPlot_ML_Studio_Audit_Remediation.md), and the [agent execution register](PyPlot_ML_Studio_Execution_Register.json). The [canonical dependency matrix](DEPENDENCY_MATRIX.json) alone defines package and gate ordering, including Phase 6 and Phase 9 entry prerequisites. ML00 is reconciliation only; a separately approved, isolated R1 runtime/UX spike precedes production contracts. The first integrated regression slice is ML10; later capabilities are independent default-off vertical slices, not deferred to a single integration. No existing roadmap status, priority, phase prerequisite or deployment authorization is changed. Owner approval and independent evidence are required before progression/activation.
 
 ## Phase 1 — Data foundation and outstanding acceptance
 
