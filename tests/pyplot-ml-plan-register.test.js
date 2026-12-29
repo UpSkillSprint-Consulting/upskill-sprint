@@ -231,3 +231,42 @@ test('actual public staging excludes both private synthetic ML prototype namespa
     assert.equal(await readFile(join(destination,'pyplot','public.html'),'utf8'),'public control');
   } finally { await rm(temp,{recursive:true,force:true}); }
 });
+
+function prerequisites(gate) {
+  const found = new Set(), queue = [gate];
+  while (queue.length) for (const id of nodes.get(queue.pop()).requires) if (!found.has(id)) { found.add(id); queue.push(id); }
+  return [...found].filter(id => nodes.get(id).workstream !== 'ml-studio');
+}
+function validateLedger(ledger, required) {
+  unique(ids(ledger.rows));
+  const rows = new Map(ledger.rows.map(row => [row.id, row]));
+  for (const [gate, list] of Object.entries(required)) for (const id of list) {
+    assert.ok(rows.has(id), 'Missing blocker ' + id);
+    assert.ok(rows.get(id).neededBy.includes(gate), id + ' is needed by ' + gate);
+  }
+  for (const row of ledger.rows) {
+    assert.ok(nodes.has(row.id), row.id);
+    assert.ok(['consumer-blocking', 'external-qualification', 'activation-only'].includes(row.impact), row.id);
+    assert.ok(Object.hasOwn(ledger.dispositions, row.proposedDisposition), row.id);
+    assert.ok(row.finding && row.remaining && row.accountableOwner, row.id);
+    assert.ok(row.evidence.pullRequests.length, row.id);
+    for (const pr of row.evidence.pullRequests) assert.match(pr.head, /^[a-f0-9]{40}$/, row.id);
+    for (const path of row.evidence.documents) assert.ok(existsSync(join(root, path)), path);
+    // A recommendation is never an approval. A recorded decision names who, when and where.
+    if (row.ownerDecision !== null) {
+      const { decision, by, date, reference } = row.ownerDecision;
+      assert.ok(['accepted', 'exception', 'rejected'].includes(decision) && by && /^\d{4}-\d{2}-\d{2}$/.test(date) && /^https:\/\//.test(reference), row.id + ': incomplete owner decision');
+    }
+  }
+}
+
+test('ML00 ledger covers every phase prerequisite and records no unsigned approval', () => {
+  const ledger = readJson('ML00_BLOCKER_LEDGER.json');
+  const required = Object.fromEntries(['ML-GATE-P6', 'ML-GATE-P9'].map(gate => [gate, prerequisites(gate)]));
+  assert.ok(required['ML-GATE-P9'].includes('phase-8'));
+  validateLedger(ledger, required);
+  assert.throws(() => validateLedger({ ...ledger, rows: ledger.rows.filter(row => row.id !== 'phase-6') }, required), /Missing blocker phase-6/);
+  const unsigned = structuredClone(ledger);
+  unsigned.rows[0].ownerDecision = { decision: 'accepted' };
+  assert.throws(() => validateLedger(unsigned, required), /incomplete owner decision/);
+});

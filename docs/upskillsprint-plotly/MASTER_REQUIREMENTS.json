@@ -26,7 +26,9 @@
     "priorActivation": "docs/upskillsprint-plotly/PHASE_1_11_ACTIVATION_AND_ROLLBACK.md",
     "mlStudioPlan": "docs/upskillsprint-plotly/PyPlot_ML_Studio_Master_Implementation_Plan.md",
     "mlStudioRemediation": "docs/upskillsprint-plotly/PyPlot_ML_Studio_Audit_Remediation.md",
-    "mlStudioExecution": "docs/upskillsprint-plotly/PyPlot_ML_Studio_Execution_Register.json"
+    "mlStudioExecution": "docs/upskillsprint-plotly/PyPlot_ML_Studio_Execution_Register.json",
+    "mlStudioBaseline": "docs/upskillsprint-plotly/ML00_BASELINE.md",
+    "mlStudioBlockers": "docs/upskillsprint-plotly/ML00_BLOCKER_LEDGER.json"
   },
   "requirements": [
     {
