@@ -17,7 +17,7 @@
   // Wording that changes with the scope: exams have learners, tools have accounts.
   const words = tools ? {
     title: pyplot ? 'PyPlot access' : 'Tool access', person: 'account', Person: 'Account', items: 'tools', Items: pyplot ? 'PyPlot' : 'Tools', Item: 'Tool',
-    lede: pyplot ? 'Give an account access to the PyPlot workspace, for as long as needed. Find the account, then choose Grant access.' :
+    lede: pyplot ? 'Give an account access to the PyPlot workspace, for as long as needed. Find the account, or answer a request.' :
       'Manage each tool individually. Find an account, review its tools and grant access for as long as needed.',
     find: 'Find an account', findButton: 'Find account', searchHelp: 'Search using the account’s complete email.',
     back: pyplot ? {href: '/pyplot/', text: '← PyPlot'} : {href: '/engineering-tools', text: '← Engineering tools'},
@@ -157,8 +157,6 @@
     noMatches.hidden = true;
     const next = button('exam-requests-next', 'Next 25 requests', 'secondary'); next.hidden = true;
     requestsPanel.append(requestsHeading, requestsHelp, requestActions, requestsStatus, filters, table, noRequests, noMatches, next);
-    // Nobody can ask for PyPlot yet: administrators grant it directly.
-    requestsPanel.hidden = pyplot;
     workspace.append(memberPanel, requestsPanel);
 
     // Side panel (bottom sheet under 800px) with only the actions valid for the state.
@@ -256,7 +254,10 @@
         timer = setTimeout(() => { controller.abort(); reject(new Error('The request timed out. Its result is unconfirmed.')); }, 12000);
       })]);
       if (!result || result.error) throw Object.assign(new Error(result?.error?.message || 'Unable to complete this request.'), {code:result?.error?.code});
-      return responseData(result.data);
+      const data = responseData(result.data);
+      // One queue holds every tool's requests. Skip pages with none for this screen.
+      if (tools && args.operation === 'requests' && !data.requests.length && data.next_cursor) return await call({operation:'requests', ...data.next_cursor});
+      return data;
     } finally { clearTimeout(timer); if (active === controller) active = null; }
   }
   // Unlock before rendering so the render can move focus into controls that are no longer inert.
@@ -565,7 +566,7 @@
       if (check !== epoch) return;
       s.mount({page: pyplot ? 'pyplot' : tools ? 'tools' : 'exams', isOwner: isOwner === true});
       build(); ready = true;
-      message(pyplot ? 'Ready. Find an account.' : 'Ready. Find a ' + words.noun + ' or load access requests.');
+      message('Ready. Find a' + (pyplot ? 'n ' : ' ') + words.noun + ' or load access requests.');
       const title = byId('exam-admin-title');
       if (!document.activeElement || document.activeElement === document.body) title.focus();
     }).catch(() => { if (check === epoch) deny(false); });

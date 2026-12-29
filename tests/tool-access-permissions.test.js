@@ -255,3 +255,12 @@ test('an administrator can give one account PyPlot, take it back, and let it exp
   await db.query("update public.user_tool_grants set granted_at=now()-interval '2 hours',expires_at=now()-interval '1 hour' where tool_key='pyplot'");
   assert.equal(await allowed(ids.learner),false);
 });
+
+test('a request for PyPlot can be approved, and does not open it before that',async()=>{
+  const allowed=()=>asUser(ids.learner,async()=>(await db.query("select public.can_access_tool('pyplot') as allowed")).rows[0].allowed);
+  await request(ids.learner,'request',0,'pyplot');assert.equal(await allowed(),false);
+  const own=await asUser(ids.learner,()=>db.query("select status,revision from public.tool_access_requests where tool_key='pyplot'"));assert.equal(own.rows[0].status,'pending');
+  assert.equal((await asUser(ids.other,()=>db.query('select * from public.tool_access_requests'))).rows.length,0);
+  assert.deepEqual((await admin({operation:'requests'})).requests.map(row=>row.tool_key),['pyplot']);
+  await admin({operation:'approve',requested_tool_key:'pyplot',expected_request_revision:1});assert.equal(await allowed(),true);
+});

@@ -22,7 +22,7 @@
       text: 'Grant, review and revoke access to individual engineering tools, and answer requests.',
       icon: 'M14.7 6.3a4 4 0 0 0-5.4 5.2L4 16.8V20h3.2l5.3-5.3a4 4 0 0 0 5.2-5.4l-2.4 2.4-2.3-.6-.6-2.3z' },
     { key: 'pyplot', needs: 'administrator', title: 'PyPlot access', href: '/admin-pyplot-access', action: 'Manage PyPlot',
-      text: 'Grant, review and revoke access to the PyPlot workspace.',
+      text: 'Grant, review and revoke access to the PyPlot workspace, and answer requests.',
       icon: 'M4 4v16h16M8 16v-4M12 16V8M16 16v-6' }
   ];
 

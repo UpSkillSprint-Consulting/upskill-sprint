@@ -7,10 +7,11 @@
     <h1 id="pyplot-visitor-title">Explore PyPlot</h1>
     <p class="pp-visitor-tagline">Think of Minitab and Excel dressed up in a Python suit.</p>
     <p>PyPlot is a browser-based workspace for exploring data, building customizable charts, and running analyses such as regression, distribution fitting, and process capability.</p>
-    <p>The interactive workspace is open to approved accounts. An administrator can add yours.</p>
+    <p>The interactive workspace is open to approved accounts.</p>
     <div class="pp-visitor-actions">
       <a class="btn btn-teal" href="/discover-pyplot/">Browse chart examples</a>
-      <a class="btn" href="/sign-in.html?next=%2Fpyplot%2F">Sign in</a>
+      <a id="pyplot-sign-in" class="btn" href="/sign-in.html?next=%2Fpyplot%2F" hidden>Sign in</a>
+      <button id="pyplot-request-access" class="btn" type="button" hidden>Request Access</button>
     </div>
     <p id="pyplot-access-status" role="status">Checking your account&hellip;</p>
   </div>
