@@ -28,7 +28,7 @@ function screen(handler=async()=>({data:account()}),scope='exam') {
     toast:(message,options)=>{shell.toasts.push({message,tone:options.tone});}
   };
   window.UpskillAuth={isConfigured:()=>true,getUser:()=>({id:'admin'}),onChange:fn=>{change=fn;},getClient:()=>({rpc:(name,args)=>{
-    assert.equal(name,'admin_manage_'+scope+'_access');calls.push(args);
+    assert.equal(name,'admin_manage_'+(scope==='pyplot'?'tool':scope)+'_access');calls.push(args);
     const result=Promise.resolve(args.operation==='status'?{data:{administrator:true}}:handler(args));
     result.abortSignal=signal=>{sSignals.push(signal);return result;};return result;
   }})};
@@ -169,4 +169,22 @@ test('confirmation uses the reviewed expiry and rejects expiry elapsed during re
   s.submit('exam-access-edit','exam-grant');
   const RealDate=s.window.Date;s.window.Date=class extends RealDate{constructor(...args){super(...(args.length?args:['2100-01-01T00:00:00Z']));}};
   s.confirm();assert.equal(s.calls.filter(c=>c.operation==='grant').length,1);assert.match(s.el('exam-admin-status').textContent,/future expiry/);s.dom.window.close();
+});
+
+test('PyPlot has its own page: a found account opens at Grant access, and the Tools page leaves PyPlot out',async()=>{
+  const row=(tool_key,badge)=>({tool_key,display_name:badge,badge,publication_status:'published',access_status:'locked',grant_revision:0,request_revision:0,grant_status:null,request_status:null,expires_at:null});
+  const data={...account(),tools:[row('material_checker','Checker'),row('pyplot','PyPlot')],
+    history:['material_checker','pyplot'].map(tool_key=>({tool_key,event_kind:'grant',changed_at:'2026-12-01T00:00:00Z',next_status:'active'}))};
+  const keys=s=>[...s.window.document.querySelectorAll('#exam-member-cards [data-exam]')].map(card=>card.dataset.exam);
+  const s=screen(async()=>({data}),'pyplot');await s.start();
+  assert.deepEqual(s.shell.mounts,[{page:'pyplot',isOwner:false}]);assert.equal(s.el('exam-admin-title').textContent,'PyPlot access');
+  assert.equal(s.el('exam-requests-refresh').closest('section').hidden,true);
+  await s.search();assert.deepEqual(keys(s),['pyplot']);assert.equal(s.el('exam-member-history').children.length,1);
+  assert.equal(s.el('exam-access-panel').hidden,false);assert.equal(s.el('exam-grant').hidden,false);
+  s.submit('exam-access-edit','exam-grant');assert.match(s.el('exam-decision-summary').textContent,/learner@example\.invalid[^]*PyPlot[^]*No expiry/);
+  assert.equal(s.calls.length,2,'nothing is saved before confirming');s.confirm();await flush();
+  assert.equal(s.calls.at(-1).operation,'grant');assert.equal(s.calls.at(-1).requested_tool_key,'pyplot');
+  s.change(null);assert.deepEqual(s.shell.denied.at(-1),{signedOut:true,next:'/admin-pyplot-access'});s.dom.window.close();
+  const tools=screen(async()=>({data}),'tool');await tools.start();await tools.search();
+  assert.deepEqual(keys(tools),['material_checker']);assert.equal(tools.el('exam-member-history').children.length,1);assert.equal(tools.el('exam-access-panel').hidden,true);tools.dom.window.close();
 });

@@ -1,6 +1,6 @@
 /* ==========================================================================
    UpSkill Sprint admin design system (admin.css)
-   Shared by /admin, /admin-access, /admin-exam-access and /admin-tool-access.
+   Shared by /admin, /admin-access, /admin-exam-access, /admin-tool-access and /admin-pyplot-access.
    Builds on the style.css tokens (--ink, --muted, --line, --paper, --card,
    --tint, --teal, --teal-dark, --radius) and follows theme.js, which sets
    html[data-theme="dark"]. Load after style.css and site-nav.css.
@@ -181,6 +181,8 @@ html[data-theme="dark"] {
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
   gap: 20px; margin: 0 0 32px; padding: 0; list-style: none;
 }
+/* The overview's four areas share one row on a wide screen. */
+#admin-cards { grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr)); }
 .adm-card {
   display: flex; flex-direction: column; gap: 14px; min-width: 0;
   padding: 24px; margin: 0;

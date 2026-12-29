@@ -1,6 +1,7 @@
-/* Administrator-only by default. Static client assets are public. */
+/* Open to administrators and to accounts they grant access. Static client assets are public. */
 import {WorkspaceSession} from './core/session.mjs';
 import {bindWorkspace} from './core/workspace-binding.mjs';
+import {verifyAccess} from './core/access-check.mjs';
 import {createAccessView} from './core/access-view.mjs';
 import {createImportDialog} from './core/import-dialog.mjs';
 import {createManagedDatasetViews} from './core/managed-dataset-views.mjs';
@@ -76,7 +77,7 @@ function init(){
    shell.reveal(importRoot);importRoot.focus();return true;
   },
   onImported:datasets.revealImportedWorksheet,onCommand:datasets.worksheetCommand});
- session=new WorkspaceSession({verify:()=>auth.getClient()?.rpc('current_access_level'),onState:show,
+ session=new WorkspaceSession({verify:()=>verifyAccess(auth.getClient()),onState:show,
   ...(CLOUD_WORKSPACES_ENABLED?{workerFactory:options=>new DatasetWorkerClient({...options,cloudPersistenceEnabled:true})}:{})});
  binding=bindWorkspace({auth,session,document,window});
 }

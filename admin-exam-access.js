@@ -1,21 +1,26 @@
 (function () {
   'use strict';
-  // Shared by /admin-exam-access and /admin-tool-access (body data-access-scope="tool").
+  // Shared by /admin-exam-access, /admin-tool-access (body data-access-scope="tool")
+  // and /admin-pyplot-access ("pyplot": the same tool grants, for the one key 'pyplot').
   // The static pages ship only a neutral "Checking access…" state. Nothing below
   // is built until the existing administrator check passes; the RPCs enforce
   // permissions on every call regardless of what this page shows.
   const byId = id => document.getElementById(id);
-  const tools = document.body.dataset.accessScope === 'tool';
+  const pyplot = document.body.dataset.accessScope === 'pyplot';
+  const tools = pyplot || document.body.dataset.accessScope === 'tool';
+  // PyPlot is managed on its own page only.
+  const inScope = row => !tools || (row.tool_key === 'pyplot') === pyplot;
   const item = tools ? 'tool' : 'certification';
-  const PAGE_PATH = tools ? '/admin-tool-access' : '/admin-exam-access';
+  const PAGE_PATH = pyplot ? '/admin-pyplot-access' : tools ? '/admin-tool-access' : '/admin-exam-access';
   const SOON_MS = 14 * 24 * 60 * 60 * 1000;
   const SVG_NS = 'http://www.w3.org/2000/svg';
   // Wording that changes with the scope: exams have learners, tools have accounts.
   const words = tools ? {
-    title: 'Tool access', person: 'account', Person: 'Account', items: 'tools', Items: 'Tools', Item: 'Tool',
-    lede: 'Manage each tool individually. Find an account, review its tools and grant access for as long as needed.',
+    title: pyplot ? 'PyPlot access' : 'Tool access', person: 'account', Person: 'Account', items: 'tools', Items: pyplot ? 'PyPlot' : 'Tools', Item: 'Tool',
+    lede: pyplot ? 'Give an account access to the PyPlot workspace, for as long as needed. Find the account, then choose Grant access.' :
+      'Manage each tool individually. Find an account, review its tools and grant access for as long as needed.',
     find: 'Find an account', findButton: 'Find account', searchHelp: 'Search using the account’s complete email.',
-    back: {href: '/engineering-tools', text: '← Engineering tools'},
+    back: pyplot ? {href: '/pyplot/', text: '← PyPlot'} : {href: '/engineering-tools', text: '← Engineering tools'},
     noun: 'account'
   } : {
     title: 'Exam access', person: 'learner', Person: 'Learner', items: 'certifications', Items: 'Certifications', Item: 'Certification',
@@ -29,8 +34,8 @@
   function responseData(data) {
     if (!tools || !data) return data;
     const row = value => ({...value, exam_key:value.tool_key});
-    return {...data, exams:data.tools?.map(row), requests:data.requests?.map(row),
-      history:data.history?.map(row), next_cursor:data.next_cursor ? {
+    return {...data, exams:data.tools?.filter(inScope).map(row), requests:data.requests?.filter(inScope).map(row),
+      history:data.history?.filter(inScope).map(row), next_cursor:data.next_cursor ? {
         after_time:data.next_cursor.after_time, after_user:data.next_cursor.after_user,
         after_exam:data.next_cursor.after_tool
       } : null};
@@ -113,7 +118,7 @@
     who.append(memberTitle, memberNote, memberState);
     summary.append(who, button('exam-member-reload', 'Reload account', 'secondary'));
     const itemsHeading = element('h3', words.Items, 'adm-section-title'); itemsHeading.id = 'exam-items-heading';
-    const itemsHelp = element('p', 'Choose a ' + item + ' to review its access and the actions available.', 'adm-help');
+    const itemsHelp = element('p', pyplot ? 'Choose PyPlot to review this account’s access and the actions available.' : 'Choose a ' + item + ' to review its access and the actions available.', 'adm-help');
     const cards = attrs(element('div', '', 'adm-grid'), {role:'group','aria-labelledby':'exam-items-heading'}); cards.id = 'exam-member-cards';
     const historyHeading = element('h3', 'Recent decisions', 'adm-section-title'); historyHeading.id = 'exam-history-heading';
     const historyHelp = element('p', 'Up to 20 recent changes from the last 90 days.', 'adm-help');
@@ -152,6 +157,8 @@
     noMatches.hidden = true;
     const next = button('exam-requests-next', 'Next 25 requests', 'secondary'); next.hidden = true;
     requestsPanel.append(requestsHeading, requestsHelp, requestActions, requestsStatus, filters, table, noRequests, noMatches, next);
+    // Nobody can ask for PyPlot yet: administrators grant it directly.
+    requestsPanel.hidden = pyplot;
     workspace.append(memberPanel, requestsPanel);
 
     // Side panel (bottom sheet under 800px) with only the actions valid for the state.
@@ -477,14 +484,16 @@
     if (dialog.open) dialog.close();
     byId('exam-decision-summary').textContent = '';
   }
+  // With one thing to manage, a found account opens straight at its actions.
+  const found = text => pyplot ? [data => renderAccount(data, 'pyplot'), 'Review this account’s PyPlot access.'] : [renderAccount, text];
   function wire() {
     byId('exam-member-search').addEventListener('submit', event => {
       event.preventDefault(); if (busy || !ready) return;
-      clearAccount(); run({operation:'search',account_email:byId('exam-member-email').value.trim()}, renderAccount, 'Choose a '+item+' to manage.');
+      clearAccount(); run({operation:'search',account_email:byId('exam-member-email').value.trim()}, ...found('Choose a '+item+' to manage.'));
     });
     byId('exam-member-email').addEventListener('input', () => { if (!busy) clearAccount(); });
     byId('exam-member-reload').addEventListener('click', () => {
-      if (account) run({operation:'account',target_id:account.user_id}, renderAccount, 'Account refreshed. Choose a '+item+'.');
+      if (account) run({operation:'account',target_id:account.user_id}, ...found('Account refreshed. Choose a '+item+'.'));
     });
     byId('exam-panel-close').addEventListener('click', () => closePanel(true));
     byId('exam-access-panel').addEventListener('keydown', event => {
@@ -554,9 +563,9 @@
       const s = shell();
       const isOwner = await s.checkOwner(auth.getClient());
       if (check !== epoch) return;
-      s.mount({page: tools ? 'tools' : 'exams', isOwner: isOwner === true});
+      s.mount({page: pyplot ? 'pyplot' : tools ? 'tools' : 'exams', isOwner: isOwner === true});
       build(); ready = true;
-      message('Ready. Find a ' + words.noun + ' or load access requests.');
+      message(pyplot ? 'Ready. Find an account.' : 'Ready. Find a ' + words.noun + ' or load access requests.');
       const title = byId('exam-admin-title');
       if (!document.activeElement || document.activeElement === document.body) title.focus();
     }).catch(() => { if (check === epoch) deny(false); });

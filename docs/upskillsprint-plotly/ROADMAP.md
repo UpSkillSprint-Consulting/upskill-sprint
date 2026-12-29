@@ -9,7 +9,7 @@ Build a reusable browser-based graphical and statistical analytics platform insi
 
 ## Development access policy
 
-PyPlot is administrator-only until the owner explicitly approves public release. Verify the administrator role through server-managed authorization, deny access on errors, and enforce the same policy on all protected workspace routes, data services and APIs. A visible navigation link does not grant access. Never automatically relax this policy when a development milestone completes.
+PyPlot is open only to administrators and to accounts an administrator has individually granted access at `/admin-pyplot-access` (approved by the owner on 2026-12-28), until the owner explicitly approves public release. Verify the administrator role or the `pyplot` tool grant through server-managed authorization, deny access on errors, and enforce the same policy on all protected workspace routes, data services and APIs. A visible navigation link does not grant access. Never automatically relax this policy when a development milestone completes.
 
 ## Owner-directed UI architecture — Minitab-inspired workspace (2026-12-12)
 

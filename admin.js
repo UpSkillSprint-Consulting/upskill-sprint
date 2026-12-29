@@ -3,7 +3,7 @@
    - administrator: admin_manage_exam_access {operation:'status'} -> data.administrator === true
      (the same allowed test admin-exam-access.js uses)
    - owner: UpskillAdminShell.checkOwner(client) -> owner_manage_access {operation:'status'}
-   Exams and Tools cards need administrator; the Accounts card and tab need owner.
+   Exams, Tools and PyPlot cards need administrator; the Accounts card and tab need owner.
    No polling, no storage, no HTML string injection. */
 (function () {
   'use strict';
@@ -20,7 +20,10 @@
       icon: 'M9 4h6a1 1 0 0 1 1 1v1H8V5a1 1 0 0 1 1-1zM8 5H6a1 1 0 0 0-1 1v13a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1h-2M9 13l2 2 4-4' },
     { key: 'tools', needs: 'administrator', title: 'Tool access', href: '/admin-tool-access', action: 'Manage tools',
       text: 'Grant, review and revoke access to individual engineering tools, and answer requests.',
-      icon: 'M14.7 6.3a4 4 0 0 0-5.4 5.2L4 16.8V20h3.2l5.3-5.3a4 4 0 0 0 5.2-5.4l-2.4 2.4-2.3-.6-.6-2.3z' }
+      icon: 'M14.7 6.3a4 4 0 0 0-5.4 5.2L4 16.8V20h3.2l5.3-5.3a4 4 0 0 0 5.2-5.4l-2.4 2.4-2.3-.6-.6-2.3z' },
+    { key: 'pyplot', needs: 'administrator', title: 'PyPlot access', href: '/admin-pyplot-access', action: 'Manage PyPlot',
+      text: 'Grant, review and revoke access to the PyPlot workspace.',
+      icon: 'M4 4v16h16M8 16v-4M12 16V8M16 16v-6' }
   ];
 
   var auth = null;

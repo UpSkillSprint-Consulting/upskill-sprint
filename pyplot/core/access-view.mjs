@@ -5,7 +5,7 @@ const status=document.getElementById('pyplot-access-status');
 const member=document.getElementById('pyplot-member');
 const output=document.getElementById('pyplot-workspace-status');
 const button=document.getElementById('pyplot-test-workspace');
-const messages={checking:'Checking administrator access…',denied:'This account does not have administrator access.',suspended:'Connection interrupted. Workspace locked; existing datasets retained temporarily. Access resumes only after administrator verification. Do not reload while recovery is possible.',unavailable:'Account verification is unavailable. Please reload or sign in again.',closed:'Workspace closed. Reload to continue.','worker-lost':'Workspace worker stopped or authorization recovery expired. Unsaved data was discarded. Reload to start a new workspace.'};
+const messages={checking:'Checking your access…',denied:'This account does not have PyPlot access. An administrator can add it.',suspended:'Connection interrupted. Workspace locked; existing datasets retained temporarily. Access resumes only after your account is verified. Do not reload while recovery is possible.',unavailable:'Account verification is unavailable. Please reload or sign in again.',closed:'Workspace closed. Reload to continue.','worker-lost':'Workspace worker stopped or authorization recovery expired. Unsaved data was discarded. Reload to start a new workspace.'};
 let action=0,busy=false,ready=false;
 let lastState;
 function show(state){

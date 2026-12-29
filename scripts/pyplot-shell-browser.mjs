@@ -153,11 +153,12 @@ try {
       await page.addInitScript(() => {
         let user = { id: 'synthetic-admin' };
         let deliver;
-        window.switchAccount = () => { user = { id: 'registered' }; deliver(user); };
+        window.switchAccount = (id = 'registered') => { user = { id }; deliver(user); };
         window.UpskillAuth = {
           getUser: () => user, isConfigured: () => true,
           onChange: listener => { deliver = listener; listener(user); },
-          getClient: () => ({ rpc: async () => ({ data: user.id === 'registered' ? 'registered' : 'administrator' }) }),
+          getClient: () => ({ rpc: async name => ({ data: name === 'can_access_tool' ? user.id === 'granted' :
+            user.id === 'synthetic-admin' ? 'administrator' : 'registered' }) }),
         };
       });
       await page.goto(origin + '/pyplot/', {waitUntil:'commit'});
@@ -990,6 +991,13 @@ try {
       assert.equal(await savedBoxPlot.count(),0);
       assert.equal(await worksheets.getByRole('tab').count(),0);
       assert.equal(await results.locator('.pp-result-plot').count(),0);
+      // An ordinary account stays out until an administrator grants it PyPlot. It then starts with nothing of anyone else's.
+      await page.locator('#pyplot-access-status').getByText(/does not have PyPlot access/).waitFor();
+      await page.evaluate(() => window.switchAccount('granted'));
+      await ui.waitFor();
+      assert.equal(await results.locator('.pp-result-plot').count(),0);
+      await page.evaluate(() => window.switchAccount());
+      await ui.waitFor({state:'hidden'});
       const dense=await checkDenseScatter(page,{benchmark:process.env.PYPLOT_DENSE_CHART_BENCHMARK==='1'});
       console.log(name, 'dense scatter', JSON.stringify(dense));
       assert.deepEqual(errors, []);

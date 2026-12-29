@@ -14,7 +14,7 @@ before(async () => {
     create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$;
     grant usage on schema auth to anon,authenticated;`);
   await db.exec(readFileSync(join(root,'supabase/access-levels.sql'),'utf8'));
-  for (const suffix of ['_exam_access_foundation.sql','_exam_access_admin.sql','_exam_access_directory.sql','_tool_access.sql','_exam_access_active_accounts.sql']) {
+  for (const suffix of ['_exam_access_foundation.sql','_exam_access_admin.sql','_exam_access_directory.sql','_tool_access.sql','_exam_access_active_accounts.sql','_tool_access_pyplot.sql']) {
     const file=readdirSync(join(root,'supabase/migrations')).find(n=>n.endsWith(suffix));
     await db.exec(readFileSync(join(root,'supabase/migrations',file),'utf8'));
   }
@@ -236,4 +236,22 @@ test('facades are invoker; helpers and all direct grant/request writes remain bl
     await assert.rejects(db.query('select tool_access_private.prune_history()'),{code:'42501'});
     await assert.rejects(db.query('update public.user_access_grants set access_key=\'administrator\''),{code:'42501'});
   });
+});
+
+test('an administrator can give one account PyPlot, take it back, and let it expire',async()=>{
+  const allowed=user=>asUser(user,async()=>(await db.query("select public.can_access_tool('pyplot') as allowed")).rows[0].allowed);
+  assert.equal(await count('public.user_tool_grants'),0,'the migration grants nobody');
+  assert.equal(await allowed(ids.admin),true);
+  for(const user of [ids.learner,ids.other,ids.expired,ids.banned,ids.unconfirmed])assert.equal(await allowed(user),false);
+  for(const user of [ids.learner,ids.other])await assert.rejects(admin({operation:'grant',requested_tool_key:'pyplot'},user),{code:'42501'});
+  await admin({operation:'grant',requested_tool_key:'pyplot'});
+  assert.equal(await allowed(ids.learner),true);assert.equal(await allowed(ids.other),false);
+  await asUser(ids.learner,async()=>{
+    for(const key of ['material_checker','material_lookup','steel_explorer'])assert.equal((await db.query('select public.can_access_tool($1) as allowed',[key])).rows[0].allowed,false);
+    await assert.rejects(admin({operation:'grant',requested_tool_key:'pyplot',target_id:ids.other},ids.learner),{code:'42501'});
+  });
+  await admin({operation:'revoke',requested_tool_key:'pyplot',expected_grant_revision:1});assert.equal(await allowed(ids.learner),false);
+  await admin({operation:'grant',requested_tool_key:'pyplot',expiry:'2099-01-01',expected_grant_revision:2});assert.equal(await allowed(ids.learner),true);
+  await db.query("update public.user_tool_grants set granted_at=now()-interval '2 hours',expires_at=now()-interval '1 hour' where tool_key='pyplot'");
+  assert.equal(await allowed(ids.learner),false);
 });
