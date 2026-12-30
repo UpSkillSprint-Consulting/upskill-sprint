@@ -272,6 +272,28 @@ test('v1.6 explicit duplicate policy, fold-local outlier caps and named standalo
   assert.match(execution.global_rules.explicit_data_preparation_and_model_expansion, /no new edges/);
 });
 
+
+test('v1.7 hybrid local execution is a first-class draft export without browser qualification or fitted results', () => {
+  for (const token of ['Browser + Local','Local Only','Not Qualified','Untrained Analysis Template','without MLResultSnapshot or model handle','no automatic import of local results','Core R1–R5 browser qualification','local-only palette','both formats generated with no fitted artifacts','browser failure alone not an omission']) {
+    assert.ok(plan.toLowerCase().includes(token.toLowerCase()), token);
+  }
+  for (const id of ['ML06','ML05','ML07','ML08','ML09','ML10','ML11','ML11.05','ML13','ML15','ML19','ML20','ML23','ML24','ML25','ML26']) {
+    assert.match(nodes.get(id).acceptance,/hybrid execution|local-first|local-only/i,id);
+    assert.ok(plan.split('\n').some(line=>line.startsWith('| '+id+' |') && /hybrid execution|local-first|local-only/i.test(line)),id);
+  }
+  assert.match(nodes.get('ML05').acceptance,/Local Only.*selectable.*Disable Run in Browser.*retain Export Python Analysis/);
+  assert.match(nodes.get('ML06').acceptance,/without MLResultSnapshot, fitted handle, worker or execution/);
+  assert.match(nodes.get('ML10').acceptance,/before fit with worker missing\/disabled.*no fitted result/);
+  assert.match(nodes.get('ML23').acceptance,/Mandatory local-first qualification of all six named models irrespective of browser availability/);
+  assert.match(nodes.get('ML23').acceptance,/Local Only if browser cannot qualify but both local formats pass/);
+  assert.match(nodes.get('ML-GATE-ADVANCED').acceptance,/regardless of browser feasibility/);
+  assert.match(nodes.get('ML-GATE-R5-ACTIVATION').acceptance,/not a waiver of base browser activation/);
+  assert.match(nodes.get('ML-GATE-R6-SCOPE').acceptance,/browser failure alone is not model exclusion/);
+  assert.ok(!reachable('ML10','ML18') && !reachable('ML21','ML23'));
+  assert.match(roadmap,/validated untrained draft exports/);
+  assert.match(execution.global_rules.hybrid_execution,/required core browser gates unchanged/);
+});
+
 test('ML07 owns dedicated leakage-safe EDA and Data Profiler with shared PyPlot reuse and offline exports', () => {
   for (const token of ['EDA and Data Profiler (ML07; first integrated release)', 'profile-numeric.mjs','profile-discrete.mjs','profile-paired.mjs','descriptive-statistics.mjs','correlation-heatmap.mjs','scatter-matrix.mjs','boxplot.mjs','analysis-data-provider.mjs','theme-catalog.mjs','pre-split structural','noncontiguous','Pearson correlation heatmap','Tukey box plot','pair counts','co-missingness','no extra result slot','Mutate held-out predictors and targets separately','zero heldout measurement/target access','no fit/score','clean offline CPython/Jupyter','human development-wide exploratory feature choices']) {
     assert.ok(plan.toLowerCase().includes(token.toLowerCase()),token);
