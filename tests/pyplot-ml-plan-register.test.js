@@ -175,6 +175,52 @@ test('re-audit release scope, early probe, catalog and styling are independently
   unique(['ML05','ML07','ML09'].map(id=>nodes.get(id).scopedStylesheet));
 });
 
+
+test('ML20 explicitly owns PDP, ICE and ALE without a SHAP dependency or scope bypass', () => {
+  const inspection = nodes.get('ML20');
+  assert.deepEqual(inspection.requires, ['ML17']);
+  assert.ok(!reachable('ML20','ML19'));
+  assert.ok(reachable('ML21','ML20'));
+  for (const method of ['PDP','ICE','ALE']) {
+    assert.match(inspection.acceptance, new RegExp('\\b'+method+'\\b'));
+    assert.match(nodes.get('ML-GATE-R6-SCOPE').acceptance, new RegExp('\\b'+method+'\\b'));
+    assert.match(plan, new RegExp('\\b'+method+'\\b'));
+  }
+  assert.match(inspection.acceptance,/training-reference/);
+  assert.match(inspection.acceptance,/no holdout-based selection/);
+  assert.match(inspection.acceptance,/frozen restore\/export without model execution/);
+  assert.match(nodes.get('ML-GATE-R6-SCOPE').acceptance,/owner-signed reduced scope/);
+  assert.match(plan,/Never refit or rescore the sealed holdout/);
+  assert.match(roadmap,/PDP, ICE and one-dimensional numeric ALE/);
+});
+
+
+test('visual output is model-aware, selectable and independent of semantic fitting', () => {
+  assert.match(plan,/Model-aware visual output catalog/);
+  for (const mode of ['Recommended','All applicable','Custom']) assert.ok(plan.includes(mode),mode);
+  for (const id of ['ML06','ML09','ML11','ML11.01','ML11.02','ML11.03','ML11.04','ML12','ML13','ML14','ML15','ML16','ML19','ML20','ML21','ML23','ML24','ML25']) {
+    assert.ok(/visual|chart|view|plot|diagnostic/i.test(nodes.get(id).acceptance),id);
+  }
+  for (const method of ['DummyRegressor','LinearRegression','Ridge','Lasso','ElasticNet','RandomForestRegressor','HistGradientBoostingRegressor','SVR','MLPRegressor','DummyClassifier','LogisticRegression','RandomForestClassifier','HistGradientBoostingClassifier','SVC','MLPClassifier','KMeans','IsolationForest','LocalOutlierFactor']) assert.ok(plan.includes(method),method);
+  assert.match(plan,/edits do not change recipe hash, retrain, retune, re-score held-back rows/);
+  assert.match(nodes.get('ML09').acceptance,/no hidden fit\/score/);
+  assert.match(nodes.get('ML21').acceptance,/semantic hash unchanged/);
+  assert.match(roadmap,/model-aware chart selector/);
+});
+
+
+test('ML chart appearance reuses every shared PyPlot theme and custom theme without model execution', () => {
+  assert.match(plan,/listThemes\(\)/);
+  assert.match(plan,/theme-catalog\.mjs/);
+  assert.match(plan,/saved custom themes/);
+  assert.match(plan,/\*\*All graphs\*\*/);
+  assert.match(plan,/individual graph override/);
+  assert.match(nodes.get('ML09').acceptance,/every built-in preset dynamically from shared listThemes\(\)/);
+  assert.match(nodes.get('ML09').acceptance,/no theme-triggered fit\/score or semantic-hash change/);
+  assert.match(nodes.get('ML21').acceptance,/theme catalog parity/);
+  assert.match(roadmap,/existing dynamic PyPlot catalog/);
+});
+
 function validateReservationPaths(mlRows, shared, pathMatches) {
   const prospective = new Map();
   for (const n of mlRows) {
