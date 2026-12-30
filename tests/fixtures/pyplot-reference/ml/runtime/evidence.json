@@ -1,0 +1,1162 @@
+{
+ "schemaVersion": 1,
+ "assets": "adb8ce3772ee794ea44388b00df2b28f49c1080c48fea0d33ddfcd4cf57428e1",
+ "code": "bbc18f0bcd26e165a41e06b54c8221cd05b9eb041fe27472d005d6b15cf5ef30",
+ "commit": null,
+ "finishedAt": "2026-12-30T13:39:43.038Z",
+ "platform": "linux x64, Node v22.24.0",
+ "results": [
+  {
+   "engine": "chromium",
+   "build": "159.0.8154.112",
+   "driver": "playwright",
+   "peakPageBytes": 4569149440,
+   "failures": [],
+   "checks": {
+    "files-missing": {
+     "bad": {
+      "status": "failed",
+      "code": "RUNTIME_UNAVAILABLE",
+      "message": "A runtime file could not be loaded: ml-565a63872ee55f18.zip",
+      "trials": null,
+      "state": null
+     },
+     "worksheetStillWorks": true,
+     "good": {
+      "status": "completed",
+      "code": null,
+      "message": null,
+      "trials": 4,
+      "state": "selected"
+     },
+     "workers": 2
+    },
+    "parity": {
+     "status": "completed",
+     "readyMs": 7565,
+     "totalMs": 8509,
+     "heapBytes": 113115136,
+     "foldScores": 2.6658024758061867e-15,
+     "alphas": 0,
+     "selected": "trial-3",
+     "foldPredictions": 1.2666870890571698e-16,
+     "rows": 0,
+     "features": [
+      "carbon",
+      "finish",
+      "speed",
+      "line: (blank)",
+      "line: Line 1",
+      "line: Line 2",
+      "line: Line 3",
+      "line: Line 4"
+     ],
+     "finalScores": 2.9827963647273084e-16,
+     "finalPredictions": 1.251317204051141e-16,
+     "ledger": [
+      "opened",
+      "scored"
+     ],
+     "state": "evaluated",
+     "secondFinalTest": {
+      "status": "failed",
+      "code": "DATA_INVALID",
+      "message": "This final test was already scored",
+      "trials": null,
+      "state": null
+     }
+    },
+    "repeat": {
+     "workers": 1,
+     "times": [
+      8134,
+      399,
+      384,
+      365,
+      374,
+      413,
+      420,
+      382,
+      371,
+      369,
+      371,
+      367
+     ],
+     "heap": [
+      113115136,
+      113115136,
+      113115136,
+      113115136,
+      113115136,
+      113115136,
+      113115136,
+      113115136,
+      113115136,
+      113115136,
+      113115136,
+      113115136
+     ]
+    },
+    "large": {
+     "status": "completed",
+     "code": null,
+     "message": null,
+     "trials": 2,
+     "state": "selected",
+     "sentMs": 94,
+     "totalMs": 695,
+     "longestPageStallMs": 85
+    },
+    "worksheet": {
+     "during": 5000,
+     "duringMs": 18,
+     "status": "cancelled",
+     "code": null,
+     "message": null,
+     "trials": 1,
+     "state": "ready",
+     "after": 5000,
+     "datasets": 1
+    },
+    "polite-stop": {
+     "status": "cancelled",
+     "code": null,
+     "message": null,
+     "trials": 1,
+     "state": "partial",
+     "stoppedMs": 3,
+     "estimate": {
+      "low": 3.1148333333333333,
+      "high": 7.008375,
+      "brief": false
+     },
+     "next": {
+      "status": "completed",
+      "code": null,
+      "message": null,
+      "trials": 4,
+      "state": "selected"
+     },
+     "workers": 1
+    },
+    "forced-stop": {
+     "status": "cancelled",
+     "code": null,
+     "message": null,
+     "trials": 1,
+     "state": "partial",
+     "stoppedMs": 1501,
+     "waitedForOldWorkerMs": 2063,
+     "nextMs": 10035,
+     "next": {
+      "status": "completed",
+      "code": null,
+      "message": null,
+      "trials": 4,
+      "state": "selected"
+     },
+     "workers": 2
+    },
+    "endless-fit": {
+     "status": "cancelled",
+     "code": null,
+     "message": null,
+     "trials": 1,
+     "state": "partial",
+     "stoppedMs": 1502,
+     "waitedForOldWorkerMs": 2035,
+     "nextMs": 10121,
+     "next": {
+      "status": "completed",
+      "code": null,
+      "message": null,
+      "trials": 4,
+      "state": "selected"
+     },
+     "workers": 2
+    },
+    "time-limit": {
+     "slow": {
+      "status": "failed",
+      "code": "TIME_LIMIT",
+      "message": "The time limit was reached",
+      "trials": 1,
+      "state": "partial"
+     },
+     "workersAfterSlow": 1,
+     "stall": {
+      "status": "failed",
+      "code": "TIME_LIMIT",
+      "message": "The time limit was reached",
+      "trials": 1,
+      "state": "partial"
+     },
+     "stallMs": 3515,
+     "next": {
+      "status": "completed",
+      "code": null,
+      "message": null,
+      "trials": 4,
+      "state": "selected"
+     }
+    },
+    "memory": {
+     "status": "failed",
+     "code": "OUT_OF_MEMORY",
+     "message": "There was not enough memory for this job",
+     "trials": 1,
+     "state": "partial",
+     "tookMs": 9817,
+     "next": {
+      "status": "completed",
+      "code": null,
+      "message": null,
+      "trials": 4,
+      "state": "selected"
+     },
+     "workers": 2
+    },
+    "crash": {
+     "status": "failed",
+     "code": "INTERNAL",
+     "message": "The ML worker stopped working. It may have run out of memory. Try a smaller job",
+     "trials": 1,
+     "state": "partial",
+     "next": {
+      "status": "completed",
+      "code": null,
+      "message": null,
+      "trials": 4,
+      "state": "selected"
+     },
+     "workers": 2
+    },
+    "wrong-answers": {
+     "values": {
+      "status": "failed",
+      "code": "INTERNAL",
+      "message": "The ML worker gave an answer that does not match the job: The answer does not match the request: the actual values",
+      "trials": null,
+      "state": null
+     },
+     "winner": {
+      "status": "failed",
+      "code": "INTERNAL",
+      "message": "The ML worker gave an answer that does not match the job: The chosen combination does not have the best average score",
+      "trials": null,
+      "state": null
+     },
+     "next": {
+      "status": "completed",
+      "code": null,
+      "message": null,
+      "trials": 4,
+      "state": "selected"
+     }
+    },
+    "sign-out": {
+     "answer": {
+      "refused": "STALE_SESSION"
+     },
+     "second": {
+      "refused": "STALE_SESSION"
+     },
+     "endedMs": 1,
+     "keptResult": null,
+     "laneClosed": true,
+     "state": "signed-out",
+     "after": {
+      "refused": "ACCESS_DENIED"
+     }
+    },
+    "role-lost": {
+     "answer": {
+      "refused": "STALE_SESSION"
+     },
+     "second": {
+      "refused": "STALE_SESSION"
+     },
+     "endedMs": 2,
+     "keptResult": null,
+     "laneClosed": true,
+     "state": "denied",
+     "after": {
+      "refused": "ACCESS_DENIED"
+     }
+    },
+    "project-closed": {
+     "answer": {
+      "status": "cancelled",
+      "code": "ML_LANE_CLOSED",
+      "message": "The project was closed",
+      "trials": null,
+      "state": null
+     },
+     "second": {
+      "status": "cancelled",
+      "code": "ML_LANE_CLOSED",
+      "message": "The project was closed",
+      "trials": null,
+      "state": null
+     },
+     "endedMs": 9159,
+     "keptResult": null,
+     "laneClosed": false,
+     "state": "ready",
+     "after": {
+      "status": "completed",
+      "code": null,
+      "message": null,
+      "trials": 4,
+      "state": "selected"
+     }
+    },
+    "locked": {
+     "state": "suspended",
+     "held": true,
+     "refused": "AUTH_SUSPENDED",
+     "after": {
+      "status": "completed",
+      "code": null,
+      "message": null,
+      "trials": 4,
+      "state": "selected"
+     }
+    },
+    "recycle": {
+     "held": true,
+     "heldAfter": false,
+     "second": {
+      "status": "completed",
+      "code": null,
+      "message": null,
+      "trials": 4,
+      "state": "selected"
+     },
+     "workers": 2
+    },
+    "network": {
+     "status": "completed",
+     "code": null,
+     "message": null,
+     "trials": 4,
+     "state": "selected",
+     "answers": {
+      "javascript-fetch": "blocked: Network access is closed in the ML worker",
+      "python-fetch": "blocked: pyodide.ffi.JsException: TypeError: Network access is closed in the ML worker",
+      "python-pyodide-http": "blocked: pyodide.http._exceptions.AbortError: Network access is closed in the ML worker",
+      "python-urllib": "blocked: urllib.error.URLError: <urlopen error [Errno 23] Host is unreachable>",
+      "python-install": "blocked: not loaded",
+      "xml-http-request": "blocked: XMLHttpRequest is not a constructor",
+      "web-socket": "blocked: WebSocket is not a constructor",
+      "new-worker": "blocked: Worker is not a constructor",
+      "stored-data": "blocked: Cannot read properties of undefined (reading 'open')"
+     }
+    },
+    "damaged": {
+     "bad": {
+      "status": "failed",
+      "code": "ASSET_INVALID",
+      "message": "A runtime file failed its check: ml-565a63872ee55f18.zip",
+      "trials": null,
+      "state": null
+     },
+     "worksheetStillWorks": true,
+     "good": {
+      "status": "completed",
+      "code": null,
+      "message": null,
+      "trials": 4,
+      "state": "selected"
+     },
+     "workers": 2
+    },
+    "damaged-code": {
+     "bad": {
+      "status": "failed",
+      "code": "ASSET_INVALID",
+      "message": "A runtime file failed its check: pyodide.asm.mjs",
+      "trials": null,
+      "state": null
+     },
+     "worksheetStillWorks": true,
+     "good": {
+      "status": "completed",
+      "code": null,
+      "message": null,
+      "trials": 4,
+      "state": "selected"
+     },
+     "workers": 2
+    },
+    "policy": {
+     "page": {
+      "scope": "page",
+      "eval": {
+       "ran": false,
+       "error": "EvalError",
+       "message": "Evaluating a string as JavaScript violates the following Content Security Policy directive because 'unsafe-eval' is not an allowed source of script: script-src 'self' 'wasm-unsafe-eval'\".\n",
+       "violations": [
+        {
+         "rule": "script-src",
+         "blocked": "eval"
+        }
+       ]
+      },
+      "functionConstructor": {
+       "ran": false,
+       "error": "EvalError",
+       "message": "Evaluating a string as JavaScript violates the following Content Security Policy directive because 'unsafe-eval' is not an allowed source of script: script-src 'self' 'wasm-unsafe-eval'\".\n",
+       "violations": [
+        {
+         "rule": "script-src",
+         "blocked": "eval"
+        }
+       ]
+      },
+      "timerText": {
+       "ran": false,
+       "error": "Error",
+       "message": "The text was not run",
+       "violations": [
+        {
+         "rule": "script-src",
+         "blocked": "eval"
+        }
+       ]
+      },
+      "dataImport": {
+       "ran": false,
+       "error": "TypeError",
+       "message": "Failed to fetch dynamically imported module: data:text/javascript,export default 42",
+       "violations": [
+        {
+         "rule": "script-src-elem",
+         "blocked": "data"
+        }
+       ]
+      },
+      "blobImport": {
+       "ran": false,
+       "error": "TypeError",
+       "message": "Failed to fetch dynamically imported module: blob:http://127.0.0.1:37281/0bec1324-d058-45bc-85f0-2a8796a4215a",
+       "violations": [
+        {
+         "rule": "script-src-elem",
+         "blocked": "blob"
+        }
+       ]
+      },
+      "outsideFetch": {
+       "ran": false,
+       "error": "TypeError",
+       "message": "Failed to fetch",
+       "violations": [
+        {
+         "rule": "connect-src",
+         "blocked": "http://127.0.0.1:40421/"
+        }
+       ]
+      },
+      "assetFetch": {
+       "ran": true,
+       "value": 17758,
+       "violations": []
+      },
+      "webAssembly": {
+       "ran": true,
+       "value": 42,
+       "violations": []
+      },
+      "outsideServerHits": 0
+     },
+     "worker": {
+      "scope": "worker",
+      "eval": {
+       "ran": false,
+       "error": "EvalError",
+       "message": "Evaluating a string as JavaScript violates the following Content Security Policy directive because 'unsafe-eval' is not an allowed source of script: script-src 'self' 'wasm-unsafe-eval'\".\n",
+       "violations": [
+        {
+         "rule": "script-src",
+         "blocked": "eval"
+        }
+       ]
+      },
+      "functionConstructor": {
+       "ran": false,
+       "error": "EvalError",
+       "message": "Evaluating a string as JavaScript violates the following Content Security Policy directive because 'unsafe-eval' is not an allowed source of script: script-src 'self' 'wasm-unsafe-eval'\".\n",
+       "violations": [
+        {
+         "rule": "script-src",
+         "blocked": "eval"
+        }
+       ]
+      },
+      "timerText": {
+       "ran": false,
+       "error": "Error",
+       "message": "The text was not run",
+       "violations": [
+        {
+         "rule": "script-src",
+         "blocked": "eval"
+        }
+       ]
+      },
+      "dataImport": {
+       "ran": false,
+       "error": "TypeError",
+       "message": "Failed to fetch dynamically imported module: data:text/javascript,export default 42",
+       "violations": [
+        {
+         "rule": "script-src-elem",
+         "blocked": "data"
+        }
+       ]
+      },
+      "blobImport": {
+       "ran": false,
+       "error": "TypeError",
+       "message": "Failed to fetch dynamically imported module: blob:http://127.0.0.1:37281/37a0d3fe-0cf8-4dd6-ac91-9502d42341ed",
+       "violations": [
+        {
+         "rule": "script-src-elem",
+         "blocked": "blob"
+        }
+       ]
+      },
+      "outsideFetch": {
+       "ran": false,
+       "error": "TypeError",
+       "message": "Failed to fetch",
+       "violations": [
+        {
+         "rule": "connect-src",
+         "blocked": "http://127.0.0.1:40421/"
+        }
+       ]
+      },
+      "assetFetch": {
+       "ran": true,
+       "value": 17758,
+       "violations": []
+      },
+      "webAssembly": {
+       "ran": true,
+       "value": 42,
+       "violations": []
+      },
+      "outsideServerHits": 0
+     },
+     "control": {
+      "scope": "worker",
+      "eval": {
+       "ran": true,
+       "value": 42,
+       "violations": []
+      },
+      "functionConstructor": {
+       "ran": true,
+       "value": 42,
+       "violations": []
+      },
+      "timerText": {
+       "ran": true,
+       "value": 42,
+       "violations": []
+      },
+      "dataImport": {
+       "ran": true,
+       "value": 42,
+       "violations": []
+      },
+      "blobImport": {
+       "ran": true,
+       "value": 42,
+       "violations": []
+      },
+      "outsideFetch": {
+       "ran": true,
+       "value": "reached",
+       "violations": []
+      },
+      "assetFetch": {
+       "ran": true,
+       "value": 17758,
+       "violations": []
+      },
+      "webAssembly": {
+       "ran": true,
+       "value": 42,
+       "violations": []
+      },
+      "outsideServerHits": 1
+     }
+    }
+   }
+  },
+  {
+   "engine": "webkit",
+   "build": "2.52.6",
+   "driver": "webkitgtk",
+   "peakPageBytes": 4814000128,
+   "failures": [],
+   "checks": {
+    "files-missing": {
+     "bad": {
+      "status": "failed",
+      "code": "RUNTIME_UNAVAILABLE",
+      "message": "A runtime file could not be loaded: ml-565a63872ee55f18.zip",
+      "trials": null,
+      "state": null
+     },
+     "worksheetStillWorks": true,
+     "good": {
+      "status": "completed",
+      "code": null,
+      "message": null,
+      "trials": 4,
+      "state": "selected"
+     },
+     "workers": 2
+    },
+    "parity": {
+     "status": "completed",
+     "readyMs": 9619,
+     "totalMs": 10729,
+     "heapBytes": 113115136,
+     "foldScores": 2.6658024758061867e-15,
+     "alphas": 0,
+     "selected": "trial-3",
+     "foldPredictions": 1.2666870890571698e-16,
+     "rows": 0,
+     "features": [
+      "carbon",
+      "finish",
+      "speed",
+      "line: (blank)",
+      "line: Line 1",
+      "line: Line 2",
+      "line: Line 3",
+      "line: Line 4"
+     ],
+     "finalScores": 2.9827963647273084e-16,
+     "finalPredictions": 1.251317204051141e-16,
+     "ledger": [
+      "opened",
+      "scored"
+     ],
+     "state": "evaluated",
+     "secondFinalTest": {
+      "status": "failed",
+      "code": "DATA_INVALID",
+      "message": "This final test was already scored",
+      "trials": null,
+      "state": null
+     }
+    },
+    "repeat": {
+     "workers": 1,
+     "times": [
+      10713,
+      535,
+      485,
+      434,
+      442,
+      420,
+      400,
+      418,
+      406,
+      463,
+      434,
+      401
+     ],
+     "heap": [
+      113115136,
+      113115136,
+      113115136,
+      113115136,
+      113115136,
+      113115136,
+      113115136,
+      113115136,
+      113115136,
+      113115136,
+      113115136,
+      113115136
+     ]
+    },
+    "large": {
+     "status": "completed",
+     "code": null,
+     "message": null,
+     "trials": 2,
+     "state": "selected",
+     "sentMs": 165,
+     "totalMs": 849,
+     "longestPageStallMs": 156
+    },
+    "worksheet": {
+     "during": 5000,
+     "duringMs": 22,
+     "status": "cancelled",
+     "code": null,
+     "message": null,
+     "trials": 1,
+     "state": "ready",
+     "after": 5000,
+     "datasets": 1
+    },
+    "polite-stop": {
+     "status": "cancelled",
+     "code": null,
+     "message": null,
+     "trials": 1,
+     "state": "partial",
+     "stoppedMs": 425,
+     "estimate": {
+      "low": 3.263333333333333,
+      "high": 7.342499999999999,
+      "brief": false
+     },
+     "next": {
+      "status": "completed",
+      "code": null,
+      "message": null,
+      "trials": 4,
+      "state": "selected"
+     },
+     "workers": 1
+    },
+    "forced-stop": {
+     "status": "cancelled",
+     "code": null,
+     "message": null,
+     "trials": 1,
+     "state": "partial",
+     "stoppedMs": 1506,
+     "waitedForOldWorkerMs": 2092,
+     "nextMs": 11790,
+     "next": {
+      "status": "completed",
+      "code": null,
+      "message": null,
+      "trials": 4,
+      "state": "selected"
+     },
+     "workers": 2
+    },
+    "endless-fit": {
+     "status": "cancelled",
+     "code": null,
+     "message": null,
+     "trials": 1,
+     "state": "partial",
+     "stoppedMs": 1509,
+     "waitedForOldWorkerMs": null,
+     "nextMs": 60097,
+     "next": {
+      "status": "failed",
+      "code": "RUNTIME_UNAVAILABLE",
+      "message": "The browser is still running the last job. Wait a little, or save your work and reload the page to end it",
+      "trials": null,
+      "state": null
+     },
+     "workers": 2
+    },
+    "time-limit": {
+     "slow": {
+      "status": "failed",
+      "code": "TIME_LIMIT",
+      "message": "The time limit was reached",
+      "trials": 1,
+      "state": "partial"
+     },
+     "workersAfterSlow": 1,
+     "stall": {
+      "status": "failed",
+      "code": "TIME_LIMIT",
+      "message": "The time limit was reached",
+      "trials": 1,
+      "state": "partial"
+     },
+     "stallMs": 3538,
+     "next": {
+      "status": "failed",
+      "code": "RUNTIME_UNAVAILABLE",
+      "message": "The browser is still running the last job. Wait a little, or save your work and reload the page to end it",
+      "trials": null,
+      "state": null
+     }
+    },
+    "memory": {
+     "status": "failed",
+     "code": "OUT_OF_MEMORY",
+     "message": "There was not enough memory for this job",
+     "trials": 1,
+     "state": "partial",
+     "tookMs": 11803,
+     "next": {
+      "status": "completed",
+      "code": null,
+      "message": null,
+      "trials": 4,
+      "state": "selected"
+     },
+     "workers": 2
+    },
+    "crash": {
+     "status": "failed",
+     "code": "INTERNAL",
+     "message": "The ML worker stopped working. It may have run out of memory. Try a smaller job",
+     "trials": 1,
+     "state": "partial",
+     "next": {
+      "status": "completed",
+      "code": null,
+      "message": null,
+      "trials": 4,
+      "state": "selected"
+     },
+     "workers": 2
+    },
+    "wrong-answers": {
+     "values": {
+      "status": "failed",
+      "code": "INTERNAL",
+      "message": "The ML worker gave an answer that does not match the job: The answer does not match the request: the actual values",
+      "trials": null,
+      "state": null
+     },
+     "winner": {
+      "status": "failed",
+      "code": "INTERNAL",
+      "message": "The ML worker gave an answer that does not match the job: The chosen combination does not have the best average score",
+      "trials": null,
+      "state": null
+     },
+     "next": {
+      "status": "completed",
+      "code": null,
+      "message": null,
+      "trials": 4,
+      "state": "selected"
+     }
+    },
+    "sign-out": {
+     "answer": {
+      "refused": "STALE_SESSION"
+     },
+     "second": {
+      "refused": "STALE_SESSION"
+     },
+     "endedMs": 1,
+     "keptResult": null,
+     "laneClosed": true,
+     "state": "signed-out",
+     "after": {
+      "refused": "ACCESS_DENIED"
+     }
+    },
+    "role-lost": {
+     "answer": {
+      "refused": "STALE_SESSION"
+     },
+     "second": {
+      "refused": "STALE_SESSION"
+     },
+     "endedMs": 3,
+     "keptResult": null,
+     "laneClosed": true,
+     "state": "denied",
+     "after": {
+      "refused": "ACCESS_DENIED"
+     }
+    },
+    "project-closed": {
+     "answer": {
+      "status": "cancelled",
+      "code": "ML_LANE_CLOSED",
+      "message": "The project was closed",
+      "trials": null,
+      "state": null
+     },
+     "second": {
+      "status": "cancelled",
+      "code": "ML_LANE_CLOSED",
+      "message": "The project was closed",
+      "trials": null,
+      "state": null
+     },
+     "endedMs": 10434,
+     "keptResult": null,
+     "laneClosed": false,
+     "state": "ready",
+     "after": {
+      "status": "completed",
+      "code": null,
+      "message": null,
+      "trials": 4,
+      "state": "selected"
+     }
+    },
+    "locked": {
+     "state": "suspended",
+     "held": true,
+     "refused": "AUTH_SUSPENDED",
+     "after": {
+      "status": "completed",
+      "code": null,
+      "message": null,
+      "trials": 4,
+      "state": "selected"
+     }
+    },
+    "recycle": {
+     "held": true,
+     "heldAfter": false,
+     "second": {
+      "status": "completed",
+      "code": null,
+      "message": null,
+      "trials": 4,
+      "state": "selected"
+     },
+     "workers": 2
+    },
+    "network": {
+     "status": "completed",
+     "code": null,
+     "message": null,
+     "trials": 4,
+     "state": "selected",
+     "answers": {
+      "javascript-fetch": "blocked: Network access is closed in the ML worker",
+      "python-fetch": "blocked: pyodide.ffi.JsException: TypeError: Network access is closed in the ML worker",
+      "python-pyodide-http": "blocked: pyodide.http._exceptions.AbortError: Network access is closed in the ML worker",
+      "python-urllib": "blocked: urllib.error.URLError: <urlopen error [Errno 23] Host is unreachable>",
+      "python-install": "blocked: not loaded",
+      "xml-http-request": "blocked: undefined is not a constructor (evaluating 'new XMLHttpRequest()')",
+      "web-socket": "blocked: undefined is not a constructor (evaluating 'new WebSocket('ws://127.0.0.1:1')')",
+      "new-worker": "blocked: undefined is not a constructor (evaluating 'new Worker(outside)')",
+      "stored-data": "blocked: undefined is not an object (evaluating 'indexedDB.open')"
+     }
+    },
+    "damaged": {
+     "bad": {
+      "status": "failed",
+      "code": "ASSET_INVALID",
+      "message": "A runtime file failed its check: ml-565a63872ee55f18.zip",
+      "trials": null,
+      "state": null
+     },
+     "worksheetStillWorks": true,
+     "good": {
+      "status": "completed",
+      "code": null,
+      "message": null,
+      "trials": 4,
+      "state": "selected"
+     },
+     "workers": 2
+    },
+    "damaged-code": {
+     "bad": {
+      "status": "failed",
+      "code": "ASSET_INVALID",
+      "message": "A runtime file failed its check: pyodide.asm.mjs",
+      "trials": null,
+      "state": null
+     },
+     "worksheetStillWorks": true,
+     "good": {
+      "status": "completed",
+      "code": null,
+      "message": null,
+      "trials": 4,
+      "state": "selected"
+     },
+     "workers": 2
+    },
+    "policy": {
+     "page": {
+      "scope": "page",
+      "eval": {
+       "ran": false,
+       "error": "EvalError",
+       "message": "Refused to evaluate a string as JavaScript because 'unsafe-eval' or 'trusted-types-eval' is not an allowed source of script in the following Content Security Policy directive: \"script-src 'self' 'wasm",
+       "violations": [
+        {
+         "rule": "script-src",
+         "blocked": "eval"
+        }
+       ]
+      },
+      "functionConstructor": {
+       "ran": false,
+       "error": "EvalError",
+       "message": "Refused to evaluate a string as JavaScript because 'unsafe-eval' or 'trusted-types-eval' is not an allowed source of script in the following Content Security Policy directive: \"script-src 'self' 'wasm",
+       "violations": [
+        {
+         "rule": "script-src",
+         "blocked": "eval"
+        }
+       ]
+      },
+      "timerText": {
+       "ran": false,
+       "error": "Error",
+       "message": "The text was not run",
+       "violations": [
+        {
+         "rule": "script-src",
+         "blocked": "eval"
+        }
+       ]
+      },
+      "dataImport": {
+       "ran": false,
+       "error": "TypeError",
+       "message": "Importing a module script failed.",
+       "violations": [
+        {
+         "rule": "script-src-elem",
+         "blocked": "data"
+        }
+       ]
+      },
+      "blobImport": {
+       "ran": false,
+       "error": "TypeError",
+       "message": "Importing a module script failed.",
+       "violations": [
+        {
+         "rule": "script-src-elem",
+         "blocked": "blob"
+        }
+       ]
+      },
+      "outsideFetch": {
+       "ran": false,
+       "error": "TypeError",
+       "message": "Load failed",
+       "violations": [
+        {
+         "rule": "connect-src",
+         "blocked": "http://127.0.0.1:46357/"
+        }
+       ]
+      },
+      "assetFetch": {
+       "ran": true,
+       "value": 17758,
+       "violations": []
+      },
+      "webAssembly": {
+       "ran": true,
+       "value": 42,
+       "violations": []
+      },
+      "outsideServerHits": 0
+     },
+     "worker": {
+      "scope": "worker",
+      "eval": {
+       "ran": false,
+       "error": "EvalError",
+       "message": "Refused to evaluate a string as JavaScript because 'unsafe-eval' or 'trusted-types-eval' is not an allowed source of script in the following Content Security Policy directive: \"script-src 'self' 'wasm",
+       "violations": []
+      },
+      "functionConstructor": {
+       "ran": false,
+       "error": "EvalError",
+       "message": "Refused to evaluate a string as JavaScript because 'unsafe-eval' or 'trusted-types-eval' is not an allowed source of script in the following Content Security Policy directive: \"script-src 'self' 'wasm",
+       "violations": []
+      },
+      "timerText": {
+       "ran": false,
+       "error": "Error",
+       "message": "The text was not run",
+       "violations": []
+      },
+      "dataImport": {
+       "ran": false,
+       "error": "TypeError",
+       "message": "Importing a module script failed.",
+       "violations": []
+      },
+      "blobImport": {
+       "ran": false,
+       "error": "TypeError",
+       "message": "Importing a module script failed.",
+       "violations": []
+      },
+      "outsideFetch": {
+       "ran": false,
+       "error": "TypeError",
+       "message": "Load failed",
+       "violations": []
+      },
+      "assetFetch": {
+       "ran": true,
+       "value": 17758,
+       "violations": []
+      },
+      "webAssembly": {
+       "ran": true,
+       "value": 42,
+       "violations": []
+      },
+      "outsideServerHits": 0
+     },
+     "control": {
+      "scope": "worker",
+      "eval": {
+       "ran": true,
+       "value": 42,
+       "violations": []
+      },
+      "functionConstructor": {
+       "ran": true,
+       "value": 42,
+       "violations": []
+      },
+      "timerText": {
+       "ran": true,
+       "value": 42,
+       "violations": []
+      },
+      "dataImport": {
+       "ran": true,
+       "value": 42,
+       "violations": []
+      },
+      "blobImport": {
+       "ran": true,
+       "value": 42,
+       "violations": []
+      },
+      "outsideFetch": {
+       "ran": true,
+       "value": "reached",
+       "violations": []
+      },
+      "assetFetch": {
+       "ran": true,
+       "value": 17758,
+       "violations": []
+      },
+      "webAssembly": {
+       "ran": true,
+       "value": 42,
+       "violations": []
+      },
+      "outsideServerHits": 1
+     }
+    }
+   }
+  }
+ ]
+}

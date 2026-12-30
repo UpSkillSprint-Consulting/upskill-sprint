@@ -1,0 +1,49 @@
+name: ML runtime in real browsers
+on:
+  pull_request:
+    paths:
+      - 'pyplot/core/ml/**'
+      - 'pyplot/core/session.mjs'
+      - 'pyplot/core/worker-client.mjs'
+      - 'scripts/pyplot-ml-*.mjs'
+      - 'scripts/pyplot-ml-experiments/runtime/**'
+      - 'scripts/build-pyplot-ml-runtime.mjs'
+      - 'scripts/stage-public-site.mjs'
+      - 'tests/pyplot-ml-runtime*.test.js'
+      - 'tests/fixtures/pyplot-reference/ml/**'
+      - 'netlify.toml'
+      - '.github/workflows/pyplot-ml-runtime.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  browser:
+    name: ML runtime (${{ matrix.engine }})
+    runs-on: ubuntu-24.04
+    container:
+      image: mcr.microsoft.com/playwright:v1.58.2-noble@sha256:6446946a1d9fd62d9ae501312a2d76a43ee688542b21622056a372959b65d63d
+      options: --ipc=host
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, webkit]
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - run: npm install --no-save --package-lock=false playwright@1.58.2
+      # Downloads the pinned files, builds the bundle and refuses it unless the hash is the pinned one.
+      - name: Check the ML runtime in a real browser
+        run: node scripts/pyplot-ml-runtime-browser.mjs --engine ${{ matrix.engine }} --out ml-runtime-${{ matrix.engine }}.json
+        env:
+          PYPLOT_WEBKIT_DRIVER: playwright
+          PYPLOT_PR_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pyplot-ml-runtime-${{ matrix.engine }}
+          path: ml-runtime-${{ matrix.engine }}.json

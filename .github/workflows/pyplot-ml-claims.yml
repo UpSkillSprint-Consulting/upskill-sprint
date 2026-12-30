@@ -1,0 +1,40 @@
+name: ML Studio file claims
+# Runs on every pull request, because one outside ML Studio can also change its files.
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, edited]
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: Pull request number
+        required: true
+permissions:
+  contents: read
+  pull-requests: read
+concurrency:
+  group: ml-claims-${{ github.event.pull_request.number || inputs.pr }}
+  cancel-in-progress: true
+jobs:
+  claim:
+    name: ML Studio claim
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      # The checker and its rules come from main, so a pull request cannot change them for itself.
+      - uses: actions/checkout@v5
+        with:
+          ref: main
+          fetch-depth: 0
+      # Only for the pull request that adds the checker: main does not have it yet.
+      - name: Use the proposed checker while main has none
+        if: github.event_name == 'pull_request' && hashFiles('scripts/pyplot-ml-runtime-claims.mjs') == ''
+        run: |
+          git fetch origin ${{ github.event.pull_request.head.sha }}
+          git show ${{ github.event.pull_request.head.sha }}:scripts/pyplot-ml-runtime-claims.mjs > scripts/pyplot-ml-runtime-claims.mjs
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - run: node scripts/pyplot-ml-runtime-claims.mjs --pr "$PR"
+        env:
+          PR: ${{ github.event.pull_request.number || inputs.pr }}
+          GITHUB_TOKEN: ${{ github.token }}
