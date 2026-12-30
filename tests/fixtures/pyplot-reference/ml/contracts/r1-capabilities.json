@@ -1,0 +1,407 @@
+{
+ "kind": "ml-capabilities",
+ "schemaVersion": 1,
+ "runtime": {
+  "id": "pyodide",
+  "version": "314.0.8",
+  "packages": {
+   "python": "3.14.2",
+   "numpy": "2.4.6",
+   "scipy": "1.18.0",
+   "scikit-learn": "1.8.0"
+  },
+  "assets": "565a63872ee55f18837fd7ed1025010853d1dbf89e9d09c9dbeb7d79c292346b"
+ },
+ "splits": [
+  "grouped",
+  "grouped-ordered",
+  "ordered",
+  "random",
+  "stratified"
+ ],
+ "methods": [
+  {
+   "id": "fill-number",
+   "version": 1,
+   "lane": "numeric",
+   "tasks": [
+    "regression",
+    "classification"
+   ],
+   "settings": {
+    "strategy": {
+     "type": "choice",
+     "options": [
+      "median",
+      "mean"
+     ],
+     "initial": "median"
+    }
+   },
+   "blanks": "fills",
+   "encodes": false,
+   "sparse": {
+    "accepts": false,
+    "gives": "same",
+    "denseSetting": null
+   },
+   "weights": true,
+   "probabilities": false,
+   "internalSplit": "none",
+   "explain": "none",
+   "limits": {
+    "rows": 10000,
+    "encodedCells": 840000
+   },
+   "evidence": "scripts/pyplot-ml-experiments/runtime/verification.json: ridge/10000"
+  },
+  {
+   "id": "standardize",
+   "version": 1,
+   "lane": "numeric",
+   "tasks": [
+    "regression",
+    "classification"
+   ],
+   "settings": {},
+   "blanks": "keeps",
+   "encodes": false,
+   "sparse": {
+    "accepts": false,
+    "gives": "same",
+    "denseSetting": null
+   },
+   "weights": true,
+   "probabilities": false,
+   "internalSplit": "none",
+   "explain": "none",
+   "limits": {
+    "rows": 10000,
+    "encodedCells": 840000
+   },
+   "evidence": "scripts/pyplot-ml-experiments/runtime/verification.json: ridge/10000"
+  },
+  {
+   "id": "fill-category",
+   "version": 1,
+   "lane": "category",
+   "tasks": [
+    "regression",
+    "classification"
+   ],
+   "settings": {
+    "label": {
+     "type": "choice",
+     "options": [
+      "Missing"
+     ],
+     "initial": "Missing"
+    }
+   },
+   "blanks": "fills",
+   "encodes": false,
+   "sparse": {
+    "accepts": false,
+    "gives": "same",
+    "denseSetting": null
+   },
+   "weights": true,
+   "probabilities": false,
+   "internalSplit": "none",
+   "explain": "none",
+   "limits": {
+    "rows": 10000,
+    "encodedCells": 840000
+   },
+   "evidence": "small-ridge.json"
+  },
+  {
+   "id": "one-hot",
+   "version": 1,
+   "lane": "category",
+   "tasks": [
+    "regression",
+    "classification"
+   ],
+   "settings": {
+    "minRows": {
+     "type": "number",
+     "min": 1,
+     "max": 500,
+     "whole": true,
+     "initial": 1,
+     "tunable": false
+    },
+    "dense": {
+     "type": "flag",
+     "initial": false
+    }
+   },
+   "blanks": "refuses",
+   "encodes": true,
+   "sparse": {
+    "accepts": false,
+    "gives": "sparse",
+    "denseSetting": "dense"
+   },
+   "weights": true,
+   "probabilities": false,
+   "internalSplit": "none",
+   "explain": "none",
+   "limits": {
+    "rows": 10000,
+    "encodedCells": 840000
+   },
+   "evidence": "scripts/pyplot-ml-experiments/runtime/verification.json: ridge/2000/wide-sparse"
+  },
+  {
+   "id": "ridge",
+   "version": 1,
+   "lane": "model",
+   "tasks": [
+    "regression"
+   ],
+   "settings": {
+    "alpha": {
+     "type": "number",
+     "min": 0.0001,
+     "max": 10000,
+     "whole": false,
+     "initial": 1,
+     "tunable": true
+    }
+   },
+   "blanks": "refuses",
+   "encodes": false,
+   "sparse": {
+    "accepts": true,
+    "gives": "same",
+    "denseSetting": null
+   },
+   "weights": true,
+   "probabilities": false,
+   "internalSplit": "none",
+   "explain": "linear",
+   "limits": {
+    "rows": 10000,
+    "encodedCells": 840000
+   },
+   "evidence": "scripts/pyplot-ml-experiments/runtime/verification.json: ridge/10000"
+  },
+  {
+   "id": "hist-gradient-boosting",
+   "version": 1,
+   "lane": "model",
+   "tasks": [
+    "regression"
+   ],
+   "settings": {
+    "rate": {
+     "type": "number",
+     "min": 0.001,
+     "max": 1,
+     "whole": false,
+     "initial": 0.1,
+     "tunable": true
+    },
+    "iterations": {
+     "type": "number",
+     "min": 10,
+     "max": 1000,
+     "whole": true,
+     "initial": 100,
+     "tunable": true
+    }
+   },
+   "blanks": "keeps",
+   "encodes": false,
+   "sparse": {
+    "accepts": false,
+    "gives": "same",
+    "denseSetting": null
+   },
+   "weights": true,
+   "probabilities": false,
+   "internalSplit": "none",
+   "explain": "tree",
+   "limits": {
+    "rows": 10000,
+    "encodedCells": 840000
+   },
+   "evidence": "scripts/pyplot-ml-experiments/runtime/verification.json: hist-gradient-boosting/10000"
+  },
+  {
+   "id": "random-forest",
+   "version": 1,
+   "lane": "model",
+   "tasks": [
+    "regression"
+   ],
+   "settings": {
+    "trees": {
+     "type": "number",
+     "min": 10,
+     "max": 500,
+     "whole": true,
+     "initial": 100,
+     "tunable": true
+    }
+   },
+   "blanks": "keeps",
+   "encodes": false,
+   "sparse": {
+    "accepts": false,
+    "gives": "same",
+    "denseSetting": null
+   },
+   "weights": true,
+   "probabilities": false,
+   "internalSplit": "none",
+   "explain": "tree",
+   "limits": {
+    "rows": 10000,
+    "encodedCells": 840000
+   },
+   "evidence": "scripts/pyplot-ml-experiments/runtime/verification.json: random-forest-100/10000"
+  },
+  {
+   "id": "svr",
+   "version": 1,
+   "lane": "model",
+   "tasks": [
+    "regression"
+   ],
+   "settings": {
+    "c": {
+     "type": "number",
+     "min": 0.001,
+     "max": 1000,
+     "whole": false,
+     "initial": 1,
+     "tunable": true
+    }
+   },
+   "blanks": "refuses",
+   "encodes": false,
+   "sparse": {
+    "accepts": false,
+    "gives": "same",
+    "denseSetting": null
+   },
+   "weights": true,
+   "probabilities": false,
+   "internalSplit": "none",
+   "explain": "none",
+   "limits": {
+    "rows": 2000,
+    "encodedCells": 840000
+   },
+   "evidence": "scripts/pyplot-ml-experiments/runtime/verification.json: svr-rbf/2000"
+  },
+  {
+   "id": "logistic",
+   "version": 1,
+   "lane": "model",
+   "tasks": [
+    "classification"
+   ],
+   "settings": {
+    "c": {
+     "type": "number",
+     "min": 0.001,
+     "max": 1000,
+     "whole": false,
+     "initial": 1,
+     "tunable": true
+    }
+   },
+   "blanks": "refuses",
+   "encodes": false,
+   "sparse": {
+    "accepts": false,
+    "gives": "same",
+    "denseSetting": null
+   },
+   "weights": true,
+   "probabilities": true,
+   "internalSplit": "none",
+   "explain": "linear",
+   "limits": {
+    "rows": 10000,
+    "encodedCells": 840000
+   },
+   "evidence": "scripts/pyplot-ml-experiments/runtime/verification.json: logistic/10000/2-class"
+  },
+  {
+   "id": "hist-gradient-boosting-class",
+   "version": 1,
+   "lane": "model",
+   "tasks": [
+    "classification"
+   ],
+   "settings": {
+    "rate": {
+     "type": "number",
+     "min": 0.001,
+     "max": 1,
+     "whole": false,
+     "initial": 0.1,
+     "tunable": true
+    }
+   },
+   "blanks": "keeps",
+   "encodes": false,
+   "sparse": {
+    "accepts": false,
+    "gives": "same",
+    "denseSetting": null
+   },
+   "weights": true,
+   "probabilities": true,
+   "internalSplit": "none",
+   "explain": "tree",
+   "limits": {
+    "rows": 10000,
+    "encodedCells": 840000
+   },
+   "evidence": "scripts/pyplot-ml-experiments/runtime/verification.json: hist-gradient-boosting-class/10000/2-class"
+  }
+ ],
+ "measures": [
+  {
+   "id": "rmse",
+   "task": "regression",
+   "better": "lower",
+   "probabilities": false,
+   "weights": true
+  },
+  {
+   "id": "mae",
+   "task": "regression",
+   "better": "lower",
+   "probabilities": false,
+   "weights": true
+  },
+  {
+   "id": "r2",
+   "task": "regression",
+   "better": "higher",
+   "probabilities": false,
+   "weights": true
+  },
+  {
+   "id": "balanced-accuracy",
+   "task": "classification",
+   "better": "higher",
+   "probabilities": false,
+   "weights": true
+  },
+  {
+   "id": "log-loss",
+   "task": "classification",
+   "better": "lower",
+   "probabilities": true,
+   "weights": true
+  }
+ ]
+}
