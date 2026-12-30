@@ -203,6 +203,7 @@
     "canonical_update": "Change dependencies in matrix only, then run governance test. No duplicated graph or package status here.",
     "reserved_paths": "Each prospective shared reservation must exist in current checkout (glob must match), or be a literal expressly marked newSharedPaths by its one owning package in the canonical matrix. New shared file may be absent only until created; no wildcard exemption and no dummy file creation.",
     "prototype_policy": "R1 prototype files under scripts/pyplot-ml-experiments/runtime/ or ux/ only; real staging test with synthetic markers proves each excluded. No publicly staged root experiments/ or pyplot fixtures.",
+    "standalone_python_reproduction": "Mandatory per qualified ML method: ML06 owns the common descriptor/assembler seam, ML08 base engine adapter, ML09 base charts/UI, ML10 integrated offline .py/.ipynb qualification before activation. Later package owners add isolated adapters and executable reference fixtures; ML18 extends, not prerequisite. ML21/22/26 independently check composition and per-method parity. No duplicate registry, no unclaimed shared edits, no status/gate changes.",
     "development_after_ml10": "ML-GATE-R6-DEVELOPMENT is a separate owner decision. The ML01 to ML10 exception does not carry over, and permission to build never permits activation",
     "owner_decisions": "Recorded once in ML00_BLOCKER_LEDGER.json decisionRecords and explained in ML_STUDIO_OWNER_DECISIONS.md. The integrator edits both; merging the recording pull request makes a decision effective"
   }
