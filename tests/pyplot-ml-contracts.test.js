@@ -11,7 +11,7 @@ import {isLive,matchScoringColumns,readMLModel} from '../pyplot/core/ml/contract
 import {blanksIn,CELL,matchProjection,projectionFingerprint,readMLProjection} from '../pyplot/core/ml/contracts/projection.mjs';
 import {finishResult,isStale,readMLResult} from '../pyplot/core/ml/contracts/result.mjs';
 import {makeRunContext} from '../pyplot/core/ml/contracts/run-context.mjs';
-import {matchSplitPlan,readMLSplitPlan,splitFingerprint} from '../pyplot/core/ml/contracts/split-plan.mjs';
+import {holdoutShare,matchSplitPlan,readMLSplitPlan,splitFingerprint} from '../pyplot/core/ml/contracts/split-plan.mjs';
 
 const root=new URL('../',import.meta.url),json=async path=>JSON.parse(await readFile(new URL(path,root),'utf8'));
 const folder='tests/fixtures/pyplot-reference/ml/contracts/';
@@ -154,7 +154,7 @@ test('a layout can never change the configuration, and may name only real steps'
 test('unsafe or unclear configurations are refused',()=>{
  const cases=[
   [v=>{v.roles.group='strength';},/only one role/],[v=>{v.roles.group=null;},/needs a group/],[v=>{v.split.method='grouped-ordered';},/needs a time/],
-  [v=>{v.split.method='random';},/rows are independent/],[v=>{v.split.method='stratified';v.split.rowsAreIndependent=true;},/class target/],[v=>{v.split.gapDays=1;},/time order/],
+  [v=>{setups.random(v);v.split.rowsAreIndependent=false;},/rows are independent/],[v=>{setups.random(v);v.split.method='stratified';},/class target/],[v=>{v.split.gapDays=1;},/time order/],
   [v=>{v.pipeline.numeric[1].id='fill';},/share a name/],[v=>{v.search={mode:'fixed',candidates:1};},/need a search/],[v=>{v.pipeline.model.tune={};},/at least one tuned/],[v=>{v.search.candidates=1;},/two or more/],
   [v=>{v.pipeline.model.tune={depth:[1,2]};},/fixed value/],[v=>{v.pipeline.model.tune.alpha=[5,1];},/must rise/],[v=>{v.pipeline.model.method='sklearn.linear_model:Ridge';},/short lowercase name/],
   [v=>{v.pipeline.model.settings.alpha=NaN;},/finite/],[v=>{v.pipeline.model.settings.run={};},/text of/],[v=>{v.split.folds=2.5;},/whole number/],[v=>{v.split.seed=-1;},/whole number/],[v=>{delete v.budget;},/missing budget/],
@@ -279,7 +279,11 @@ test('one group can be too large for the request, and that is said instead of be
  const big=v=>{const item=v.columns.find(value=>value.columnId==='heat');item.codes.fill(1,0,40);item.levels=['A',...Array.from({length:23},(_,i)=>'B'+i)];for(let row=40;row<120;row++)item.codes[row]=2+Math.floor((row-40)/5);};
  const {settings,data}=run('grouped',{settings:v=>{v.split.testPercent=10;},data:big}),group=row=>row<40?0:1+Math.floor((row-40)/5),rest=Array.from({length:80},(_,i)=>i+40);
  const value=plan('grouped',data,settings,v=>{v.holdout={train:positions(rest),test:positions(Array.from({length:40},(_,i)=>i))};v.folds=[0,1,2,3].map(f=>({train:positions(rest.filter(r=>group(r)%4!==f)),check:positions(rest.filter(r=>group(r)%4===f))}));});
- refused(()=>matchSplitPlan(readMLSplitPlan(value),settings,data,projectionFingerprint(data)),'INVALID',/holds 40 rows, not about 12/);
+ refused(()=>matchSplitPlan(readMLSplitPlan(value),settings,data,projectionFingerprint(data)),'INVALID',/holds 40 rows, not about 12 as requested$/);
+ // Three groups of 40 cannot give 12 rows at all, and the message says why.
+ const three=run('grouped',{settings:v=>{v.split.testPercent=10;v.split.folds=2;},data:v=>{const item=v.columns.find(other=>other.columnId==='heat');item.levels=['A','B','C'];item.codes=Uint32Array.from({length:120},(_,row)=>1+Math.floor(row/40));}}),third=from=>Array.from({length:40},(_,i)=>from+i);
+ const only=plan('grouped',three.data,three.settings,v=>{v.holdout={train:positions(third(0).concat(third(40))),test:positions(third(80))};v.folds=[[0,40],[40,0]].map(([a,b])=>({train:positions(third(a)),check:positions(third(b))}));});
+ refused(()=>matchSplitPlan(readMLSplitPlan(only),three.settings,three.data,projectionFingerprint(three.data)),'INVALID',/No choice of whole groups comes close enough: the largest group has 40 rows/);
 });
 test('T02: a time order split may leave out only rows in the gap or groups cut in two',()=>{
  for(const method of ['ordered','grouped-ordered']){
@@ -303,6 +307,88 @@ test('T02: a time order split may leave out only rows in the gap or groups cut i
  const cutTwo=plan('grouped-ordered',across.data,across.settings,v=>{v.holdout.train=v.holdout.train.filter(row=>row<90);const heats=(from,to)=>positions(Array.from({length:(to-from)*5},(_,i)=>from*5+i));v.folds=[[3,7],[7,11],[11,15],[15,18]].map(([from,to])=>({train:heats(0,from),check:heats(from,to)}));}),place=value=>matchSplitPlan(readMLSplitPlan(value),across.settings,across.data,projectionFingerprint(across.data));
  assert.ok(place(cutTwo));
  refused(()=>place(plan('grouped-ordered',across.data,across.settings)),'INVALID',/not earlier/);
+});
+/** A grouped time order split of 120 rows. `cut` and `starts` are times in hours; which rows train, count or drop out follows from the rules. */
+function inTime({groups=Array.from({length:120},(_,row)=>row),time=Array.from({length:120},(_,row)=>row),percent=20,gapHours=0,cut,starts,ordered=false}){
+ const method=ordered?'ordered':'grouped-ordered',labels=[...new Set(groups)],hour=3600000,settings=readMLConfig(config(v=>{setups[method](v);v.split.testPercent=percent;v.split.gapDays=gapHours/24;}));
+ const data=readMLProjection(projection(settings,v=>{for(const item of v.columns){if(item.columnId==='heat'){item.levels=labels.map(name=>'G'+name);item.codes=Uint32Array.from(groups,name=>labels.indexOf(name)+1);}if(item.columnId==='time')item.values=Float64Array.from(time,value=>value*hour);}}));
+ const part=(rows,from,to)=>{const of=row=>rows.filter(other=>ordered?other===row:groups[other]===groups[row]).map(other=>time[other]);
+  return {train:positions(rows.filter(row=>Math.max(...of(row))+gapHours<from)),score:positions(rows.filter(row=>Math.min(...of(row))>=from&&Math.max(...of(row))<to))};};
+ const whole=part(Array.from({length:120},(_,row)=>row),cut,Infinity),folds=starts.map((from,i)=>part([...whole.train],from,starts[i+1]??Infinity));
+ const value=plan(method,data,settings,v=>{v.holdout={train:whole.train,test:whole.score};v.folds=folds.map(({train,score})=>({train,check:score}));});
+ return {value,match:()=>matchSplitPlan(readMLSplitPlan(value),settings,data,projectionFingerprint(data))};
+}
+const range=(from,to)=>Array.from({length:to-from},(_,i)=>from+i);
+test('ML01-06: only rows that are really held back count toward the size of a final test',()=>{
+ const starts=[16,36,56,76];
+ // The audited case: 96 rows train, a group of 23 runs across the cut, and one row is held back.
+ const audited={groups:[...range(0,96).map(row=>row>>2),...Array(23).fill('Z'),'last'],time:[...range(0,97),...range(98,120),97],cut:97,starts};
+ const {value,match}=inTime(audited);assert.deepEqual([value.holdout.train.length,value.holdout.test.length],[96,1]);
+ refused(match,'INVALID',/holds 1 rows, not about 24 as requested\. That is 0\.8% of all rows and 1% of the rows that remain\. 23 rows were left out because their group runs across the cut, and 0 because they are in the gap\. Move the cut: 24 rows is possible/);
+ // With a group of 29 the choice is 1 or 30 rows. Both are nearest, but only 30 is close enough, and only 30 is offered.
+ const wide={groups:[...range(0,90),...Array(29).fill('Z'),'last'],time:[...range(0,91),...range(92,120),91],starts:[18,36,54,72]};
+ refused(inTime({...wide,cut:91}).match,'INVALID',/holds 1 rows.*Move the cut: 30 rows is possible/);assert.ok(inTime({...wide,cut:90}).match());
+ // The same data has a good split, with the cut before that group.
+ const better=inTime({...audited,cut:96});assert.equal(better.value.holdout.test.length,24);assert.ok(better.match());
+ // Left-out groups are fine when enough rows are still held back: 24 of 120, with 8 left out.
+ const fair=inTime({groups:[...range(0,88),...Array(8).fill('Z'),...range(96,120)],time:[...range(0,95),110.5,...range(96,120)],cut:96,starts:[18,36,54,71]});
+ assert.deepEqual([fair.value.holdout.train.length,fair.value.holdout.test.length],[88,24]);assert.ok(fair.match());
+ // The nearest sizes on each side are both fair, and the next ones are not. Groups of 5 can give 20 or 25, not 24.
+ const fives={groups:range(0,120).map(row=>Math.floor(row/5))};
+ for(const [cut,from] of [[100,[20,40,60,80]],[95,[15,35,55,75]]])assert.ok(inTime({...fives,cut,starts:from}).match());
+ refused(inTime({...fives,cut:105,starts:[20,40,60,85]}).match,'INVALID',/holds 15 rows.*Move the cut: 20 or 25 rows is possible/);
+ refused(inTime({...fives,cut:90,starts:[15,30,50,70]}).match,'INVALID',/holds 30 rows.*Move the cut/);
+ // Split tolerance: 33% of 120 is 40 rows, and one row at a time leaves no reason to miss it.
+ refused(inTime({percent:30,cut:85,starts:[17,34,51,68],ordered:true}).match,'INVALID',/holds 35 rows, not about 36.*Move the cut: 36 rows is possible/);
+});
+test('ML01-06: left-out rows cannot hide a final test or training data that is too small',()=>{
+ // Ten rows are held back and fourteen are in the gap: 24 late rows, but only ten of them are tested.
+ refused(inTime({ordered:true,gapHours:14,cut:110,starts:[40,54,68,82]}).match,'INVALID',/holds 10 rows, not about 24.*0 rows were left out because their group runs across the cut, and 14 because they are in the gap/);
+ // The right size with a short gap is accepted.
+ assert.ok(inTime({ordered:true,gapHours:5,cut:96,starts:[18,36,54,72]}).match());
+ // The held-back rows are right, but a group of 60 dropped out, so they are 40% of what is left.
+ const time=range(0,120);time[95]=110.5;
+ const starved=inTime({groups:range(0,120).map(row=>row>35&&row<96?'Z':row),time,cut:96,starts:[8,15,22,29]});assert.deepEqual([starved.value.holdout.train.length,starved.value.holdout.test.length],[36,24]);
+ refused(starved.match,'INVALID',/20% of all rows and 40% of the rows that remain.*Too few rows remain for training/);
+});
+test('ML01-06: when no cut can give the size asked for, that is said and nothing weaker is used',()=>{
+ // The last 60 rows are one group and one single row, so a final test can hold 1 or 60 rows but never about 24.
+ const big={groups:[...range(0,60),...Array(59).fill('Z'),'last'],starts:[12,24,36,48]};
+ refused(inTime({...big,time:[...range(0,61),...range(62,120),61],cut:61}).match,'INVALID',/holds 1 rows.*59 rows were left out.*No cut in time order can come close enough: the nearest sizes are 1 and 60 rows/);
+ refused(inTime({...big,cut:60}).match,'INVALID',/holds 60 rows.*No cut in time order can come close enough/);
+ // One group in everything late: a single possible size.
+ refused(inTime({...big,groups:[...range(0,60),...Array(60).fill('Z')],cut:60}).match,'INVALID',/nearest sizes are 60 rows/);
+});
+test('ML01-06: left-out groups cannot leave a fold almost empty',()=>{
+ const groups=range(0,120).map(row=>row>20&&row<40?'Q':row),time=range(0,120);time[21]=19.5;
+ const thin=inTime({groups,time,cut:96,starts:[20,40,60,80]});assert.equal(thin.value.folds[0].check.length,1);
+ refused(thin.match,'INVALID',/Fold 1 checks 1 rows, not about 19/);
+});
+test('the size of a final test is reported against all rows and against the rows that remain',()=>{
+ assert.deepEqual(holdoutShare({train:88,test:24,leftOut:8}),{rows:24,eligible:120,retained:112,ofEligible:20,ofRetained:21.4});
+ assert.deepEqual(holdoutShare(result().rows),{rows:25,eligible:120,retained:120,ofEligible:20.8,ofRetained:20.8});
+ assert.equal(holdoutShare(run('ordered').context().rows).eligible,120);
+});
+test('ML01-07: a split must use every group and time role, whatever box is ticked',()=>{
+ const roles=(group,time)=>v=>{v.roles.group=group?'heat':null;v.roles.time=time?'time':null;v.roles.excluded=[v.roles.target==='result'?'strength':'result',...(group?[]:['heat']),...(time?[]:['time'])];};
+ const uses={grouped:[true,false],'grouped-ordered':[true,true],ordered:[false,true],random:[false,false],stratified:[false,false]};
+ for(const method of Object.keys(SPLIT_METHODS))for(const group of [false,true])for(const time of [false,true])for(const ticked of [false,true]){
+  const [needsGroup,needsTime]=uses[method],read=()=>readMLConfig(config(v=>{setups[method](v);roles(group,time)(v);v.split.rowsAreIndependent=ticked;})),name=[method,group,time,ticked].join();
+  const independent=method==='random'||method==='stratified';
+  if(needsGroup&&!group)refused(read,'INVALID',/needs a group column/);
+  else if(needsTime&&!time)refused(read,'INVALID',/needs a time column/);
+  else if(group&&!needsGroup)refused(read,'INVALID',time?/ignore the group column.*Choose a grouped split in time order, or remove the group role/:/ignore the group column.*Choose a grouped split, or remove the group role/);
+  else if(time&&!needsTime)refused(read,'INVALID',needsGroup?/ignore the time column.*Choose a grouped split in time order, or remove the time role/:/ignore the time column.*Choose a split in time order, or remove the time role/);
+  else if(independent&&!ticked)refused(read,'INVALID',/Confirm that the rows are independent/);
+  else assert.ok(read(),name);
+ }
+ // The worker reads the configuration again, so a role added on the way is refused there too.
+ const request=structuredClone(run('random').request());request.config.roles.group='heat';request.config.roles.excluded=['result','time'];
+ refused(()=>readRequest(request,capabilities),'INVALID',/ignore the group column/);
+ // A column kept only for information does not affect the split.
+ assert.ok(run('random',{settings:v=>{v.roles.identifiers=['heat'];v.roles.excluded=['result','time'];}}).request());
+ for(const method of ['grouped','grouped-ordered','ordered','random','stratified'])assert.ok(run(method).request(),method);
+ badSplit('grouped',v=>{[v.holdout.train,v.holdout.test]=move(v.holdout.train,v.holdout.test,0);},/same group in training and scoring/);
 });
 test('ordinary ways of building a split are accepted for many shapes of data',()=>{
  // A small repeatable random source, so a failure can be replayed.

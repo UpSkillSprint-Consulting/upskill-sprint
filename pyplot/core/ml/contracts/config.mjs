@@ -3,7 +3,11 @@ import {checkBytes,contract,dictionary,fingerprint,flag,header,id,integer,list,n
 import {LIMITS} from './limits.mjs';
 
 export const TASKS=Object.freeze(['regression','classification']);
-/** What each way of splitting needs. `independent` ones are valid only if no two rows are related. */
+/**
+ * What each way of splitting needs. `independent` ones are valid only if no two rows are related.
+ * A group or time role is a statement that rows are related, so a split must use every such role. Nothing overrides that,
+ * including `rowsAreIndependent`. A column kept only for information belongs in `identifiers` or `excluded`.
+ */
 export const SPLIT_METHODS=Object.freeze({
  grouped:{group:true},'grouped-ordered':{group:true,time:true},ordered:{time:true},
  stratified:{independent:true,task:'classification'},random:{independent:true}
@@ -54,6 +58,8 @@ function checked(value,at){
  if(new Set(used).size!==used.length)refuse('invalid','A column can have only one role');
  if(rule.group&&roles.group===null)refuse('invalid','This split needs a group column');
  if(rule.time&&roles.time===null)refuse('invalid','This split needs a time column');
+ if(!rule.group&&roles.group!==null)refuse('invalid',`This split would ignore the group column and could put related rows on both sides. Choose a ${rule.time||roles.time!==null?'grouped split in time order':'grouped split'}, or remove the group role from that column`);
+ if(!rule.time&&roles.time!==null)refuse('invalid',`This split would ignore the time column and could train on later rows. Choose ${rule.group?'a grouped split in time order':'a split in time order'}, or remove the time role from that column`);
  if(rule.task&&rule.task!==task)refuse('invalid','This split needs a class target');
  if(rule.independent&&!split.rowsAreIndependent)refuse('invalid','Confirm that the rows are independent, or keep related rows together');
  if(!rule.time&&split.gapDays)refuse('invalid','A gap needs a split in time order');

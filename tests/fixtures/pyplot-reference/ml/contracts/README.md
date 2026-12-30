@@ -4,7 +4,7 @@ The agreed formats for ML Studio, in `pyplot/core/ml/contracts/`. They check and
 
 | File | Contract | Main rules |
 |---|---|---|
-| `config.mjs` | `ml-config`, `ml-layout` | Data version, roles, split, steps, measure and search. One role per column. Shuffled splits need the person to confirm that rows are independent. Screen layout is separate and cannot change a result |
+| `config.mjs` | `ml-config`, `ml-layout` | Data version, roles, split, steps, measure and search. One role per column, and the split must use every group and time role. Shuffled splits need the person to confirm that rows are independent. Screen layout is separate and cannot change a result |
 | `projection.mjs` | `ml-projection` | Typed columns with row labels. Blanks, invalid values and detection limits stay marked. Rows may be left out only for reasons the configuration allows, and every one is counted |
 | `split-plan.mjs` | `ml-split-plan` | Proves that a split has no overlap or shared group, is about the size asked for, keeps class shares and time order, and leaves out only rows it must |
 | `capabilities.mjs` | `ml-capabilities` | What a runtime has browser proof for. The only catalog. Blanks and sparse tables are followed through every step. What is not known yet is listed as `deferred` |
@@ -28,10 +28,33 @@ The agreed formats for ML Studio, in `pyplot/core/ml/contracts/`. They check and
 - **Shuffled splits:** within one row of the size asked for.
 - **Groups:** groups are never divided. The final test may be short only if no training group still fits in the gap, and over only if no held-back group could be returned. It may never be off by more than 10 percentage points; past that the data cannot support the request, and the person must be told.
 - **Equal class shares:** each class is within one row of an even share, in the final test and in every fold. Each class appears in every part.
-- **Time order:** the first scored moment is the cut. Everything that ends before it, less the gap, trains. Everything that starts at or after it is scored. Only rows in the gap, and groups with rows on both sides of a cut, may be left out. Folds follow the same rule and must be about equal blocks. After a straddling group drops out, take the cut again from the first row that is really scored.
+- **Time order:** the first scored moment is the cut. Everything that ends before it, less the gap, trains. Everything that starts at or after it is scored. Only rows in the gap, and groups with rows on both sides of a cut, may be left out. Folds follow the same rule and must be about equal blocks. After a straddling group drops out, take the cut again from the first row that is really scored. A fold may never hold less than half a block.
+- **Final test in time order:** only rows that are really held back count. Rows left out never do. Moving the cut gives a fixed list of possible sizes; use the nearest one below or above the request. It must be within 10 percentage points of the request, both of all rows and of the rows that remain. If no cut can do that, the split is refused and the message says why. Never fall back to a weaker split.
 - **Folds:** within one row of each other, or within the size of the largest group.
 
 A builder that picks a share of the *groups* instead of the rows (such as scikit-learn's `GroupShuffleSplit`) can be refused here. Count rows.
+
+### Which rows the percentage is of
+
+The request is a share of **all eligible rows**: every row in the projection, including rows the split then leaves out. Rows removed earlier (by a filter or a missing target) are not eligible. When rows are left out, show both shares. `holdoutShare` works them out from the `rows` stored with every result:
+
+| Share | Divided by |
+|---|---|
+| `ofEligible` | training + held back + left out |
+| `ofRetained` | training + held back |
+
+### Group and time roles
+
+Giving a column the group or time role says that rows are related. A split must use every such role, and `rowsAreIndependent` cannot override that.
+
+| Active roles | Splits allowed |
+|---|---|
+| None | `random`, `stratified`, both with `rowsAreIndependent` |
+| Group | `grouped` |
+| Time | `ordered` |
+| Group and time | `grouped-ordered` |
+
+Anything else is refused, with the split to use instead. To keep a column such as heat only for information, move it to `identifiers` or `excluded`. The contract cannot know that such a column marks related rows, so the screen should say so.
 
 ## What is left open on purpose
 
@@ -64,6 +87,7 @@ A builder that picks a share of the *groups* instead of the rows (such as scikit
 - **ML04**'s worker must refuse a `ledgerEntry` it has already scored.
 - **ML04** must keep in mind that `stop()` ends the run on the page at once, while the old worker may still be busy for a few seconds.
 - **ML06** gets a result and a new ledger from `finishResult`. Save both in one step. On opening a project, use `isRecorded` to check that an evaluated result is in the ledger.
+- **ML05 and ML06** should show both shares from `holdoutShare` when rows are left out, and explain a refused split with its message.
 - **ML06** builds the projection and the split, and saves the ledger entry before the final test starts. If the page closes in between, close the open entry with no result. The rows still count as used.
 - **ML06** should store split positions in a compact form. The contract holds plain lists.
 - The ledger shows the order of events in one project. It does not prove that held-back rows are independent or were never seen elsewhere, and someone who can edit the whole project can rebuild it. The same data opened under another dataset ID is not noticed.

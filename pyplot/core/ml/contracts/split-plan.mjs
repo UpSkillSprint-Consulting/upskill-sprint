@@ -33,6 +33,15 @@ function unitsOf(rows,groups,time){
 const count=(rows,keep)=>rows.reduce((sum,row)=>sum+(keep(row)?1:0),0);
 const largest=units=>Math.max(...units.map(unit=>unit.rows.length));
 
+const percent=(part,whole)=>Math.round(part/whole*1000)/10;
+/**
+ * Size of the final test, for the person to see. Takes the row counts kept with every run and result.
+ * `ofEligible` counts every row in the projection, including rows the split had to leave out. The request is measured against this.
+ * `ofRetained` counts only the rows that train or are held back. The two differ only when rows were left out.
+ */
+export const holdoutShare=({train,test,leftOut})=>Object.freeze({rows:test,eligible:train+test+leftOut,retained:train+test,ofEligible:percent(test,train+test+leftOut),ofRetained:percent(test,train+test)});
+/** The most a final test may differ from the request, in rows out of `total`. */
+const allowance=total=>Math.max(1,total*LIMITS.splitTolerance/100);
 /**
  * Size of the final test. Rows can be rounded, but whole groups cannot be divided, so:
  * - too small is allowed only if no training unit would still fit in the shortfall;
@@ -42,8 +51,12 @@ const largest=units=>Math.max(...units.map(unit=>unit.rows.length));
 function checkHoldoutSize(units,test,wanted,total){
  const held=units.filter(unit=>test.has(unit.rows[0])),kept=units.filter(unit=>!test.has(unit.rows[0])),difference=test.size-wanted;
  const smallest=list=>Math.min(...list.map(unit=>unit.rows.length));
- if(difference<0&&smallest(kept)<=-difference||difference>0&&smallest(held)<=difference||Math.abs(difference)>Math.max(1,total*LIMITS.splitTolerance/100))
-  refuse('invalid',`The final test holds ${test.size} rows, not about ${Math.round(wanted)} as requested`);
+ if(difference<0&&smallest(kept)<=-difference||difference>0&&smallest(held)<=difference||Math.abs(difference)>allowance(total)){
+  // Every size that whole groups can add up to, as one bit each.
+  let sums=1n;for(const unit of units)sums|=sums<<BigInt(unit.rows.length);
+  const bits=sums.toString(2),possible=Array.from({length:total-1},(_,index)=>index+1).some(size=>bits.at(-1-size)==='1'&&Math.abs(size-wanted)<=allowance(total));
+  refuse('invalid',`The final test holds ${test.size} rows, not about ${Math.round(wanted)} as requested${possible?'':`. No choice of whole groups comes close enough: the largest group has ${largest(units)} rows. Ask for another share, or use smaller groups`}`);
+ }
 }
 /** Equal class shares: each class is divided as evenly as whole rows allow, and every part has every class. */
 function checkClassShares(plan,codes){
@@ -56,6 +69,28 @@ function checkClassShares(plan,codes){
    if(!checked||Math.abs(checked-training/plan.folds.length)>=1)refuse('invalid','The folds do not have equal class shares');
   }
  }
+}
+/**
+ * Size of a final test in time order. Only rows that are really held back count. Rows left out, in the gap or in a group that
+ * runs across the cut, never do, so leaving rows out cannot make a small test look large enough.
+ * Moving the cut gives a fixed list of possible sizes. The plan must use the nearest one below or above the request,
+ * and be within LIMITS.splitTolerance percentage points of it, both of all rows and of the rows that remain.
+ */
+function checkTimeHoldout(plan,units,cut,wanted,total){
+ const test=plan.holdout.test.length,train=plan.holdout.train.length,share=holdoutShare({train,test,leftOut:total-train-test}),asked=wanted/total*100;
+ const across=units.filter(unit=>unit.first<cut&&unit.last>=cut).reduce((sum,unit)=>sum+unit.rows.length,0),gap=share.eligible-share.retained-across;
+ const lost=across||gap?` ${across} rows were left out because their group runs across the cut, and ${gap} because they are in the gap.`:'';
+ const says=`The final test holds ${test} rows, not about ${Math.round(wanted)} as requested. That is ${share.ofEligible}% of all rows and ${share.ofRetained}% of the rows that remain.${lost}`;
+ // Possible sizes, from the latest cut to the earliest. A unit is held back when it starts at or after the cut.
+ const sizes=[];let size=0;
+ const starts=units.toSorted((a,b)=>b.first-a.first);
+ starts.forEach((unit,index)=>{size+=unit.rows.length;if(starts[index+1]?.first!==unit.first)sizes.push(size);});
+ const near=[...new Set([sizes.findLast(item=>item<=wanted),sizes.find(item=>item>=wanted)])].filter(item=>item!==undefined);
+ const fair=near.filter(item=>Math.abs(item-wanted)<=allowance(total));
+ if(!fair.length)refuse('invalid',`${says} No cut in time order can come close enough: the nearest sizes are ${near.join(' and ')} rows. Ask for another share, or use smaller groups`);
+ // Within reach, so the plan simply chose the wrong cut.
+ if(!fair.includes(test))refuse('invalid',`${says} Move the cut: ${fair.join(' or ')} rows is possible`);
+ if(Math.abs(test/(train+test)*100-asked)>LIMITS.splitTolerance)refuse('invalid',`${says} Too few rows remain for training. Use a shorter gap or smaller groups`);
 }
 /**
  * Time order. The first scored moment decides everything: whole units before it (less the gap) train, whole units from it on are scored.
@@ -71,19 +106,19 @@ function checkTimeOrder(plan,units,time,wanted,total){
   }
  };
  place(units,'The final test',new Set(plan.holdout.train),new Set(plan.holdout.test),cut,Infinity);
- // Rows on or after the cut, including groups that straddle it. Moving the cut can change this only by one moment or one group.
- const late=units.filter(unit=>unit.last>=cut),after=late.reduce((sum,unit)=>sum+count(unit.rows,row=>time[row]>=cut),0),moments=new Map();
- for(const unit of units)for(const row of unit.rows)moments.set(time[row],(moments.get(time[row])??0)+1);
- const split=late.filter(unit=>unit.first<cut).reduce((sum,unit)=>sum+unit.rows.length,0),step=Math.max(largest(units),...moments.values());
- if(Math.abs(after-wanted)>Math.min(step+split,Math.max(1,total*LIMITS.splitTolerance/100)))refuse('invalid',`The final test covers ${after} of the latest rows, not about ${Math.round(wanted)} as requested`);
+ checkTimeHoldout(plan,units,cut,wanted,total);
  // Folds move forward through the training rows, in about equal blocks: one to start from, then one for each fold.
+ const moments=new Map();
+ for(const unit of units)for(const row of unit.rows)moments.set(time[row],(moments.get(time[row])??0)+1);
+ const step=Math.max(largest(units),...moments.values());
  const training=new Set(plan.holdout.train),own=units.filter(unit=>training.has(unit.rows[0])),starts=plan.folds.map(fold=>start(fold.check)),block=training.size/(plan.folds.length+1);
  if(starts.some((value,index)=>index&&value<=starts[index-1]))refuse('invalid','The folds are not in time order');
  plan.folds.forEach((fold,index)=>{
   const to=starts[index+1]??Infinity,name=`Fold ${index+1}`;
   place(own,name,new Set(fold.train),new Set(fold.check),starts[index],to);
+  // Left-out groups may explain a smaller fold, but never one of less than half a block.
   const straddling=own.filter(unit=>unit.first<starts[index]&&unit.last>=starts[index]||unit.first<to&&unit.last>=to).reduce((sum,unit)=>sum+unit.rows.length,0);
-  if(Math.abs(fold.check.length-block)>step+straddling)refuse('invalid',`${name} checks ${fold.check.length} rows, not about ${Math.round(block)}`);
+  if(Math.abs(fold.check.length-block)>step+straddling||fold.check.length<block/2)refuse('invalid',`${name} checks ${fold.check.length} rows, not about ${Math.round(block)}`);
  });
 }
 /**
