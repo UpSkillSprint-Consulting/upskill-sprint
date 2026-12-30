@@ -242,6 +242,36 @@ test('every qualified ML analysis requires executable standalone Python reproduc
   assert.match(execution.global_rules.standalone_python_reproduction,/ML10 integrated offline/);
 });
 
+
+test('v1.6 explicit duplicate policy, fold-local outlier caps and named standalone and advanced models have scoped owners', () => {
+  for (const [id, required] of [
+    ['ML06', /duplicate.*target-independent retention/i],
+    ['ML07', /duplicate removal workflow.*preview and confirm drop/i],
+    ['ML10', /duplicate removal\/keep\/group workflow/i],
+    ['ML11.05', /percentile winsorization and IQR clipping.*training fold.*preserve all row identities/i],
+    ['ML11', /DecisionTreeRegressor before HistGradientBoostingRegressor.*tree diagram.*decision path/i],
+    ['ML13', /DecisionTreeClassifier after the baseline\/logistic.*tree diagram.*decision path/i],
+    ['ML14', /DecisionTreeClassifier multiclass/i],
+    ['ML23', /XGBRegressor, XGBClassifier.*CatBoostRegressor, CatBoostClassifier.*LGBMRegressor, LGBMClassifier.*no remote fallback/i]
+  ]) {
+    assert.match(nodes.get(id).acceptance, required, id);
+    assert.ok(plan.split('\n').some(line => line.startsWith('| '+id+' |') && required.test(line)), id);
+  }
+  for (const name of ['DecisionTreeRegressor','DecisionTreeClassifier','XGBRegressor','XGBClassifier','CatBoostRegressor','CatBoostClassifier','LGBMRegressor','LGBMClassifier']) {
+    assert.ok(plan.includes(name) && roadmap.includes(name), name);
+  }
+  assert.match(plan, /no target-dependent retention or ranking/);
+  assert.match(plan, /never silently remove validation\/test observations after lock/);
+  assert.match(plan, /Fit caps separately on each CV training fold/);
+  assert.match(plan, /keep original row counts\/order\/identity and y/);
+  assert.match(plan, /no hidden remote compute/);
+  assert.match(nodes.get('ML23').acceptance, /owner-signed reduced scope/);
+  assert.deepEqual(nodes.get('ML23').requires,['ML-GATE-ADVANCED']);
+  for (const id of ['ML10','ML13','ML21','ML22']) assert.ok(!reachable(id,'ML23'), id);
+  assert.ok(!reachable('ML13','ML11'));
+  assert.match(execution.global_rules.explicit_data_preparation_and_model_expansion, /no new edges/);
+});
+
 test('ML07 owns dedicated leakage-safe EDA and Data Profiler with shared PyPlot reuse and offline exports', () => {
   for (const token of ['EDA and Data Profiler (ML07; first integrated release)', 'profile-numeric.mjs','profile-discrete.mjs','profile-paired.mjs','descriptive-statistics.mjs','correlation-heatmap.mjs','scatter-matrix.mjs','boxplot.mjs','analysis-data-provider.mjs','theme-catalog.mjs','pre-split structural','noncontiguous','Pearson correlation heatmap','Tukey box plot','pair counts','co-missingness','no extra result slot','Mutate held-out predictors and targets separately','zero heldout measurement/target access','no fit/score','clean offline CPython/Jupyter','human development-wide exploratory feature choices']) {
     assert.ok(plan.toLowerCase().includes(token.toLowerCase()),token);
