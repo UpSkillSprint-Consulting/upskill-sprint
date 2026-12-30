@@ -1,5 +1,18 @@
 # PyPlot ML Studio — master implementation plan v1.4
 
+## Standing rule: no accidental GitHub mentions
+
+**Mandatory for every AI agent and everyone contributing on GitHub.** In PR #632, unfilled
+`@CR@`-style placeholders notified 12 unrelated GitHub users.
+
+- Never write `@` directly before a word in commits, PR titles or descriptions, issue or PR comments, or review replies. GitHub notifies that user as soon as the text is saved.
+- Wrap code, decorators, email addresses, handles, and any example username in backticks, for example `@media` or `hello@upskillsprint.com`. PR titles are plain text, so reword a title to avoid such a mention.
+- Never use placeholders delimited by at signs, such as `@NAME@`. Use `{{NAME}}` instead.
+- Only tag a person when Ernest explicitly asks you to tag that person.
+- Fill in every placeholder and check for stray mentions before saving or publishing any PR text. Check commit messages before committing.
+- If someone was pinged by mistake, fix the text right away and tell Ernest. Do not repeat the bare mention and never force-push.
+- Run `node scripts/check-stray-mentions.mjs <file>` on saved PR text, comments, and commit messages before publishing. The read-only workflow `.github/workflows/no-stray-mentions.yml` is a backstop; it cannot prevent the first notification.
+
 **Date:** 2026-12-29 (America/Regina)  
 **Repository:** UpSkillSprint-Consulting/upskill-sprint  
 **Planning baseline:** main `1d5bf12129f29e5a24d31ef9253483dabe0b97f2`; prior plan PR [#624](https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/624), head `b81fbe4b0eed16ee8e0073b5609ad159aaff89cd`.  
