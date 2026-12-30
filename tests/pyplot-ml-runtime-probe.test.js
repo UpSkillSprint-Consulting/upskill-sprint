@@ -10,6 +10,7 @@ import {fileURLToPath} from 'node:url';
 import {readMLCapabilities} from '../pyplot/core/ml/contracts/capabilities.mjs';
 import {ASSET_FOLDER,ASSETS_HASH,BUNDLE,CORE,LOADER,PACKAGES,RUNTIME,UPSTREAM,WHEELS} from '../pyplot/core/ml/runtime/asset-list.mjs';
 import {buildRuntime,checkFile} from '../scripts/build-pyplot-ml-runtime.mjs';
+import {repeatable} from '../scripts/pyplot-ml-runtime-webkit.mjs';
 import {CHECKS,codeHash,FILE_CHECKS,headerRules,headersFor,verifyEndurance,verifyReload} from '../scripts/pyplot-ml-runtime-browser.mjs';
 import {matches} from '../scripts/pyplot-ml-runtime-claims.mjs';
 import {stagePublicSite} from '../scripts/stage-public-site.mjs';
@@ -120,6 +121,11 @@ async function reached(...start){
  };
  for(const path of start)await visit(path);return seen;
 }
+test('a WebKit check is repeated only for a fault inside the browser',()=>{
+ const crash="webkit: memory FAILED: page.evaluate: Target crashed \nundefined\n",start='webkit: damaged FAILED: x\n {"message":"Python could not start: Unreachable code should not be executed (evaluating \'f()\')"}\n',ours='webkit: recycle FAILED: Expected 1\n',log=(names,...parts)=>'webkit: parity passed\n'+parts.join('webkit: large passed\n')+'webkit: policy passed\nFailed: '+names.map(name=>'webkit '+name).join(', ')+'\n';
+ assert.deepEqual(repeatable(log(['memory'],crash)),['memory']);assert.deepEqual(repeatable(log(['damaged','memory'],start,crash)),['files','memory']);
+ for(const bad of [log(['recycle'],ours),log(['memory','recycle'],crash,ours),log(['memory','recycle'],crash),crash,'','webkit: parity passed\n',log(['memory','memory','memory','memory'],crash,crash,crash,crash),log(['x'],'webkit: x FAILED: Python could not start: ValueError\n')])assert.equal(repeatable(bad),null,bad);
+});
 test('GitHub runs the browser checks for every file they depend on, in both engines',async()=>{
  const workflow=await read('.github/workflows/pyplot-ml-runtime.yml'),paths=[...workflow.split('workflow_dispatch')[0].matchAll(/- '([^']+)'/g)].map(item=>item[1]);
  for(const path of ['pyplot/core/ml/runtime/job-lane.mjs','pyplot/core/ml/contracts/messages.mjs','pyplot/core/session.mjs','scripts/pyplot-ml-runtime-browser.mjs','scripts/build-pyplot-ml-runtime.mjs','scripts/pyplot-ml-experiments/runtime/browsers.mjs','netlify.toml',FOLDER+'ridge_probe.py','.github/workflows/pyplot-ml-runtime.yml'])assert.ok(paths.some(pattern=>matches(pattern,path)),path);

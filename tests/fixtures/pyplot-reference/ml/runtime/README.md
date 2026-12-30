@@ -54,7 +54,7 @@ In Playwright's WebKit, which GitHub uses, ending a busy worker by force crashed
 | By force while busy | 94 | 7, in 7 of 8 runs. Each run stopped at its first crash |
 | Asked to stop, ended only when it says it is idle, and the next one made only when it is gone | About 430 | 2 |
 
-The second way is what the lane does in WebKit. In one more run, Python did not start in a new worker (`access to a null reference`). That job failed with a message and the page lived on. So the check on GitHub can fail in WebKit now and then through no fault of the change under test. There is no automatic retry: look at the reason, then run the job again.
+The second way is what the lane does in WebKit. The same WebKit sometimes breaks its own compiled code while Python starts (`access to a null reference`, `Unreachable code should not be executed`). It did so in 2 of 2 later runs of all checks, each time in another check. The job then fails with a message and the page lives on. On GitHub, `scripts/pyplot-ml-runtime-webkit.mjs` repeats a WebKit check once if, and only if, the browser reported one of these faults, and puts a warning on the run. Every other failure counts at once, and Chromium gets no second try.
 
 Two is not none, so **the lane refuses ML jobs in WebKit** (`ML_BROWSER_UNSUPPORTED`) unless it is made with `allowWebKit: true`. Only the test page does that. This covers Safari, and every browser on iPhone and iPad. Real Safari has not been tested, and may or may not have the fault.
 
