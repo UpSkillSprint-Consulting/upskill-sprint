@@ -3,7 +3,7 @@ import {readFile} from 'node:fs/promises';
 import {spawnSync} from 'node:child_process';
 import test from 'node:test';
 import {fileURLToPath} from 'node:url';
-import {checkClaim,checkPull,matches,readClaim} from '../scripts/pyplot-ml-runtime-claims.mjs';
+import {checkAll,checkBeforeMerge,checkClaim,checkPull,holds,matches,readClaim,statusFor} from '../scripts/pyplot-ml-runtime-claims.mjs';
 import {loadGovernance} from '../scripts/pyplot-ml-eligibility.mjs';
 
 const root=fileURLToPath(new URL('../',import.meta.url)),now=Date.parse('2026-12-30T12:00:00Z');
@@ -16,7 +16,7 @@ const one=(problems,pattern)=>{assert.equal(problems.length,1,problems.join('\n'
 
 test('a pull request inside its own package passes',()=>{
  assert.deepEqual(check(),[]);assert.deepEqual(check({files:[FILE,'netlify.toml','.github/workflows/new.yml','tests/pyplot-ml-runtime-lane.test.js']}),[]);
- assert.deepEqual(checkClaim({pull:{number:5,body:null,files:['index.html','pyplot/core/session.mjs']},others:[pull({number:4,files:['index.html']})],governance:governance(),now}),[],'Work outside ML Studio needs no claim');
+ assert.deepEqual(checkClaim({pull:{number:5,body:null,files:['index.html','pyplot/core/session.mjs']},others:[pull({number:4})],governance:governance(),now}),[],'Work outside ML Studio needs no claim');
 });
 test('ML Studio files need a claim, whoever changes them',()=>{
  for(const file of [FILE,'pyplot/core/ml/contracts/base.mjs','scripts/pyplot-ml-eligibility.mjs','scripts/build-pyplot-ml-runtime.mjs','tests/pyplot-ml-contracts.test.js','tests/fixtures/pyplot-reference/ml/contracts/generate.py','.github/workflows/pyplot-ml-claims.yml','docs/upskillsprint-plotly/ML_STUDIO_OWNER_DECISIONS.md'])one(check({body:'No claim here',files:['index.html',file]}),/claims no package/);
@@ -39,33 +39,95 @@ test('a claim needs one end time that has not passed',()=>{
  one(check({body:'- **Package:** ML04'}),/needs one end time/);one(check({body:body()+'- **Lease expires:** 2027-01-31T06:00:00Z\n'}),/needs one end time/);
  one(check({body:body('ML04','2026-12-30T12:00:00Z')}),/claim ended/);
 });
-test('two open pull requests cannot change the same file, and the first one keeps it',()=>{
- const first=pull({number:9,files:['x.js',FILE]}),later=pull({number:11});
- one(check({},[first]),/#9 was opened first and also changes pyplot\/core\/ml\/runtime\/job-lane\.mjs/);
- // Never both ways round, so neither blocks the other for good.
- assert.deepEqual(check({},[later]),[]);assert.deepEqual(check({},[pull({number:9,files:['other.js']})]),[]);
- // Work outside ML Studio reserves its files too.
- one(check({files:['netlify.toml']},[{number:3,body:'',files:['netlify.toml']}]),/#3 was opened first/);
+const SESSION='pyplot/core/session.mjs',other=(number,files,text='')=>({number,body:text,files}),ask=(mine,rest,at=now)=>checkClaim({pull:mine,others:rest,governance:governance(),now:at});
+test('ML04-06: a shared file is protected in both opening orders, and exactly one of the two waits',()=>{
+ for(const [ml,plain] of [[pull({number:9,files:[SESSION]}),other(11,[SESSION])],[pull({number:11,files:[SESSION]}),other(9,[SESSION])]]){
+  const [first,later]=[ml,plain].sort((a,b)=>a.number-b.number);
+  one(ask(later,[first]),new RegExp(`#9 was opened first and also (claims|changes) ${SESSION.replaceAll('.','\\.')}`));assert.deepEqual(ask(first,[later]),[]);
+ }
+ // Two ML pull requests, and two that have nothing to do with ML Studio.
+ one(ask(pull({number:11}),[pull({number:9})]),/#9 was opened first and also claims/);assert.deepEqual(ask(other(11,['a.js']),[other(9,['a.js'])]),[]);
+ assert.deepEqual(ask(other(11,['a.js']),[pull({number:9})]),[]);
+});
+test('ML04-06: either one can be merged, and the other is then checked again',()=>{
+ const ml=pull({number:9,files:[SESSION,FILE]}),plain=other(11,[SESSION,'a.js']);
+ assert.equal(ask(plain,[ml]).length,1);
+ // The first one is merged or closed: the later one is free.
+ assert.deepEqual(ask(plain,[]),[]);
+ // The later one gives the file up instead, and is merged first.
+ assert.deepEqual(ask({...plain,files:['a.js']},[ml]),[]);assert.deepEqual(ask(ml,[]),[]);
+ // The later one adds a shared file after it had passed.
+ const small=other(12,['b.js']);assert.deepEqual(ask(small,[ml]),[]);one(ask({...small,files:['b.js',SESSION]},[ml]),/#9 was opened first/);
+ // The first one adds a file that the later one already has. The later one, which had passed, now waits.
+ assert.deepEqual(ask(small,[ml]),[]);one(ask(small,[{...ml,files:[...ml.files,'b.js']}]),/#9 was opened first/);
+});
+test('ML04-06: files can be reserved before they are changed, and an ended claim keeps nothing',()=>{
+ const early=pull({number:9,body:body()+'- **Reserves:** `netlify.toml`, `pyplot/access.js`\n'});assert.deepEqual(ask(early,[]),[]);
+ assert.deepEqual([...holds(early,now).files],[FILE,'netlify.toml','pyplot/access.js']);one(ask(other(11,['netlify.toml']),[early]),/also claims netlify\.toml/);
+ one(ask({...early,body:body()+'- **Reserves:** `index.html`\n'},[]),/index\.html is not one of ML04's files/);
+ const later=pull({number:11,body:body()+'- **Reserves:** `package.json`\n'});one(ask(later,[other(9,['package.json'])]),/#9 was opened first and also changes package\.json/);
+ const ended=Date.parse('2027-01-02T00:00:00Z');assert.deepEqual(ask(other(11,['netlify.toml']),[early],ended),[]);one(ask(early,[],ended),/claim ended/);
+ assert.deepEqual([...holds(pull({body:'- **Package:** ML04'}),now).files],[]);assert.deepEqual([...holds(other(3,['a.js'],'- **Lease expires:** 2020-01-01T00:00Z'),now).files],['a.js']);
 });
 test('file patterns stay inside their folder unless they say otherwise',()=>{
  for(const [pattern,path,expected] of [['a/**','a/b/c.js',true],['a/**','ab/c.js',false],['a/*.js','a/b.js',true],['a/*.js','a/b/c.js',false],['a.js','aXjs',false],['tests/x*.test.js','tests/x-1.test.js',true],['.github/workflows/**','.github/workflows/a.yml',true],['netlify.toml','x/netlify.toml',false]])assert.equal(matches(pattern,path),expected,pattern+' '+path);
- assert.deepEqual(readClaim('- **Package:** ML01. **Holder:** x\n* **Lease expires:** 2027-01-01T05:00:00Z'),{packages:['ML01'],leases:['2027-01-01T05:00:00Z']});
+ assert.deepEqual(readClaim('- **Package:** ML01. **Holder:** x\n* **Lease expires:** 2027-01-01T05:00:00Z'),{packages:['ML01'],leases:['2027-01-01T05:00:00Z'],reserves:[]});
 });
 test('if GitHub cannot be read, the claim is refused',()=>{
  const both={GITHUB_TOKEN:'x',GITHUB_REPOSITORY:'x/y'};
  for(const [args,env,why] of [[['--pr','1'],{GITHUB_TOKEN:'x'},/Use --pr/],[['--pr','1'],{GITHUB_REPOSITORY:'x/y'},/Use --pr/],[['1'],both,/Use --pr/],[['--pr','x'],both,/Use --pr/]]){const {status,stderr}=spawnSync(process.execPath,['scripts/pyplot-ml-runtime-claims.mjs',...args],{cwd:root,encoding:'utf8',env:{PATH:process.env.PATH,...env}});assert.equal(status,2);assert.match(stderr,/could not be checked, so it is refused/);assert.match(stderr,why);}
 });
-test('the file lists come from GitHub in full, or not at all',async()=>{
- const files=Array.from({length:150},(_,index)=>({filename:`pyplot/core/ml/runtime/f${index}.mjs`,...(index===149?{previous_filename:'pyplot/core/dataset.mjs'}:{})}));
- const pages={10:{changed_files:150,body:body(),files},9:{changed_files:1,body:'',files:[{filename:'other.js'}]}};
- const get=(change={})=>async path=>{const [,number,list]=/^pulls\/(\d+)(\/files)?/.exec(path)??[],page=Number(/[?&]page=(\d+)/.exec(path)?.[1]??1);if(change[path.split('?')[0]])return change[path.split('?')[0]];
-  if(!number)return {ok:true,status:200,data:[{number:9},{number:10}]};return {ok:true,status:200,data:list?pages[number].files.slice((page-1)*100,page*100):pages[number]};};
- const options={governance:governance(),now},{pull:found,others,problems}=await checkPull(10,{...options,get:get()});
- assert.equal(found.files.length,151);assert.deepEqual(others.map(item=>[item.number,item.files]),[[9,['other.js']]]);
- one(problems,/dataset\.mjs is not one of/);
- for(const [path,answer] of [['pulls/10',{ok:false,status:404,data:{changed_files:150,body:body()}}],['pulls/9/files',{ok:false,status:500,data:[]}],['pulls',{ok:true,status:200,data:{message:'rate limit'}}],['pulls/9',{ok:true,status:200,data:{changed_files:2,body:''}}]])await assert.rejects(checkPull(10,{...options,get:get({[path]:answer})}),path==='pulls/9'?/not complete/:/GitHub answered/,path);
+/** GitHub in miniature. `change` replaces the answer for one path. */
+function github(pages,change={}){
+ const asked=[];
+ return {asked,get:async path=>{
+  asked.push(path);const name=path.split('?')[0],page=Number(/[?&]page=(\d+)/.exec(path)?.[1]??1),given=change[name];if(given)return typeof given==='function'?given(asked.filter(item=>item===path).length):given;
+  const [,number,list]=/^pulls\/(\d+)(\/files)?$/.exec(name)??[];
+  if(name==='pulls')return {ok:true,status:200,data:Object.keys(pages).map(key=>({number:Number(key)})).slice((page-1)*100,page*100)};
+  if(name.startsWith('compare/'))return {ok:true,status:200,data:{behind_by:0}};
+  return {ok:true,status:200,data:list?pages[number].files.slice((page-1)*100,page*100):{state:'open',head:{sha:'sha'+number},changed_files:pages[number].files.length,body:pages[number].body}};
+ }};
+}
+const many=Array.from({length:150},(_,index)=>({filename:`pyplot/core/ml/runtime/f${index}.mjs`,...(index===149?{previous_filename:'pyplot/core/dataset.mjs'}:{})}));
+const options=()=>({governance:governance(),now});
+test('the file lists come from GitHub in full, with old names, or not at all',async()=>{
+ const pages={10:{body:body(),files:many},9:{body:'',files:[{filename:'other.js'}]}},{pull:found,others,problems}=await checkPull(10,{...options(),...github(pages)});
+ assert.equal(found.files.length,151);assert.deepEqual(others.map(item=>[item.number,item.files]),[[9,['other.js']]]);one(problems,/dataset\.mjs is not one of/);
+ const base={state:'open',head:{sha:'sha9'},body:'',changed_files:1};
+ for(const [path,answer,why] of [['pulls/10',{ok:false,status:404,data:{...base,changed_files:150}},/GitHub answered 404/],['pulls/9/files',{ok:false,status:500,data:[]},/GitHub answered 500/],['pulls',{ok:true,status:200,data:{message:'rate limit'}},/GitHub answered/],['pulls/9',{ok:true,status:200,data:{...base,changed_files:2}},/not complete/],
+  ['pulls/9',count=>({ok:true,status:200,data:{...base,head:{sha:'sha'+count}}}),/changed while it was being read/],['pulls/9',count=>({ok:true,status:200,data:{...base,body:'text '+count}}),/changed while it was being read/]])await assert.rejects(checkPull(10,{...options(),...github(pages,{[path]:answer})}),why,path);
+ await assert.rejects(checkPull(8,{...options(),...github(pages)}),/not an open pull request/);
 });
-test('the workflow takes its rules from main and can only read',async()=>{
- const workflow=await readFile(root+'.github/workflows/pyplot-ml-claims.yml','utf8');
- assert.match(workflow,/ref: main/);assert.doesNotMatch(workflow,/pull_request_target|: write|continue-on-error/);assert.match(workflow,/types: \[opened, reopened, synchronize, edited\]/);assert.doesNotMatch(workflow,/^\s+paths:/m);
+test('ML04-06: every open pull request is checked again when any of them changes',async()=>{
+ const pages={9:{body:body(),files:[{filename:SESSION}]},11:{body:'',files:[{filename:SESSION}]},12:{body:'',files:[{filename:'a.js'}]}},results=await checkAll({...options(),...github(pages)});
+ assert.deepEqual(results.map(item=>[item.pull.number,item.problems.length]),[[9,0],[11,1],[12,0]]);
+ const [good,bad]=results.map(statusFor);assert.deepEqual([good.path,good.body.context,good.body.state],['statuses/sha9','ML Studio claim','success']);assert.equal(bad.body.state,'failure');assert.ok(bad.body.description.length<=140);
+ // One that was closed while the list was read no longer counts.
+ const closed=await checkAll({...options(),...github(pages,{'pulls/9':{ok:true,status:200,data:{state:'closed',head:{sha:'sha9'},body:body(),changed_files:1}}})});assert.deepEqual(closed.map(item=>[item.pull.number,item.problems.length]),[[11,0],[12,0]]);
+});
+test('ML04-06: just before a merge, the branch must contain the newest main',async()=>{
+ const pages={9:{body:body(),files:[{filename:FILE}]}};assert.deepEqual((await checkBeforeMerge(9,{...options(),...github(pages)})).problems,[]);
+ one((await checkBeforeMerge(9,{...options(),...github(pages,{'compare/main...sha9':{ok:true,status:200,data:{behind_by:2}}})})).problems,/2 commits behind main/);
+ for(const answer of [{ok:false,status:404,data:{behind_by:0}},{ok:true,status:200,data:{}}])await assert.rejects(checkBeforeMerge(9,{...options(),...github(pages,{'compare/main...sha9':answer})}),/comparing with main/);
+});
+test('the workflow uses only main, posts only a status, and checks again when anything relevant changes',async()=>{
+ const workflow=await readFile(root+'.github/workflows/pyplot-ml-claims.yml','utf8'),[,every,first]=workflow.split(/^  (?:every-pull-request|first-time):$/m);
+ assert.match(workflow,/pull_request_target:\n    types: \[opened, reopened, synchronize, edited, closed\]/);assert.match(workflow,/push:\n    branches: \[main\]/);assert.match(workflow,/schedule:/);assert.doesNotMatch(workflow,/^\s+paths:|continue-on-error/m);
+ // The job that may write never touches anything from a pull request.
+ assert.match(every,/if: github\.event_name != 'pull_request'/);assert.match(every,/ref: main/);assert.doesNotMatch(every,/github\.event\.pull_request|git (?:fetch|show)|npm /);assert.deepEqual(every.match(/\S+: write/g),['statuses: write']);
+ assert.match(first,/if: github\.event_name == 'pull_request'/);assert.doesNotMatch(first,/: write/);assert.match(first,/then echo .*; exit 0; fi/);
+});
+test('the command answers with its exit code, and with --all reports on each pull request',t=>{
+ // GitHub in miniature again, loaded into the command itself.
+ const stub=`globalThis.fetch=async(url,options)=>{if(process.env.F==='down')return new Response('{}',{status:500});const path=String(url).split('/repos/x/y/')[1];
+  if(path.startsWith('statuses/')){console.log('POST '+path+' '+JSON.parse(options.body).state);return new Response('{}',{status:Number(process.env.S??201)});}
+  return Response.json(path.startsWith('pulls?')?[{number:5}]:path.includes('/files')?[{filename:process.env.F}]:path.startsWith('compare')?{behind_by:Number(process.env.B??0)}:{changed_files:1,state:'open',head:{sha:'abc'},body:'- **Package:** ML00\\n- **Lease expires:** 2099-12-31T06:00:00Z'});};`;
+ const command=(args,env)=>spawnSync(process.execPath,['--import','data:text/javascript,'+encodeURIComponent(stub),'scripts/pyplot-ml-runtime-claims.mjs',...args],{cwd:root,encoding:'utf8',env:{PATH:process.env.PATH,GITHUB_TOKEN:'x',GITHUB_REPOSITORY:'x/y',...env}});
+ // ML00 is always open, so this holds whatever main records.
+ const own='docs/upskillsprint-plotly/DEPENDENCY_MATRIX.json',one=['--pr','5'];
+ if(command(one,{F:own}).stderr.includes('origin/main'))return t.skip('The command needs origin/main in this checkout');
+ const outcomes=[[one,{F:own}],[one,{F:'index.html'}],[one,{F:'down'}],[[...one,'--before-merge'],{F:own,B:'2'}],[[...one,'--before-merge'],{F:own}],[['--all'],{F:'index.html'}],[['--all','--report'],{F:own,S:'403'}]].map(([args,env])=>command(args,env).status);
+ assert.deepEqual(outcomes,[0,1,2,1,0,0,2]);
+ for(const [F,state] of [[own,'success'],['index.html','failure']])assert.match(command(['--all','--report'],{F}).stdout,new RegExp(`POST statuses/abc ${state}`));
+ assert.doesNotMatch(command(['--all'],{F:own}).stdout,/POST/);
 });

@@ -6,6 +6,7 @@ import {mkdir,mkdtemp,readFile,rename,rm,writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
+import {loadPyodide} from '../pyplot/core/ml/runtime/pyodide-loader.mjs';
 import {ASSET_FOLDER,BUNDLE,CORE,UPSTREAM,WHEELS} from '../pyplot/core/ml/runtime/asset-list.mjs';
 
 const ROOT=fileURLToPath(new URL('..',import.meta.url));
@@ -47,12 +48,18 @@ def pack(archives, output):
                 target.writestr(info, source.read())
     return entries
 `;
-async function packWheels(folder,wheels){
- const {loadPyodide}=await import(pathToFileURL(join(folder,'pyodide.mjs')).href);
- const python=await loadPyodide({indexURL:folder+'/',env:{PYTHONHASHSEED:'0'}});
- for(const [file,data] of wheels)python.FS.writeFile('/tmp/'+file,new Uint8Array(data));
+/** Every pinned file, checked. */
+export async function readSources(source){const files=new Map();for(const item of [...CORE,...WHEELS])files.set(item.file,await getFile(item,source));return files;}
+/** Python from the pinned files, running in Node. */
+export async function startBuildPython(files){
+ const folder=await mkdtemp(join(tmpdir(),'pyplot-ml-python-'));
+ try{for(const {file} of CORE)await writeFile(join(folder,file),files.get(file));return await loadPyodide({indexURL:folder+'/',env:{PYTHONHASHSEED:'0'}});}finally{await rm(folder,{recursive:true,force:true});}
+}
+async function packWheels(files){
+ const python=await startBuildPython(files),wheels=WHEELS.map(item=>item.file);
+ for(const [file,data] of files)if(wheels.includes(file))python.FS.writeFile('/tmp/'+file,new Uint8Array(data));
  python.runPython(PACK);
- const names=python.globals.get('pack')(python.toPy([...wheels.keys()].map(file=>'/tmp/'+file)),'/tmp/out.zip').toJs();
+ const names=python.globals.get('pack')(python.toPy(wheels.map(file=>'/tmp/'+file)),'/tmp/out.zip').toJs();
  return {data:Buffer.from(python.FS.readFile('/tmp/out.zip')),names};
 }
 /** Builds into a temporary folder first, so a failed build leaves nothing behind. */
@@ -61,9 +68,8 @@ export async function buildRuntime({site,source=process.env.PYPLOT_ML_ASSET_SOUR
  try{for(const item of [...CORE,BUNDLE])checkFile(item,await readFile(join(target,item.file)));return {target,built:false};}catch{/* Not built yet, or damaged. */}
  const work=await mkdtemp(join(tmpdir(),'pyplot-ml-runtime-'));
  try{
-  for(const item of CORE)await writeFile(join(work,item.file),await getFile(item,source));
-  const wheels=new Map();for(const item of WHEELS)wheels.set(item.file,await getFile(item,source));
-  const {data,names}=await packWheels(work,wheels);
+  const files=await readSources(source);for(const {file} of CORE)await writeFile(join(work,file),files.get(file));
+  const {data,names}=await packWheels(files);
   await writeFile(join(work,BUNDLE.file),checkFile(BUNDLE,data));
   await rm(target,{recursive:true,force:true});await mkdir(target,{recursive:true});
   for(const item of [...CORE,BUNDLE]){await writeFile(join(target,item.file+'.part'),await readFile(join(work,item.file)));await rename(join(target,item.file+'.part'),join(target,item.file));}

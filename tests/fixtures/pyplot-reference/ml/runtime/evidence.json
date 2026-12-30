@@ -1,16 +1,16 @@
 {
  "schemaVersion": 1,
- "assets": "adb8ce3772ee794ea44388b00df2b28f49c1080c48fea0d33ddfcd4cf57428e1",
- "code": "bbc18f0bcd26e165a41e06b54c8221cd05b9eb041fe27472d005d6b15cf5ef30",
+ "assets": "f6ac1fb009efe3a5adc35b8ba6c089d7023c958e516a1886d3b17028f0a12a67",
+ "code": "d0ca57e3354a13154954e15a89750ba447345e94b944d9f433e2e8cf9021c0e6",
  "commit": null,
- "finishedAt": "2026-12-30T13:39:43.038Z",
+ "finishedAt": "2026-12-30T16:35:33.684Z",
  "platform": "linux x64, Node v22.24.0",
  "results": [
   {
    "engine": "chromium",
    "build": "159.0.8154.112",
    "driver": "playwright",
-   "peakPageBytes": 4569149440,
+   "peakPageBytes": 1521930240,
    "failures": [],
    "checks": {
     "files-missing": {
@@ -21,6 +21,7 @@
       "trials": null,
       "state": null
      },
+     "reads": 1,
      "worksheetStillWorks": true,
      "good": {
       "status": "completed",
@@ -33,8 +34,8 @@
     },
     "parity": {
      "status": "completed",
-     "readyMs": 7565,
-     "totalMs": 8509,
+     "readyMs": 11049,
+     "totalMs": 12498,
      "heapBytes": 113115136,
      "foldScores": 2.6658024758061867e-15,
      "alphas": 0,
@@ -69,18 +70,18 @@
     "repeat": {
      "workers": 1,
      "times": [
-      8134,
-      399,
-      384,
-      365,
-      374,
-      413,
-      420,
-      382,
-      371,
-      369,
-      371,
-      367
+      13212,
+      579,
+      552,
+      484,
+      457,
+      466,
+      482,
+      501,
+      462,
+      474,
+      451,
+      426
      ],
      "heap": [
       113115136,
@@ -103,16 +104,16 @@
      "message": null,
      "trials": 2,
      "state": "selected",
-     "sentMs": 94,
-     "totalMs": 695,
-     "longestPageStallMs": 85
+     "sentMs": 201,
+     "totalMs": 1097,
+     "longestPageStallMs": 192
     },
     "worksheet": {
      "during": 5000,
-     "duringMs": 18,
+     "duringMs": 28,
      "status": "cancelled",
      "code": null,
-     "message": null,
+     "message": "Stopped. The browser may need some time to end the last fit",
      "trials": 1,
      "state": "ready",
      "after": 5000,
@@ -124,12 +125,51 @@
      "message": null,
      "trials": 1,
      "state": "partial",
-     "stoppedMs": 3,
+     "stoppedMs": 489,
      "estimate": {
-      "low": 3.1148333333333333,
-      "high": 7.008375,
+      "low": 3.2637000000020486,
+      "high": 7.34332500000461,
       "brief": false
      },
+     "next": {
+      "status": "completed",
+      "code": null,
+      "message": null,
+      "trials": 4,
+      "state": "selected"
+     },
+     "workers": 1
+    },
+    "late-stop": {
+     "seen": [
+      {
+       "accepted": true,
+       "status": "cancelled",
+       "code": null,
+       "message": null,
+       "trials": 4,
+       "state": "partial",
+       "selected": null
+      },
+      {
+       "accepted": true,
+       "status": "cancelled",
+       "code": null,
+       "message": null,
+       "trials": 4,
+       "state": "partial",
+       "selected": null
+      },
+      {
+       "accepted": true,
+       "status": "cancelled",
+       "code": null,
+       "message": null,
+       "trials": 4,
+       "state": "partial",
+       "selected": null
+      }
+     ],
      "next": {
       "status": "completed",
       "code": null,
@@ -142,12 +182,13 @@
     "forced-stop": {
      "status": "cancelled",
      "code": null,
-     "message": null,
+     "message": "Stopped. The browser may need some time to end the last fit",
      "trials": 1,
      "state": "partial",
-     "stoppedMs": 1501,
-     "waitedForOldWorkerMs": 2063,
-     "nextMs": 10035,
+     "stateAfterStop": "stopping",
+     "acceptedMs": 0,
+     "overMs": 1501,
+     "workerGoneMs": 3502,
      "next": {
       "status": "completed",
       "code": null,
@@ -155,17 +196,19 @@
       "trials": 4,
       "state": "selected"
      },
+     "nextMs": 12932,
      "workers": 2
     },
     "endless-fit": {
      "status": "cancelled",
      "code": null,
-     "message": null,
+     "message": "Stopped. The browser may need some time to end the last fit",
      "trials": 1,
      "state": "partial",
-     "stoppedMs": 1502,
-     "waitedForOldWorkerMs": 2035,
-     "nextMs": 10121,
+     "stateAfterStop": "stopping",
+     "acceptedMs": 0,
+     "overMs": 1501,
+     "workerGoneMs": 3501,
      "next": {
       "status": "completed",
       "code": null,
@@ -173,7 +216,63 @@
       "trials": 4,
       "state": "selected"
      },
+     "nextMs": 11921,
      "workers": 2
+    },
+    "new-sign-in": {
+     "next": {
+      "status": "completed",
+      "code": null,
+      "message": null,
+      "trials": 4,
+      "state": "selected"
+     },
+     "workerGoneMs": 2001,
+     "runtimeStartedMs": 2070
+    },
+    "new-account": {
+     "next": {
+      "status": "completed",
+      "code": null,
+      "message": null,
+      "trials": 4,
+      "state": "selected"
+     },
+     "workerGoneMs": 2001,
+     "runtimeStartedMs": 2116
+    },
+    "new-session": {
+     "next": {
+      "status": "completed",
+      "code": null,
+      "message": null,
+      "trials": 4,
+      "state": "selected"
+     },
+     "workerGoneMs": 2001,
+     "runtimeStartedMs": 2069
+    },
+    "new-project": {
+     "next": {
+      "status": "completed",
+      "code": null,
+      "message": null,
+      "trials": 4,
+      "state": "selected"
+     },
+     "workerGoneMs": 2001,
+     "runtimeStartedMs": 2115
+    },
+    "endless-new-sign-in": {
+     "next": {
+      "status": "completed",
+      "code": null,
+      "message": null,
+      "trials": 4,
+      "state": "selected"
+     },
+     "workerGoneMs": 2002,
+     "runtimeStartedMs": 2113
     },
     "time-limit": {
      "slow": {
@@ -181,17 +280,27 @@
       "code": "TIME_LIMIT",
       "message": "The time limit was reached",
       "trials": 1,
-      "state": "partial"
+      "state": "partial",
+      "ms": 3457
      },
      "workersAfterSlow": 1,
-     "stall": {
+     "early": {
       "status": "failed",
       "code": "TIME_LIMIT",
       "message": "The time limit was reached",
-      "trials": 1,
-      "state": "partial"
+      "trials": null,
+      "state": null,
+      "ms": 3514
      },
-     "stallMs": 3515,
+     "workers": 1
+    },
+    "stall-limit": {
+     "status": "failed",
+     "code": "TIME_LIMIT",
+     "message": "The time limit was reached",
+     "trials": 1,
+     "state": "partial",
+     "ms": 3517,
      "next": {
       "status": "completed",
       "code": null,
@@ -206,7 +315,8 @@
      "message": "There was not enough memory for this job",
      "trials": 1,
      "state": "partial",
-     "tookMs": 9817,
+     "megabytes": 896,
+     "tookMs": 13673,
      "next": {
       "status": "completed",
       "code": null,
@@ -256,13 +366,20 @@
     },
     "sign-out": {
      "answer": {
-      "refused": "STALE_SESSION"
+      "status": "refused",
+      "code": "ML_LANE_CLOSED",
+      "message": "The sign-in or the project changed, so this job was dropped",
+      "trials": null,
+      "state": null
      },
      "second": {
-      "refused": "STALE_SESSION"
+      "status": "refused",
+      "code": "ML_LANE_CLOSED",
+      "message": "The sign-in or the project changed, so this job was dropped",
+      "trials": null,
+      "state": null
      },
-     "endedMs": 1,
-     "keptResult": null,
+     "endedMs": 4,
      "laneClosed": true,
      "state": "signed-out",
      "after": {
@@ -271,13 +388,20 @@
     },
     "role-lost": {
      "answer": {
-      "refused": "STALE_SESSION"
+      "status": "refused",
+      "code": "ML_LANE_CLOSED",
+      "message": "The sign-in or the project changed, so this job was dropped",
+      "trials": null,
+      "state": null
      },
      "second": {
-      "refused": "STALE_SESSION"
+      "status": "refused",
+      "code": "ML_LANE_CLOSED",
+      "message": "The sign-in or the project changed, so this job was dropped",
+      "trials": null,
+      "state": null
      },
-     "endedMs": 2,
-     "keptResult": null,
+     "endedMs": 0,
      "laneClosed": true,
      "state": "denied",
      "after": {
@@ -286,21 +410,20 @@
     },
     "project-closed": {
      "answer": {
-      "status": "cancelled",
+      "status": "refused",
       "code": "ML_LANE_CLOSED",
-      "message": "The project was closed",
+      "message": "The sign-in or the project changed, so this job was dropped",
       "trials": null,
       "state": null
      },
      "second": {
-      "status": "cancelled",
+      "status": "refused",
       "code": "ML_LANE_CLOSED",
-      "message": "The project was closed",
+      "message": "The sign-in or the project changed, so this job was dropped",
       "trials": null,
       "state": null
      },
-     "endedMs": 9159,
-     "keptResult": null,
+     "endedMs": 0,
      "laneClosed": false,
      "state": "ready",
      "after": {
@@ -313,9 +436,18 @@
     },
     "locked": {
      "state": "suspended",
-     "held": true,
-     "refused": "AUTH_SUSPENDED",
-     "after": {
+     "handed": false,
+     "waiting": "waiting",
+     "session": "AUTH_SUSPENDED",
+     "keptLane": "AUTH_SUSPENDED",
+     "answer": {
+      "status": "completed",
+      "code": null,
+      "message": null,
+      "trials": 4,
+      "state": "selected"
+     },
+     "second": {
       "status": "completed",
       "code": null,
       "message": null,
@@ -361,6 +493,7 @@
       "trials": null,
       "state": null
      },
+     "reads": 1,
      "worksheetStillWorks": true,
      "good": {
       "status": "completed",
@@ -379,6 +512,7 @@
       "trials": null,
       "state": null
      },
+     "reads": 2,
      "worksheetStillWorks": true,
      "good": {
       "status": "completed",
@@ -388,6 +522,101 @@
       "state": "selected"
      },
      "workers": 2
+    },
+    "swap-cached": {
+     "bad": {
+      "status": "completed",
+      "code": null,
+      "message": null,
+      "trials": 4,
+      "state": "selected"
+     },
+     "reads": 1,
+     "worksheetStillWorks": true,
+     "good": {
+      "status": "completed",
+      "code": null,
+      "message": null,
+      "trials": 4,
+      "state": "selected"
+     },
+     "workers": 1
+    },
+    "swap-inside": {
+     "bad": {
+      "status": "failed",
+      "code": "ASSET_INVALID",
+      "message": "A runtime file changed while it was loading: pyodide.asm.mjs",
+      "trials": null,
+      "state": null
+     },
+     "reads": 2,
+     "worksheetStillWorks": true,
+     "good": {
+      "status": "completed",
+      "code": null,
+      "message": null,
+      "trials": 4,
+      "state": "selected"
+     },
+     "workers": 2
+    },
+    "swap-outside": {
+     "bad": {
+      "status": "failed",
+      "code": "ASSET_INVALID",
+      "message": "A runtime file changed while it was loading: pyodide.asm.mjs",
+      "trials": null,
+      "state": null
+     },
+     "reads": 3,
+     "worksheetStillWorks": true,
+     "good": {
+      "status": "completed",
+      "code": null,
+      "message": null,
+      "trials": 4,
+      "state": "selected"
+     },
+     "workers": 2
+    },
+    "swap-once": {
+     "bad": {
+      "status": "completed",
+      "code": null,
+      "message": null,
+      "trials": 4,
+      "state": "selected"
+     },
+     "reads": 3,
+     "worksheetStillWorks": true,
+     "good": {
+      "status": "completed",
+      "code": null,
+      "message": null,
+      "trials": 4,
+      "state": "selected"
+     },
+     "workers": 1
+    },
+    "reload": {
+     "left": {
+      "status": "cancelled",
+      "code": null,
+      "message": "Stopped. The browser may need some time to end the last fit",
+      "trials": 1,
+      "state": "partial"
+     },
+     "after": {
+      "status": "completed",
+      "code": null,
+      "message": null,
+      "trials": 4,
+      "state": "selected",
+      "ms": 9835
+     },
+     "processesBeforeQuit": 2,
+     "processesAfterQuit": 0
     },
     "policy": {
      "page": {
@@ -439,7 +668,7 @@
       "blobImport": {
        "ran": false,
        "error": "TypeError",
-       "message": "Failed to fetch dynamically imported module: blob:http://127.0.0.1:37281/0bec1324-d058-45bc-85f0-2a8796a4215a",
+       "message": "Failed to fetch dynamically imported module: blob:http://127.0.0.1:37227/e02dbdd4-a442-46f5-b44c-836a6fa3339a",
        "violations": [
         {
          "rule": "script-src-elem",
@@ -454,13 +683,13 @@
        "violations": [
         {
          "rule": "connect-src",
-         "blocked": "http://127.0.0.1:40421/"
+         "blocked": "http://127.0.0.1:34667/"
         }
        ]
       },
       "assetFetch": {
        "ran": true,
-       "value": 17758,
+       "value": 119077,
        "violations": []
       },
       "webAssembly": {
@@ -519,7 +748,7 @@
       "blobImport": {
        "ran": false,
        "error": "TypeError",
-       "message": "Failed to fetch dynamically imported module: blob:http://127.0.0.1:37281/37a0d3fe-0cf8-4dd6-ac91-9502d42341ed",
+       "message": "Failed to fetch dynamically imported module: blob:http://127.0.0.1:37227/8bba531d-9acd-4a11-b40b-fd3c5b3e6c39",
        "violations": [
         {
          "rule": "script-src-elem",
@@ -534,13 +763,13 @@
        "violations": [
         {
          "rule": "connect-src",
-         "blocked": "http://127.0.0.1:40421/"
+         "blocked": "http://127.0.0.1:34667/"
         }
        ]
       },
       "assetFetch": {
        "ran": true,
-       "value": 17758,
+       "value": 119077,
        "violations": []
       },
       "webAssembly": {
@@ -584,7 +813,7 @@
       },
       "assetFetch": {
        "ran": true,
-       "value": 17758,
+       "value": 119077,
        "violations": []
       },
       "webAssembly": {
@@ -601,7 +830,7 @@
    "engine": "webkit",
    "build": "2.52.6",
    "driver": "webkitgtk",
-   "peakPageBytes": 4814000128,
+   "peakPageBytes": 1726050304,
    "failures": [],
    "checks": {
     "files-missing": {
@@ -612,6 +841,7 @@
       "trials": null,
       "state": null
      },
+     "reads": 1,
      "worksheetStillWorks": true,
      "good": {
       "status": "completed",
@@ -624,8 +854,8 @@
     },
     "parity": {
      "status": "completed",
-     "readyMs": 9619,
-     "totalMs": 10729,
+     "readyMs": 10043,
+     "totalMs": 11185,
      "heapBytes": 113115136,
      "foldScores": 2.6658024758061867e-15,
      "alphas": 0,
@@ -660,18 +890,18 @@
     "repeat": {
      "workers": 1,
      "times": [
-      10713,
-      535,
-      485,
-      434,
-      442,
+      11238,
+      555,
+      526,
+      506,
+      460,
+      479,
+      490,
+      424,
+      429,
       420,
       400,
-      418,
-      406,
-      463,
-      434,
-      401
+      453
      ],
      "heap": [
       113115136,
@@ -694,16 +924,16 @@
      "message": null,
      "trials": 2,
      "state": "selected",
-     "sentMs": 165,
-     "totalMs": 849,
-     "longestPageStallMs": 156
+     "sentMs": 154,
+     "totalMs": 853,
+     "longestPageStallMs": 147
     },
     "worksheet": {
      "during": 5000,
-     "duringMs": 22,
+     "duringMs": 27,
      "status": "cancelled",
      "code": null,
-     "message": null,
+     "message": "Stopped. The browser may need some time to end the last fit",
      "trials": 1,
      "state": "ready",
      "after": 5000,
@@ -715,12 +945,51 @@
      "message": null,
      "trials": 1,
      "state": "partial",
-     "stoppedMs": 425,
+     "stoppedMs": 428,
      "estimate": {
-      "low": 3.263333333333333,
-      "high": 7.342499999999999,
+      "low": 3.2266666666666666,
+      "high": 7.26,
       "brief": false
      },
+     "next": {
+      "status": "completed",
+      "code": null,
+      "message": null,
+      "trials": 4,
+      "state": "selected"
+     },
+     "workers": 1
+    },
+    "late-stop": {
+     "seen": [
+      {
+       "accepted": true,
+       "status": "cancelled",
+       "code": null,
+       "message": null,
+       "trials": 4,
+       "state": "partial",
+       "selected": null
+      },
+      {
+       "accepted": true,
+       "status": "cancelled",
+       "code": null,
+       "message": null,
+       "trials": 4,
+       "state": "partial",
+       "selected": null
+      },
+      {
+       "accepted": true,
+       "status": "cancelled",
+       "code": null,
+       "message": null,
+       "trials": 4,
+       "state": "partial",
+       "selected": null
+      }
+     ],
      "next": {
       "status": "completed",
       "code": null,
@@ -733,12 +1002,13 @@
     "forced-stop": {
      "status": "cancelled",
      "code": null,
-     "message": null,
+     "message": "Stopped. The browser may need some time to end the last fit",
      "trials": 1,
      "state": "partial",
-     "stoppedMs": 1506,
-     "waitedForOldWorkerMs": 2092,
-     "nextMs": 11790,
+     "stateAfterStop": "stopping",
+     "acceptedMs": 0,
+     "overMs": 1504,
+     "workerGoneMs": 4459,
      "next": {
       "status": "completed",
       "code": null,
@@ -746,25 +1016,83 @@
       "trials": 4,
       "state": "selected"
      },
+     "nextMs": 10650,
      "workers": 2
     },
     "endless-fit": {
      "status": "cancelled",
      "code": null,
-     "message": null,
+     "message": "Stopped. The browser may need some time to end the last fit",
      "trials": 1,
      "state": "partial",
-     "stoppedMs": 1509,
-     "waitedForOldWorkerMs": null,
-     "nextMs": 60097,
+     "stateAfterStop": "stopping",
+     "acceptedMs": 0,
+     "overMs": 1505,
+     "workerGoneMs": null,
      "next": {
       "status": "failed",
       "code": "RUNTIME_UNAVAILABLE",
-      "message": "The browser is still running the last job. Wait a little, or save your work and reload the page to end it",
+      "message": "Another ML job is still running in this browser. It may be an earlier job that the browser could not end, or one in another PyPlot tab. Wait a little. If that does not help, save your work, quit the browser completely and open PyPlot again",
       "trials": null,
       "state": null
      },
+     "nextMs": 60173,
      "workers": 2
+    },
+    "new-sign-in": {
+     "next": {
+      "status": "completed",
+      "code": null,
+      "message": null,
+      "trials": 4,
+      "state": "selected"
+     },
+     "workerGoneMs": 90,
+     "runtimeStartedMs": 274
+    },
+    "new-account": {
+     "next": {
+      "status": "completed",
+      "code": null,
+      "message": null,
+      "trials": 4,
+      "state": "selected"
+     },
+     "workerGoneMs": 295,
+     "runtimeStartedMs": 392
+    },
+    "new-session": {
+     "next": {
+      "status": "completed",
+      "code": null,
+      "message": null,
+      "trials": 4,
+      "state": "selected"
+     },
+     "workerGoneMs": 82,
+     "runtimeStartedMs": 341
+    },
+    "new-project": {
+     "next": {
+      "status": "completed",
+      "code": null,
+      "message": null,
+      "trials": 4,
+      "state": "selected"
+     },
+     "workerGoneMs": 3548,
+     "runtimeStartedMs": 3613
+    },
+    "endless-new-sign-in": {
+     "next": {
+      "status": "failed",
+      "code": "RUNTIME_UNAVAILABLE",
+      "message": "Another ML job is still running in this browser. It may be an earlier job that the browser could not end, or one in another PyPlot tab. Wait a little. If that does not help, save your work, quit the browser completely and open PyPlot again",
+      "trials": null,
+      "state": null
+     },
+     "workerGoneMs": null,
+     "runtimeStartedMs": null
     },
     "time-limit": {
      "slow": {
@@ -772,21 +1100,31 @@
       "code": "TIME_LIMIT",
       "message": "The time limit was reached",
       "trials": 1,
-      "state": "partial"
+      "state": "partial",
+      "ms": 3449
      },
      "workersAfterSlow": 1,
-     "stall": {
+     "early": {
       "status": "failed",
       "code": "TIME_LIMIT",
       "message": "The time limit was reached",
-      "trials": 1,
-      "state": "partial"
+      "trials": null,
+      "state": null,
+      "ms": 3528
      },
-     "stallMs": 3538,
+     "workers": 1
+    },
+    "stall-limit": {
+     "status": "failed",
+     "code": "TIME_LIMIT",
+     "message": "The time limit was reached",
+     "trials": 1,
+     "state": "partial",
+     "ms": 3537,
      "next": {
       "status": "failed",
       "code": "RUNTIME_UNAVAILABLE",
-      "message": "The browser is still running the last job. Wait a little, or save your work and reload the page to end it",
+      "message": "Another ML job is still running in this browser. It may be an earlier job that the browser could not end, or one in another PyPlot tab. Wait a little. If that does not help, save your work, quit the browser completely and open PyPlot again",
       "trials": null,
       "state": null
      }
@@ -797,7 +1135,8 @@
      "message": "There was not enough memory for this job",
      "trials": 1,
      "state": "partial",
-     "tookMs": 11803,
+     "megabytes": 896,
+     "tookMs": 10382,
      "next": {
       "status": "completed",
       "code": null,
@@ -847,13 +1186,20 @@
     },
     "sign-out": {
      "answer": {
-      "refused": "STALE_SESSION"
+      "status": "refused",
+      "code": "ML_LANE_CLOSED",
+      "message": "The sign-in or the project changed, so this job was dropped",
+      "trials": null,
+      "state": null
      },
      "second": {
-      "refused": "STALE_SESSION"
+      "status": "refused",
+      "code": "ML_LANE_CLOSED",
+      "message": "The sign-in or the project changed, so this job was dropped",
+      "trials": null,
+      "state": null
      },
-     "endedMs": 1,
-     "keptResult": null,
+     "endedMs": 0,
      "laneClosed": true,
      "state": "signed-out",
      "after": {
@@ -862,13 +1208,20 @@
     },
     "role-lost": {
      "answer": {
-      "refused": "STALE_SESSION"
+      "status": "refused",
+      "code": "ML_LANE_CLOSED",
+      "message": "The sign-in or the project changed, so this job was dropped",
+      "trials": null,
+      "state": null
      },
      "second": {
-      "refused": "STALE_SESSION"
+      "status": "refused",
+      "code": "ML_LANE_CLOSED",
+      "message": "The sign-in or the project changed, so this job was dropped",
+      "trials": null,
+      "state": null
      },
-     "endedMs": 3,
-     "keptResult": null,
+     "endedMs": 0,
      "laneClosed": true,
      "state": "denied",
      "after": {
@@ -877,21 +1230,20 @@
     },
     "project-closed": {
      "answer": {
-      "status": "cancelled",
+      "status": "refused",
       "code": "ML_LANE_CLOSED",
-      "message": "The project was closed",
+      "message": "The sign-in or the project changed, so this job was dropped",
       "trials": null,
       "state": null
      },
      "second": {
-      "status": "cancelled",
+      "status": "refused",
       "code": "ML_LANE_CLOSED",
-      "message": "The project was closed",
+      "message": "The sign-in or the project changed, so this job was dropped",
       "trials": null,
       "state": null
      },
-     "endedMs": 10434,
-     "keptResult": null,
+     "endedMs": 0,
      "laneClosed": false,
      "state": "ready",
      "after": {
@@ -904,9 +1256,18 @@
     },
     "locked": {
      "state": "suspended",
-     "held": true,
-     "refused": "AUTH_SUSPENDED",
-     "after": {
+     "handed": false,
+     "waiting": "waiting",
+     "session": "AUTH_SUSPENDED",
+     "keptLane": "AUTH_SUSPENDED",
+     "answer": {
+      "status": "completed",
+      "code": null,
+      "message": null,
+      "trials": 4,
+      "state": "selected"
+     },
+     "second": {
       "status": "completed",
       "code": null,
       "message": null,
@@ -952,6 +1313,7 @@
       "trials": null,
       "state": null
      },
+     "reads": 1,
      "worksheetStillWorks": true,
      "good": {
       "status": "completed",
@@ -970,6 +1332,7 @@
       "trials": null,
       "state": null
      },
+     "reads": 2,
      "worksheetStillWorks": true,
      "good": {
       "status": "completed",
@@ -979,6 +1342,101 @@
       "state": "selected"
      },
      "workers": 2
+    },
+    "swap-cached": {
+     "bad": {
+      "status": "failed",
+      "code": "ASSET_INVALID",
+      "message": "A runtime file changed while it was loading: pyodide.asm.mjs",
+      "trials": null,
+      "state": null
+     },
+     "reads": 2,
+     "worksheetStillWorks": true,
+     "good": {
+      "status": "completed",
+      "code": null,
+      "message": null,
+      "trials": 4,
+      "state": "selected"
+     },
+     "workers": 2
+    },
+    "swap-inside": {
+     "bad": {
+      "status": "failed",
+      "code": "ASSET_INVALID",
+      "message": "A runtime file changed while it was loading: pyodide.asm.mjs",
+      "trials": null,
+      "state": null
+     },
+     "reads": 2,
+     "worksheetStillWorks": true,
+     "good": {
+      "status": "completed",
+      "code": null,
+      "message": null,
+      "trials": 4,
+      "state": "selected"
+     },
+     "workers": 2
+    },
+    "swap-outside": {
+     "bad": {
+      "status": "failed",
+      "code": "ASSET_INVALID",
+      "message": "A runtime file changed while it was loading: pyodide.asm.mjs",
+      "trials": null,
+      "state": null
+     },
+     "reads": 3,
+     "worksheetStillWorks": true,
+     "good": {
+      "status": "completed",
+      "code": null,
+      "message": null,
+      "trials": 4,
+      "state": "selected"
+     },
+     "workers": 2
+    },
+    "swap-once": {
+     "bad": {
+      "status": "completed",
+      "code": null,
+      "message": null,
+      "trials": 4,
+      "state": "selected"
+     },
+     "reads": 3,
+     "worksheetStillWorks": true,
+     "good": {
+      "status": "completed",
+      "code": null,
+      "message": null,
+      "trials": 4,
+      "state": "selected"
+     },
+     "workers": 1
+    },
+    "reload": {
+     "left": {
+      "status": "cancelled",
+      "code": null,
+      "message": "Stopped. The browser may need some time to end the last fit",
+      "trials": 1,
+      "state": "partial"
+     },
+     "after": {
+      "status": "failed",
+      "code": "RUNTIME_UNAVAILABLE",
+      "message": "Another ML job is still running in this browser. It may be an earlier job that the browser could not end, or one in another PyPlot tab. Wait a little. If that does not help, save your work, quit the browser completely and open PyPlot again",
+      "trials": null,
+      "state": null,
+      "ms": 60340
+     },
+     "processesBeforeQuit": 1,
+     "processesAfterQuit": 0
     },
     "policy": {
      "page": {
@@ -1045,13 +1503,13 @@
        "violations": [
         {
          "rule": "connect-src",
-         "blocked": "http://127.0.0.1:46357/"
+         "blocked": "http://127.0.0.1:35957/"
         }
        ]
       },
       "assetFetch": {
        "ran": true,
-       "value": 17758,
+       "value": 119077,
        "violations": []
       },
       "webAssembly": {
@@ -1101,7 +1559,7 @@
       },
       "assetFetch": {
        "ran": true,
-       "value": 17758,
+       "value": 119077,
        "violations": []
       },
       "webAssembly": {
@@ -1145,7 +1603,7 @@
       },
       "assetFetch": {
        "ran": true,
-       "value": 17758,
+       "value": 119077,
        "violations": []
       },
       "webAssembly": {

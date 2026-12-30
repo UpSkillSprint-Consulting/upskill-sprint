@@ -6,6 +6,12 @@ const evidence='tests/fixtures/pyplot-reference/ml/runtime/evidence.json';
 const method=(id,lane,settings,rest={})=>({id,version:1,lane,tasks:['regression'],settings,blanks:'refuses',encodes:false,sparse:{accepts:false,gives:'same',denseSetting:null},
  weights:false,probabilities:false,internalSplit:'none',explain:'none',limits:{rows:10000,encodedCells:840000},evidence,...rest});
 const measure=(id,better)=>({id,task:'regression',better,probabilities:false,weights:false});
+/** Memory and time one job needs. Generous on purpose: ten times the full table, which covers every copy that Ridge makes. */
+export function ridgeCost({config,projection}){
+ const levels=new Map(projection.columns.map(column=>[column.columnId,column.levels?.length??0])),{predictors}=config.roles;
+ const columns=predictors.reduce((sum,item)=>sum+(item.as==='category'?levels.get(item.columnId)+1:1),0),table=projection.rowCount*columns*8;
+ return {peakBytes:table*10+16*1024*1024,modelBytes:projection.rowCount*predictors.length*8+1024*1024,stepSeconds:5};
+}
 export const probeManifest=runtime=>({kind:'ml-capabilities',schemaVersion:1,runtime,splits:['grouped','grouped-ordered','ordered','random'],
  methods:[
   method('fill-number','numeric',{strategy:{type:'choice',options:['median','mean'],initial:'median'}},{blanks:'fills'}),

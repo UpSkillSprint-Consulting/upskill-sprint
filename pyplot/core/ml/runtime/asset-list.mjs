@@ -5,9 +5,13 @@ import {fingerprint} from '../contracts/base.mjs';
 export const RUNTIME_VERSION='314.0.8';
 export const PACKAGES=Object.freeze({python:'3.14.2','numpy':'2.4.6','scipy':'1.18.0','scikit-learn':'1.8.0','joblib':'1.5.3','threadpoolctl':'3.6.0'});
 
+/**
+ * Pyodide's small loader. An unchanged copy is kept in this folder as pyodide-loader.mjs, so it loads with the worker's own code and is
+ * never fetched separately. A test compares it with this hash.
+ */
+export const LOADER=Object.freeze({file:'pyodide.mjs',bytes:17758,sha256:'1bb8cc14f9405aaa7cd4e00c12edd0a8539de9cc026618d6ee5a9663f367dc70'});
 /** Python itself. Served exactly as published. */
 export const CORE=Object.freeze([
- {file:'pyodide.mjs',bytes:17758,sha256:'1bb8cc14f9405aaa7cd4e00c12edd0a8539de9cc026618d6ee5a9663f367dc70'},
  {file:'pyodide.asm.mjs',bytes:1250259,sha256:'22514b8be6980e28a02c8b1d6387ce8dfe666fc4edf8d547cff5dce29ff4d972'},
  {file:'pyodide.asm.wasm',bytes:9597892,sha256:'e14d49ceca9b4a0e274ea918f3a898de2d3880b6e5573a6cfe1a2267ecc70329'},
  {file:'python_stdlib.zip',bytes:2545550,sha256:'2bd3394a145bfbbe5bbc9d9d6ab9136abbb986c6fef6c142b3a2962227aa5c28'},
@@ -28,7 +32,7 @@ export const WHEELS=Object.freeze([
 ].map(Object.freeze));
 
 /** One hash for the whole set. It names the folder and is part of every request and result. */
-export const ASSETS_HASH=fingerprint({version:RUNTIME_VERSION,core:CORE,bundle:BUNDLE});
+export const ASSETS_HASH=fingerprint({version:RUNTIME_VERSION,loader:LOADER,core:CORE,bundle:BUNDLE});
 /** A new set gets a new folder, so a browser can keep these files for good and never mix two versions. */
 export const ASSET_FOLDER=`/pyplot/ml-runtime/${RUNTIME_VERSION}-${ASSETS_HASH.slice(0,16)}/`;
 export const RUNTIME=Object.freeze({id:'pyodide',version:RUNTIME_VERSION,packages:PACKAGES,assets:ASSETS_HASH});

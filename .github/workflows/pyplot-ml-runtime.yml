@@ -2,9 +2,9 @@ name: ML runtime in real browsers
 on:
   pull_request:
     paths:
-      - 'pyplot/core/ml/**'
-      - 'pyplot/core/session.mjs'
-      - 'pyplot/core/worker-client.mjs'
+      # The checks use the real session and worksheet worker, which reach most of this folder.
+      - 'pyplot/core/**'
+      - 'vendor/highs-1.15.4/**'
       - 'scripts/pyplot-ml-*.mjs'
       - 'scripts/pyplot-ml-experiments/runtime/**'
       - 'scripts/build-pyplot-ml-runtime.mjs'
@@ -23,7 +23,7 @@ jobs:
     container:
       image: mcr.microsoft.com/playwright:v1.58.2-noble@sha256:6446946a1d9fd62d9ae501312a2d76a43ee688542b21622056a372959b65d63d
       options: --ipc=host
-    timeout-minutes: 30
+    timeout-minutes: 50
     strategy:
       fail-fast: false
       matrix:

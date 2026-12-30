@@ -180,28 +180,40 @@ export class WorkspaceSession {
  /** Whether this session can run ML jobs. No factory means that ML Studio is switched off. */
  get mlAvailable(){return typeof this.#mlFactory==='function'&&this.#state==='ready';}
  /**
-  * Starts one ML job through the session. `start` gets the lane and returns a job. The worker belongs to this
-  * sign-in: signing out, losing access or losing the workspace ends it and drops its data. An answer is handed over only
-  * after any access check in progress has passed, so a job that finishes while the workspace is locked waits for it.
+  * What the ML lane may do, for this sign-in and workspace only. The lane asks before it takes a job, starts one or gives out an answer.
+  * It lives as long as the workspace epoch, so a lane kept from an earlier sign-in stays closed.
   */
- startML(start){
-  this.#expire();
-  if(typeof this.#mlFactory!=='function')throw new DataError('ML_UNAVAILABLE','ML Studio is not available');
-  if(this.#state==='suspended')throw new DataError('AUTH_SUSPENDED','Workspace temporarily locked; verify access before retrying');
-  if(this.#checking)throw new DataError('REVALIDATING','PyPlot access is being checked');
-  if(this.#state!=='ready')throw new DataError('ACCESS_DENIED','PyPlot workspace is not available');
-  const epoch=this.#epoch,lane=this.#mlLane??=this.#mlFactory(),job=start(lane);
-  const done=job.done.then(async outcome=>{
-   while(this.#epoch===epoch&&!this.#closed&&(this.#checking||this.#state==='suspended')){
-    await (this.#checking??new Promise(wake=>this.#waiters.push(wake)));this.#expire();
-   }
-   if(this.#closed||this.#epoch!==epoch||this.#state!=='ready')throw new DataError('STALE_SESSION','Workspace authorization changed');
-   return outcome;
+ #mlGate(){
+  const epoch=this.#epoch,over=()=>this.#closed||this.#epoch!==epoch;
+  return Object.freeze({
+   state:()=>{
+    this.#expire();
+    if(over())return 'closed';
+    if(this.#checking||this.#state==='suspended')return 'wait';
+    return this.#state==='ready'?'open':'closed';
+   },
+   check:()=>{
+    this.#expire();
+    if(over())throw new DataError('STALE_SESSION','Workspace authorization changed');
+    if(this.#state==='suspended')throw new DataError('AUTH_SUSPENDED','Workspace temporarily locked; verify access before retrying');
+    if(this.#checking)throw new DataError('REVALIDATING','PyPlot access is being checked');
+    if(this.#state!=='ready')throw new DataError('ACCESS_DENIED','PyPlot workspace is not available');
+   },
+   changed:()=>this.#checking?.catch(()=>{})??new Promise(wake=>this.#waiters.push(wake))
   });
-  // The caller may only watch `job`, so a refused hand-over must not appear as an unhandled error.
-  done.catch(()=>{});
-  return Object.freeze({job,done});
  }
+ #ml(){
+  if(typeof this.#mlFactory!=='function')throw new DataError('ML_UNAVAILABLE','ML Studio is not available');
+  this.#mlGate().check();
+  return this.#mlLane??=this.#mlFactory({gate:this.#mlGate()});
+ }
+ /** Trains and compares models. Returns a job. Signing out, losing access or losing the workspace drops it. */
+ runML(input){return this.#ml().run(input);}
+ finalTestML(input){return this.#ml().finalTest(input);}
+ holdsML(modelId){return this.#mlLane?.holds(modelId)??false;}
+ releaseML(modelId){this.#mlLane?.release(modelId);}
+ /** Drops every ML job, answer and model. Call it when another project opens. */
+ clearML(){this.#mlLane?.clear();}
  dispose(){
   if(this.#closed)return;
   this.#closed=true;++this.#verification;this.#cancelVerification();this.#checking=null;

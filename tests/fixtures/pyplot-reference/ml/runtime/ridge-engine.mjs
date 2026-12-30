@@ -1,9 +1,8 @@
 // Connects ridge_probe.py to the ML worker. It proves the contract end to end and is never published. ML08 brings the real engine.
-import {fingerprint} from '/pyplot/core/ml/contracts/base.mjs';
 import {CELL} from '/pyplot/core/ml/contracts/projection.mjs';
 import {RUNTIME} from '/pyplot/core/ml/runtime/asset-list.mjs';
 import {RuntimeFault} from '/pyplot/core/ml/runtime/python-runtime.mjs';
-import {PROBE_SHA256,probeManifest} from './ridge-manifest.mjs';
+import {PROBE_SHA256,probeManifest,ridgeCost} from './ridge-manifest.mjs';
 
 const manifest=probeManifest(RUNTIME);
 /** Evenly spaced on a log scale, from one end of the range to the other. */
@@ -19,11 +18,11 @@ function call(python,name,...args){
   throw error;
  }finally{given.forEach(value=>value?.destroy?.());method.destroy?.();}
 }
-function openRun({request,runtime,epoch}){
+function openRun({request,runtime,modelId}){
  const {config,projection,split}=request,{python}=runtime,byId=new Map(projection.columns.map(item=>[item.columnId,item]));
  const model=config.pipeline.model,range=model.tune.alpha,alphas=range?candidates(range,config.search.candidates):[model.settings.alpha];
  const measure=measureOf(config.measure),target=byId.get(config.roles.target),train=split.holdout.train,predictors=config.roles.predictors;
- const trials=[],guesses=new Map();let features=null,modelId=null,saved=null,savedCount=0;
+ const trials=[],guesses=new Map();let features=null,kept=false,saved=null,savedCount=0;
  const positions={train,test:split.holdout.test};split.folds.forEach((fold,index)=>{positions['t'+index]=fold.train;positions['c'+index]=fold.check;});
  const bytes=array=>new Uint8Array(array.buffer,array.byteOffset,array.byteLength);
  function prepare(){
@@ -74,9 +73,8 @@ function openRun({request,runtime,epoch}){
    }
    const best=this.best();
    features=call(python,'finish',best.alpha,'train').map(nameOf);
-   modelId=`model-${epoch}-${fingerprint({runId:request.runId,...request.hashes}).slice(0,16)}`;
    // The trained model stays in Python under its own name, so a later run cannot replace it.
-   python.globals.set('kept',modelId);python.runPython("globals().setdefault('models', {})[kept] = probe\ndel kept, probe");
+   python.globals.set('kept',modelId);python.runPython("globals().setdefault('models', {})[kept] = probe\ndel kept, probe");kept=true;
    yield {stage:'final-fit',done:1,total:1,warnings:[]};
   },
   best:()=>trials.reduce((a,b)=>(measure.better==='lower'?b.mean.value<a.mean.value:b.mean.value>a.mean.value)?b:a),
@@ -89,6 +87,7 @@ function openRun({request,runtime,epoch}){
    return base('selected',{selected:best.id,modelId,features,featuresTotal:features.length,
     predictions:[{from:'folds',total:found.length,rows:found.map(item=>item[0]),actual:found.map(([row])=>target.values[row]),predicted:found.map(item=>item[1])}]});
   },
+  close(){if(kept)this.model.destroy();},
   get model(){return {modelId,test:[...split.holdout.test],actual:Array.from(split.holdout.test,row=>target.values[row]),
    destroy(){python.globals.set('kept',modelId);python.runPython("models.pop(kept, None)\ndel kept");}};}
  };
@@ -105,4 +104,4 @@ function openFinalTest({request,runtime:{python},model}){
    predictions:{from:'final-test',total:model.test.length,rows:model.test,actual:model.actual,predicted:[...answer.predicted]}})
  };
 }
-export const ridgeEngine={manifest,sources:[{file:'ridge_probe.py',url:new URL('./ridge_probe.py',import.meta.url).href,sha256:PROBE_SHA256}],openRun,openFinalTest};
+export const ridgeEngine={manifest,sources:[{file:'ridge_probe.py',url:new URL('./ridge_probe.py',import.meta.url).href,sha256:PROBE_SHA256}],cost:ridgeCost,openRun,openFinalTest};

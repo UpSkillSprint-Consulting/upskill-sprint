@@ -1,0 +1,54 @@
+{
+ "schemaVersion": 1,
+ "assets": "f6ac1fb009efe3a5adc35b8ba6c089d7023c958e516a1886d3b17028f0a12a67",
+ "code": "d0ca57e3354a13154954e15a89750ba447345e94b944d9f433e2e8cf9021c0e6",
+ "commit": null,
+ "finishedAt": "2026-12-30T16:57:06.609Z",
+ "platform": "linux x64, Node v22.24.0",
+ "results": [
+  {
+   "engine": "chromium",
+   "build": "159.0.8154.112",
+   "driver": "playwright",
+   "peakPageBytes": 582148096,
+   "failures": [],
+   "checks": {
+    "endurance": {
+     "status": "completed",
+     "code": null,
+     "message": null,
+     "trials": 100,
+     "state": "selected",
+     "seconds": 643,
+     "sheetReads": 129,
+     "slowestSheetReadMs": 25,
+     "longestPageStallMs": 51,
+     "heapBytes": 113115136,
+     "workers": 1
+    }
+   }
+  },
+  {
+   "engine": "webkit",
+   "build": "2.52.6",
+   "driver": "webkitgtk",
+   "peakPageBytes": 842747904,
+   "failures": [],
+   "checks": {
+    "endurance": {
+     "status": "completed",
+     "code": null,
+     "message": null,
+     "trials": 100,
+     "state": "selected",
+     "seconds": 645,
+     "sheetReads": 129,
+     "slowestSheetReadMs": 68,
+     "longestPageStallMs": 24,
+     "heapBytes": 113115136,
+     "workers": 1
+    }
+   }
+  }
+ ]
+}

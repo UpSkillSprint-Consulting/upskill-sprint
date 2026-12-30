@@ -1,40 +1,66 @@
 name: ML Studio file claims
-# Runs on every pull request, because one outside ML Studio can also change its files.
+# A pull request can lose its claim without changing: another one adds the same file, main moves, or its lease ends.
+# So every event checks all open pull requests again and posts the answer on each one's newest commit as "ML Studio claim".
+# These runs use the workflow and the checker from main and never run code from a pull request, so nobody can change the rules for themselves.
 on:
+  pull_request_target:
+    types: [opened, reopened, synchronize, edited, closed]
+  push:
+    branches: [main]
+  schedule:
+    - cron: '17 */3 * * *'
+  workflow_dispatch:
+  # Only while main has no checker yet. After that, the job below finds one on main and does nothing.
   pull_request:
     types: [opened, reopened, synchronize, edited]
-  workflow_dispatch:
-    inputs:
-      pr:
-        description: Pull request number
-        required: true
 permissions:
   contents: read
-  pull-requests: read
 concurrency:
-  group: ml-claims-${{ github.event.pull_request.number || inputs.pr }}
-  cancel-in-progress: true
+  group: ml-claims-${{ github.event_name }}-${{ github.event_name == 'pull_request' && github.event.pull_request.number || 'all' }}
+  cancel-in-progress: false
 jobs:
-  claim:
-    name: ML Studio claim
+  every-pull-request:
+    name: Check every open pull request
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: read
+      statuses: write
     steps:
-      # The checker and its rules come from main, so a pull request cannot change them for itself.
       - uses: actions/checkout@v5
         with:
           ref: main
           fetch-depth: 0
-      # Only for the pull request that adds the checker: main does not have it yet.
-      - name: Use the proposed checker while main has none
-        if: github.event_name == 'pull_request' && hashFiles('scripts/pyplot-ml-runtime-claims.mjs') == ''
-        run: |
-          git fetch origin ${{ github.event.pull_request.head.sha }}
-          git show ${{ github.event.pull_request.head.sha }}:scripts/pyplot-ml-runtime-claims.mjs > scripts/pyplot-ml-runtime-claims.mjs
+          persist-credentials: false
       - uses: actions/setup-node@v5
         with:
           node-version: '22'
-      - run: node scripts/pyplot-ml-runtime-claims.mjs --pr "$PR"
+      - run: node scripts/pyplot-ml-runtime-claims.mjs --all --report
         env:
-          PR: ${{ github.event.pull_request.number || inputs.pr }}
+          GITHUB_TOKEN: ${{ github.token }}
+  first-time:
+    name: ML Studio claim (first time)
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check with the proposed checker while main has none
+        run: |
+          if [ -e scripts/pyplot-ml-runtime-claims.mjs ]; then echo "main has the checker, so the other job decides"; exit 0; fi
+          git fetch origin "$HEAD"
+          git show "$HEAD:scripts/pyplot-ml-runtime-claims.mjs" > scripts/pyplot-ml-runtime-claims.mjs
+          node scripts/pyplot-ml-runtime-claims.mjs --pr "$PR"
+        env:
+          HEAD: ${{ github.event.pull_request.head.sha }}
+          PR: ${{ github.event.pull_request.number }}
           GITHUB_TOKEN: ${{ github.token }}
