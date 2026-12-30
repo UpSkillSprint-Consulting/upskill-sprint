@@ -11,8 +11,8 @@ import {BUDGETS,checkCost,FATAL,fitsNeeded,RUNTIME_LOCK,timeLeft} from './budget
 
 /**
  * Whether ending a worker by force is safe and useful here. In WebKit it is neither: it cannot interrupt compiled code, and doing it to a
- * busy worker can freeze and then crash the whole page, with the worksheet in it. So there the worker is asked to close itself, which it
- * does as soon as its current fit ends. Every browser on iPhone and iPad is WebKit, whatever its name.
+ * busy worker can freeze and then crash the whole page, with the worksheet in it. So there the worker is asked to stop. It says when its
+ * current fit has ended and it is idle, and only then is it ended. Every browser on iPhone and iPad is WebKit, whatever its name.
  */
 export const endsByForce=(agent=globalThis.navigator?.userAgent??'')=>!/AppleWebKit\//.test(agent)||/Chrom(e|ium)\//.test(agent);
 const refuse=(code,message)=>{throw new DataError(code,message);};
@@ -231,7 +231,9 @@ export class MLJobLane{
   if(worker){worker.onmessage=worker.onerror=worker.onmessageerror=null;if(this.#force)worker.terminate();else this.#dismiss(worker);}
  }
  #dismiss(worker){
-  worker.postMessage({private:'close',epoch:this.#epoch});
+  const epoch=this.#epoch;
+  worker.onmessage=({data})=>{if(data?.private==='idle'&&data.epoch===epoch){worker.onmessage=null;setTimeout(()=>worker.terminate(),this.#budgets.settleMs);}};
+  worker.postMessage({private:'close',epoch});
   const wait=leaving=this.#gone(this.#budgets.leaveMs).then(()=>{if(leaving===wait)leaving=null;});
  }
  /**

@@ -13,6 +13,8 @@ export const BUDGETS=Object.freeze({
  replaceMs:60000,
  /** In WebKit the page itself first waits this long before it makes the next worker, so that one never starts while another is being taken down. */
  leaveMs:20000,
+ /** In WebKit, the time between a worker saying that it is idle and the page ending it, so that nothing is still running in it. */
+ settleMs:300,
  /**
   * The most memory Python may reserve. The worker refuses to grow past it, so one job cannot take the 4 GB a browser would allow.
   * It does not cover JavaScript objects or compiled code. ML02 measured 413 MB at most.

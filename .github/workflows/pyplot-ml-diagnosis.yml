@@ -10,12 +10,12 @@ jobs:
     runs-on: ubuntu-24.04
     container:
       image: mcr.microsoft.com/playwright:v1.58.2-noble@sha256:6446946a1d9fd62d9ae501312a2d76a43ee688542b21622056a372959b65d63d
-      options: --ipc=host
+      options: --ipc=host --cap-add=SYS_PTRACE --security-opt seccomp=unconfined
     timeout-minutes: 50
     strategy:
       fail-fast: false
       matrix:
-        case: [stop-old, replace-old, recycle-a, replace-a, replace-b, replace-c, replace-d, stop, wrong, clear, late]
+        case: [stop-old, replace-old, recycle-a, recycle-b, replace-a, replace-b, replace-c, replace-d, stop-a, stop-b, stop-c, stop-d, wrong-a, clear-a]
     steps:
       - uses: actions/checkout@v5
         with:

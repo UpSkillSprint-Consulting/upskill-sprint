@@ -26,10 +26,10 @@ const pause=()=>new Promise(resolve=>setTimeout(resolve,0));
  * Waits until any other ML worker of this site is really gone, then holds the place until this worker ends. The browser gives the
  * lock back only when a worker has stopped. The name is fixed here, so no page, project or sign-in can go around it.
  */
-async function takeTurn(scope,waitMs){
+async function takeTurn(scope,waitMs,quit){
  const locks=scope.navigator?.locks;
  if(!locks)throw new RuntimeFault('RUNTIME_UNAVAILABLE','This browser cannot run ML jobs safely');
- const signal=AbortSignal.timeout(waitMs);
+ const signal=AbortSignal.any([AbortSignal.timeout(waitMs),quit]);
  await new Promise((resolve,reject)=>{
   locks.request(RUNTIME_LOCK,{signal},()=>{resolve();return new Promise(()=>{});}).catch(()=>reject(new RuntimeFault('RUNTIME_UNAVAILABLE','Another ML job is still running in this browser. It may be an earlier job that the browser could not end, or one in another PyPlot tab. Wait a little. If that does not help, save your work, quit the browser completely and open PyPlot again')));
  });
@@ -45,7 +45,7 @@ async function takeTurn(scope,waitMs){
  */
 export function serveRuntime({engine=null,scope=globalThis,start=startPython,budgets=BUDGETS,now=()=>performance.now()}={}){
  const manifest=engine&&readMLCapabilities(engine.manifest),models=new Map(),scored=new Set();
- let epoch=null,runtime=null,active=null;
+ let epoch=null,runtime=null,active=null,closing=false;const quit=new AbortController();
  const send=(type,runId,rest={})=>scope.postMessage({protocol:PROTOCOL,epoch,runId,type,...rest});
  /**
   * Private notes to the page, outside the contract. "ready": Python has started and the time limit begins now. "status": memory in use and
@@ -60,7 +60,7 @@ export function serveRuntime({engine=null,scope=globalThis,start=startPython,bud
   if(runtime)return;
   let files=0;
   send('progress',runId,{stage:'loading',done:0,total:100,warnings:[]});
-  await takeTurn(scope,budgets.replaceMs);
+  await takeTurn(scope,budgets.replaceMs,quit.signal);
   runtime=await start({sources:engine.sources,scope,heapBytes:budgets.heapBytes,onFile:(done,total)=>{const next=Math.min(99,Math.floor(done/total*100));if(next>files){files=next;send('progress',runId,{stage:'loading',done:next,total:100,warnings:[]});}}});
  }
  async function work(request){
@@ -127,8 +127,9 @@ export function serveRuntime({engine=null,scope=globalThis,start=startPython,bud
   // The first message decides which page session this worker belongs to. It never serves another.
   if(epoch===null&&Number.isSafeInteger(data?.epoch))epoch=data.epoch;
   if(data?.epoch!==epoch)return;
-  // The page is done with this worker. It arrives between two fits, and nothing after it runs.
-  if(data?.private==='close'){if(active)active.stop=true;scope.close();return;}
+  // The page is done with this worker, but does not want to end it in the middle of something. It does no more work after this.
+  if(data?.private==='close'){closing=true;quit.abort();if(active)active.stop=true;else tell('idle');return;}
+  if(closing)return;
   if(typeof data?.runId!=='string')return;
   try{
    if(!engine)throw new RuntimeFault('UNSUPPORTED','No model engine is installed');
@@ -141,6 +142,6 @@ export function serveRuntime({engine=null,scope=globalThis,start=startPython,bud
   if(request.type==='release'){drop(request.modelId);status();return;}
   if(active){send('failed',request.runId,{code:'INTERNAL',message:'Another job is running',step:null,result:null});return;}
   active={runId:request.runId,stop:false};
-  try{await work(request);}finally{active=null;}
+  try{await work(request);}finally{active=null;if(closing)tell('idle');}
  };
 }

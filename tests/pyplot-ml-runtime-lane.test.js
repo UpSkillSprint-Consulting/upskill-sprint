@@ -64,7 +64,7 @@ function browser({engine=storedEngine(),heapBytes=1e8,start,lingerMs=0,budgets={
   const worker={onmessage:null,onerror:null,ended:false,
    postMessage(data,transfer=[]){state.messages.push(data?.type);const copy=structuredClone(data,{transfer});setTimeout(()=>{if(!gone)scope.onmessage?.({data:copy});},0);},
    terminate(){worker.ended=true;setTimeout(()=>{gone=true;release();},lingerMs);}};
-  const scope={location:{href:'https://example.test/pyplot/core/ml/runtime/x.worker.mjs'},onmessage:null,close(){worker.closed=true;scope.onmessage=null;gone=true;setTimeout(release,0);},
+  const scope={location:{href:'https://example.test/pyplot/core/ml/runtime/x.worker.mjs'},onmessage:null,
    postMessage(data){const copy=structuredClone(data);if(copy.private)state.messages.push(copy.private);setTimeout(()=>worker.onmessage?.({data:copy}),0);},
    navigator:{locks:{request(key,{signal},hold){assert.equal(key,RUNTIME_LOCK);return new Promise((resolve,reject)=>{
     const before=locks.get(key)??Promise.resolve();let free;locks.set(key,before.then(()=>new Promise(done=>{free=done;})));
@@ -81,7 +81,7 @@ function browser({engine=storedEngine(),heapBytes=1e8,start,lingerMs=0,budgets={
 const open=[];after(()=>{for(const item of open){item.close?.();item.dispose?.();}});
 function lane(options={}){
  const page=browser(options),changes=[];
- page.lane=new MLJobLane({manifest,gate:options.gate??FREE,cost:options.pageCost??ridgeCost,createWorker:page.create,onChange:job=>changes.push(`${job.id} ${job.state} ${job.stage??''}${job.stage==='loading'?' '+job.progress.done:''}`.trim()),budgets:{...BUDGETS,stopGraceMs:60,...options.budgets},...(options.now?{now:options.now}:{}),...(options.force===undefined?{}:{force:options.force,gone:page.gone})});
+ page.lane=new MLJobLane({manifest,gate:options.gate??FREE,cost:options.pageCost??ridgeCost,createWorker:page.create,onChange:job=>changes.push(`${job.id} ${job.state} ${job.stage??''}${job.stage==='loading'?' '+job.progress.done:''}`.trim()),budgets:{...BUDGETS,stopGraceMs:60,settleMs:5,...options.budgets},...(options.now?{now:options.now}:{}),...(options.force===undefined?{}:{force:options.force,gone:page.gone})});
  open.push(page.lane);page.changes=changes;return page;
 }
 const code=expected=>error=>error instanceof DataError&&error.code===expected||assert.fail(`${error.code}: ${error.message}`);
@@ -260,7 +260,7 @@ test('the time left is a range that narrows, and is never one exact number',()=>
 function signIn(options={}){
  let role='administrator';const page=browser(options),lanes=[];
  const session=new WorkspaceSession({verify:async()=>{await options.slowCheck?.();if(role==='offline')throw new TypeError('Failed to fetch');return {data:role};},suspensionMs:options.suspensionMs??120000,workerFactory:({onClose})=>({closed:false,close(){this.closed=true;},request:async()=>1,lose(){this.closed=true;onClose();}}),
-  mlFactory:options.off?null:({gate})=>{const made=new MLJobLane({manifest,gate,cost:ridgeCost,createWorker:page.create,budgets:{...BUDGETS,stopGraceMs:60,...options.budgets}});lanes.push(made);return made;}});
+  mlFactory:options.off?null:({gate})=>{const made=new MLJobLane({manifest,gate,cost:ridgeCost,createWorker:page.create,budgets:{...BUDGETS,stopGraceMs:60,settleMs:5,...options.budgets}});lanes.push(made);return made;}});
  open.push(session);return {session,lanes,page,role(value){role=value;return session.update({id:'a'});},become(value){role=value;}};
 }
 const dropped=outcome=>assert.deepEqual([outcome.status,outcome.code,outcome.event,outcome.result],['refused','ML_LANE_CLOSED',null,null]);
@@ -430,7 +430,7 @@ test('ML04-08: the code that was loaded is compared with the code that was check
 /** A page with a worker that says whatever the test tells it to, so the page's own checks are tested without the worker's. */
 function puppet({gate=FREE,force=true,gone=async()=>{}}={}){
  const state={made:0,ended:false,worker:null,asked:[]};
- state.lane=new MLJobLane({manifest,gate,force,gone,cost:ridgeCost,budgets:{...BUDGETS,stopGraceMs:60},createWorker(){state.made++;return state.worker={onmessage:null,onerror:null,postMessage:data=>state.asked.push(data),terminate(){state.ended=true;}};}});
+ state.lane=new MLJobLane({manifest,gate,force,gone,cost:ridgeCost,budgets:{...BUDGETS,stopGraceMs:60,settleMs:5},createWorker(){state.made++;return state.worker={onmessage:null,onerror:null,postMessage:data=>state.asked.push(data),terminate(){state.ended=true;}};}});
  state.say=data=>state.worker.onmessage?.({data:{protocol:1,epoch:state.lane.epoch,runId:'probe-run',...data}});
  state.begin=()=>{state.job=state.lane.run(setup({seconds:1}));state.say({type:'accepted',hashes:state.job.context.hashes});state.say({private:'ready'});state.fold(1);return state.job;};
  state.fold=done=>state.say({type:'progress',stage:'folds',done,total:16,warnings:[]});open.push(state.lane);return state;
@@ -453,13 +453,15 @@ test('a result that is too large is refused by the worker, with that reason',asy
  const first=await lane().lane.run(setup()).done,size=storedBytes(first.result);
  for(const [resultBytes,kept] of [[1024,false],[size-50,true]]){const page=lane(),outcome=await page.lane.run(setup({resultBytes})).done;assert.deepEqual([outcome.status,outcome.code],['failed','RESULT_TOO_LARGE'],`${resultBytes}`);assert.equal(page.messages.includes('checkpoint'),kept);}
 });
-test('in WebKit a worker closes itself after its fit instead of being ended by force, and the next one waits for that',async()=>{
- const page=lane({force:false,engine:storedEngine({fit:({request,index})=>request.runId==='long'&&index===1&&wait(150)})}),job=page.lane.run(setup({runId:'long'}));
+test('in WebKit a worker is ended only when it says that it is idle, and the next one waits for that',async()=>{
+ let fitting=false;const page=lane({force:false,engine:storedEngine({fit:async({request,index})=>{if(request.runId==='long'&&index===1){fitting=true;await wait(150);fitting=false;}}})}),job=page.lane.run(setup({runId:'long'}));
  await until(()=>job.progress?.stage==='folds'&&job.progress.done===4);await wait(20);job.cancel();assert.equal((await job.done).status,'cancelled');
- const [first]=page.workers;assert.deepEqual([first.ended,first.closed],[false,undefined],'It is still inside the fit, and nobody forced it');
- assert.equal((await page.lane.run(setup({runId:'next'})).done).status,'completed');assert.deepEqual([first.ended,first.closed,page.workers.length,page.most],[false,true,2,1]);
+ const [first]=page.workers;assert.deepEqual([first.ended,fitting],[false,true],'It is still inside the fit, and nobody forced it');await until(()=>first.ended);assert.equal(fitting,false);
+ assert.equal((await page.lane.run(setup({runId:'next'})).done).status,'completed');assert.deepEqual([page.workers.length,page.most],[2,1]);
  assert.deepEqual(page.made,[0,0],'The next worker is made only when none is left');
- page.lane.close();await until(()=>page.workers[1].closed);assert.equal(page.workers[1].ended,false);
+ page.lane.close();await until(()=>page.workers[1].ended);
+ // One that is still waiting for its turn, or still loading, stops too, and never opens the data.
+ const opened=[],early=lane({force:false,lingerMs:0,engine:storedEngine({opened:request=>opened.push(request.runId)}),start:async()=>{await wait(60);return {python:{},heapBytes:1e8};}});early.lane.run(setup());await wait(20);early.lane.close();assert.equal(early.workers[0].ended,false);await until(()=>early.workers[0].ended);assert.deepEqual(opened,[]);
  // A worker that fails before its first word cannot read that request.
  const broken=puppet({force:false}),lost=broken.lane.run(setup());broken.worker.onerror({});assert.equal((await lost.done).code,'INTERNAL');assert.equal(broken.ended,true);
  const spoke=puppet({force:false});spoke.begin();spoke.worker.onerror({});assert.equal((await spoke.job.done).code,'INTERNAL');assert.equal(spoke.ended,false);assert.equal(spoke.asked.at(-1).private,'close');
