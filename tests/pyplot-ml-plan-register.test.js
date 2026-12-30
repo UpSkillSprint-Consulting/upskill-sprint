@@ -242,6 +242,26 @@ test('every qualified ML analysis requires executable standalone Python reproduc
   assert.match(execution.global_rules.standalone_python_reproduction,/ML10 integrated offline/);
 });
 
+test('ML07 owns dedicated leakage-safe EDA and Data Profiler with shared PyPlot reuse and offline exports', () => {
+  for (const token of ['EDA and Data Profiler (ML07; first integrated release)', 'profile-numeric.mjs','profile-discrete.mjs','profile-paired.mjs','descriptive-statistics.mjs','correlation-heatmap.mjs','scatter-matrix.mjs','boxplot.mjs','analysis-data-provider.mjs','theme-catalog.mjs','pre-split structural','noncontiguous','Pearson correlation heatmap','Tukey box plot','pair counts','co-missingness','no extra result slot','Mutate held-out predictors and targets separately','zero heldout measurement/target access','no fit/score','clean offline CPython/Jupyter','human development-wide exploratory feature choices']) {
+    assert.ok(plan.toLowerCase().includes(token.toLowerCase()),token);
+  }
+  for (const id of ["ML06","ML07","ML10","ML-GATE-R5-ACTIVATION","ML13","ML21","ML22","ML24","ML26"]) {
+    assert.match(nodes.get(id).acceptance,/EDA and Data Profiler|EDA and Data Profiler core/i,id);
+    assert.ok(plan.split('\n').some(line=>line.startsWith('| '+id+' |') && /EDA and Data Profiler/i.test(line)),id);
+  }
+  const eda=nodes.get('ML07');
+  assert.deepEqual(eda.requires,['ML-GATE-R3']);
+  assert.deepEqual(eda.writeGlobs,['pyplot/core/ml/ui/setup/**','tests/pyplot-ml-setup*.test.js','scripts/pyplot-fixtures/ml/setup*.mjs']);
+  assert.deepEqual(eda.sharedWriteReservations,[]);
+  assert.match(eda.acceptance,/both holdout-predictor and holdout-target mutation\/no-access/);
+  assert.match(eda.acceptance,/\.py and \.ipynb/);
+  assert.ok(reachable('ML10','ML07'));
+  for (const id of ['ML08','ML09','ML18']) assert.ok(!reachable('ML07',id),id);
+  assert.match(roadmap,/ML07 owns the dedicated EDA and Data Profiler/);
+  assert.match(execution.global_rules.eda_data_profiler,/ML07 owns dedicated EDA and Data Profiler/);
+});
+
 function validateReservationPaths(mlRows, shared, pathMatches) {
   const prospective = new Map();
   for (const n of mlRows) {
