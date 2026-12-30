@@ -175,6 +175,25 @@ test('re-audit release scope, early probe, catalog and styling are independently
   unique(['ML05','ML07','ML09'].map(id=>nodes.get(id).scopedStylesheet));
 });
 
+
+test('ML20 explicitly owns PDP, ICE and ALE without a SHAP dependency or scope bypass', () => {
+  const inspection = nodes.get('ML20');
+  assert.deepEqual(inspection.requires, ['ML17']);
+  assert.ok(!reachable('ML20','ML19'));
+  assert.ok(reachable('ML21','ML20'));
+  for (const method of ['PDP','ICE','ALE']) {
+    assert.match(inspection.acceptance, new RegExp('\\b'+method+'\\b'));
+    assert.match(nodes.get('ML-GATE-R6-SCOPE').acceptance, new RegExp('\\b'+method+'\\b'));
+    assert.match(plan, new RegExp('\\b'+method+'\\b'));
+  }
+  assert.match(inspection.acceptance,/training-reference/);
+  assert.match(inspection.acceptance,/no holdout-based selection/);
+  assert.match(inspection.acceptance,/frozen restore\/export without model execution/);
+  assert.match(nodes.get('ML-GATE-R6-SCOPE').acceptance,/owner-signed reduced scope/);
+  assert.match(plan,/Never refit or rescore the sealed holdout/);
+  assert.match(roadmap,/PDP, ICE and one-dimensional numeric ALE/);
+});
+
 function validateReservationPaths(mlRows, shared, pathMatches) {
   const prospective = new Map();
   for (const n of mlRows) {
