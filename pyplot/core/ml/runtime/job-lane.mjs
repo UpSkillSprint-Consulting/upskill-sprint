@@ -9,6 +9,12 @@ import {makeRunContext} from '../contracts/run-context.mjs';
 import {readMLResult} from '../contracts/result.mjs';
 import {BUDGETS,checkCost,FATAL,fitsNeeded,timeLeft} from './budgets.mjs';
 
+/**
+ * Whether ending a worker by force is safe and useful here. In WebKit it is neither: it cannot interrupt compiled code, and doing it to a
+ * busy worker can freeze and then crash the whole page, with the worksheet in it. So there the worker is asked to close itself, which it
+ * does as soon as its current fit ends. Every browser on iPhone and iPad is WebKit, whatever its name.
+ */
+export const endsByForce=(agent=globalThis.navigator?.userAgent??'')=>!/AppleWebKit\//.test(agent)||/Chrom(e|ium)\//.test(agent);
 const refuse=(code,message)=>{throw new DataError(code,message);};
 /** Counts every worker made on this page, so an answer from an earlier worker can never match a later one. */
 let epochs=0;
@@ -31,10 +37,10 @@ const CLOSED=Object.freeze({status:'refused',code:'ML_LANE_CLOSED',message:'The 
  */
 export class MLJobLane{
  #manifest;#gate;#cost;#create;#change;#budgets;#now;#worker=null;#epoch=0;#warm=false;#active=null;#queue=[];#held=new Set();#used=new Set();
- #models=new Set();#heap=0;#closed=false;#generation=0;#idle=null;#watching=false;
- constructor({manifest,gate,cost,createWorker,onChange=()=>{},budgets=BUDGETS,now=()=>performance.now()}){
+ #models=new Set();#heap=0;#closed=false;#generation=0;#idle=null;#watching=false;#force;#heard=false;
+ constructor({manifest,gate,cost,createWorker,onChange=()=>{},budgets=BUDGETS,now=()=>performance.now(),force=endsByForce()}){
   if([createWorker,cost,gate?.check,gate?.state,gate?.changed].some(item=>typeof item!=='function'))refuse('ML_LANE_INVALID','ML jobs need a worker, a cost estimate and an access check');
-  this.#manifest=readMLCapabilities(manifest);this.#gate=gate;this.#cost=cost;this.#create=createWorker;this.#change=onChange;this.#budgets=budgets;this.#now=now;
+  this.#manifest=readMLCapabilities(manifest);this.#gate=gate;this.#cost=cost;this.#create=createWorker;this.#change=onChange;this.#budgets=budgets;this.#now=now;this.#force=force;
  }
  get closed(){return this.#closed;}
  get busy(){return this.#active!==null;}
@@ -117,9 +123,11 @@ export class MLJobLane{
  #expire(job){this.#break(job,'TIME_LIMIT','The time limit was reached');}
  #spawn(){
   const worker=this.#create();
-  this.#worker=worker;this.#epoch=++epochs;this.#heap=0;
-  worker.onmessage=({data})=>{if(this.#worker===worker)this.#receive(data);};
+  this.#worker=worker;this.#epoch=++epochs;this.#heap=0;this.#heard=false;
+  worker.onmessage=({data})=>{if(this.#worker===worker){this.#heard=true;this.#receive(data);}};
   const broke=()=>{
+   // A worker that failed before its first word cannot read a request to close.
+   if(!this.#heard)worker.terminate();
    if(this.#active)this.#break(this.#active,'INTERNAL','The ML worker stopped working. It may have run out of memory. Try a smaller job');
    else this.#retire();
   };
@@ -210,7 +218,7 @@ export class MLJobLane{
  #retire(){
   clearTimeout(this.#idle);
   const worker=this.#worker;this.#worker=null;this.#warm=false;this.#models.clear();this.#heap=0;
-  if(worker){worker.onmessage=worker.onerror=worker.onmessageerror=null;worker.terminate();}
+  if(worker){worker.onmessage=worker.onerror=worker.onmessageerror=null;if(this.#force)worker.terminate();else worker.postMessage({private:'close',epoch:this.#epoch});}
  }
  /**
   * Drops every job, waiting answer and model. Use it when another project opens.

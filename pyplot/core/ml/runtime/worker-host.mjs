@@ -126,7 +126,10 @@ export function serveRuntime({engine=null,scope=globalThis,start=startPython,bud
   let request;
   // The first message decides which page session this worker belongs to. It never serves another.
   if(epoch===null&&Number.isSafeInteger(data?.epoch))epoch=data.epoch;
-  if(data?.epoch!==epoch||typeof data?.runId!=='string')return;
+  if(data?.epoch!==epoch)return;
+  // The page is done with this worker. It arrives between two fits, and nothing after it runs.
+  if(data?.private==='close'){if(active)active.stop=true;scope.close();return;}
+  if(typeof data?.runId!=='string')return;
   try{
    if(!engine)throw new RuntimeFault('UNSUPPORTED','No model engine is installed');
    request=readRequest(data,engine.manifest);

@@ -15,7 +15,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        case: [replace, clear, stop, plain, recycle, polite]
+        case: [replace, clear, stop, recycle, memory, crash, wrong, late]
     steps:
       - uses: actions/checkout@v5
         with:
