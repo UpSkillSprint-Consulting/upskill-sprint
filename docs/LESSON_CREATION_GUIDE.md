@@ -1,5 +1,18 @@
 # UpSkill Sprint — Lesson Creation & Update Guide
 
+## Standing rule: no accidental GitHub mentions
+
+**Mandatory for every AI agent and everyone contributing on GitHub.** In PR #632, unfilled
+`@CR@`-style placeholders notified 12 unrelated GitHub users.
+
+- Never write `@` directly before a word in commits, PR titles or descriptions, issue or PR comments, or review replies. GitHub notifies that user as soon as the text is saved.
+- Wrap code, decorators, email addresses, handles, and any example username in backticks, for example `@media` or `hello@upskillsprint.com`. PR titles are plain text, so reword a title to avoid such a mention.
+- Never use placeholders delimited by at signs, such as `@NAME@`. Use `{{NAME}}` instead.
+- Only tag a person when Ernest explicitly asks you to tag that person.
+- Fill in every placeholder and check for stray mentions before saving or publishing any PR text. Check commit messages before committing.
+- If someone was pinged by mistake, fix the text right away and tell Ernest. Do not repeat the bare mention and never force-push.
+- Run `node scripts/check-stray-mentions.mjs <file>` on saved PR text, comments, and commit messages before publishing. The read-only workflow `.github/workflows/no-stray-mentions.yml` is a backstop; it cannot prevent the first notification.
+
 **Audience:** AI agents (including the `upskillsprint-agent` GitHub account) and human
 contributors who create or update lessons or engineering tools on upskillsprint.com.
 §2.2 (SEO) also governs new exam-practice pages.
@@ -2035,6 +2048,7 @@ tick a box, leave it unticked, explain why beneath it, and open the PR as a draf
 - [ ] Nothing deleted or renamed without Ernest's OK (proposals listed in the PR body).
 - [ ] No secrets; no build side effects; no .DS_Store/stray files; screenshots absent or ≤500 KB each in docs/lesson-previews/<slug>/.
 - [ ] Commits authored as BigErnie via per-command -c, or by upskillsprint-agent.
+- [ ] No accidental GitHub mentions in commits, PR title or description, comments, or review replies; code and handles are in backticks; every placeholder is filled in; anyone tagged was explicitly requested by Ernest.
 **Access & registration**
 - [ ] Access level was explicitly supplied by the user, or the mandatory five-option question in §0 was asked and answered before implementation.
 - [ ] The chosen access level uses exactly one valid key: public, registered, premium, special, or administrator.
