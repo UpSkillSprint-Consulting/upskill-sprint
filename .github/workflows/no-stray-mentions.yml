@@ -1,0 +1,33 @@
+name: No stray GitHub mentions
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: no-stray-mentions-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Check for stray GitHub mentions
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: '.node-version'
+      - name: Test mention detection
+        run: node --test tests/stray-mentions.test.js
+      - name: Check PR title, description, and commit messages
+        # The script reads untrusted PR data directly from the GitHub event file.
+        run: node scripts/check-stray-mentions.mjs --event

@@ -5,6 +5,13 @@ on:
     paths:
       - 'lessons/statistics/variance-covariance-correlation-and-coefficient-of-variation.html'
       - 'scripts/validate-spread-lab.cjs'
+      - 'scripts/preview-expected-source.mjs'
+      - 'scripts/inject-lesson-jsonld.mjs'
+      - 'scripts/inject-seasonal-effects.mjs'
+      - 'scripts/inject-site-ticker.mjs'
+      - 'scripts/inject-skip-link.mjs'
+      - 'scripts/inject-app-manifest.mjs'
+      - 'tests/preview-validators-lesson-jsonld.test.js'
       - 'tests/spread-lab-lesson.test.js'
       - 'chi-square-lesson-library.js'
       - 'style.css'

@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const { pathToFileURL } = require('node:url');
 const test = require('node:test');
 const { JSDOM, VirtualConsole } = require('jsdom');
 
@@ -183,29 +184,34 @@ test('nothing renders out of season or on exam pages', () => {
   exam.window.close();
 });
 
-test('preview validators ignore exactly the build-injected seasonal tag, and nothing else', async () => {
+test('preview validators require exactly the build-injected seasonal tag', async () => {
   const { injectTag } = await import(injectorUrl);
+  const { injectTag: injectTicker } = await import(pathToFileURL(path.join(ROOT, 'scripts/inject-site-ticker.mjs')).href);
   const page = '<!doctype html><html><body><main>Lesson</main>\n</body>\n</html>\n';
+  const lesson = 'lessons/example.html';
   // Netlify then adds its deploy-preview block right before </body>, after our tag.
   const netlify = '<div data-netlify-deploy-id="0123456789abcdef01234567" data-netlify-site-id="82c1a97f-bb8d-4e7b-8367-fe93d7ce1657" data-vcs="github" style="position:fixed"><script async src="/.netlify/scripts/cdp"></script></div>\n';
-  const built = injectTag(page);
-  const served = built.replace('</body>', netlify + '</body>');
-  const regexFrom = (file, name) => {
-    const src = fs.readFileSync(path.join(ROOT, 'scripts', file), 'utf8');
-    const literal = src.match(new RegExp('const ' + name + ' ?= ?(/.*/[gimsuy]*);'))[1];
-    return new Function('return ' + literal)();
-  };
+  const built = injectTicker(injectTag(page));
+  const served = built.replace('</body>', () => netlify + '</body>');
+  const { expectedBuiltPreviewSource } = await import(pathToFileURL(path.join(ROOT, 'scripts/preview-expected-source.mjs')).href);
+  const expected = expectedBuiltPreviewSource(page, lesson);
   const validators = {
-    'validate-spread-lab.cjs': ['NETLIFY_DEPLOYMENT_BLOCK', 'SEASONAL_EFFECTS_TAG'],
-    'validate-signal-noise.cjs': ['injected', 'seasonalTag']
+    'validate-spread-lab.cjs': 'NETLIFY_DEPLOYMENT_BLOCK',
+    'validate-signal-noise.cjs': 'injected'
   };
-  for (const [file, [netlifyName, seasonalName]] of Object.entries(validators)) {
-    const strip = body => body.replace(regexFrom(file, netlifyName), '').replace(regexFrom(file, seasonalName), '');
-    assert.equal(strip(served), page, `${file}: served preview reduces to the source`);
-    assert.equal(strip(built), page, `${file}: build output without Netlify block`);
+  for (const [file, netlifyName] of Object.entries(validators)) {
+    const src = fs.readFileSync(path.join(ROOT, 'scripts', file), 'utf8');
+    const literal = src.match(new RegExp('const ' + netlifyName + ' ?= ?(/.*/[gimsuy]*);'))[1];
+    const netlifyRegex = new Function('return ' + literal)();
+    const strip = body => body.replace(new RegExp(netlifyRegex.source, netlifyRegex.flags), '');
+    assert.equal(strip(served), expected, file + ': served preview reduces to the built page');
+    assert.equal(built, expected, file + ': expected page is the build output');
+    assert.equal(strip(built), expected, file + ': build output without Netlify block');
     // Any other difference must still be caught.
     const tampered = served.replace('<main>Lesson</main>', '<main>Lesson</main><script src="/other.js" defer></script>');
-    assert.notEqual(strip(tampered), page, `${file}: other added scripts are not ignored`);
+    assert.notEqual(strip(tampered), expected, file + ': other added scripts are not ignored');
+    const missing = injectTicker(page);
+    assert.notEqual(strip(missing), expected, file + ': a missing seasonal tag is caught');
   }
 });
 
