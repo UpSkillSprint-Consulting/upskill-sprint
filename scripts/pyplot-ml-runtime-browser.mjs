@@ -90,6 +90,7 @@ const newSession=(fault,how)=>[{name:'newSession',args:{fault,how}},(value,{engi
 },{fresh:fault==='stall'}];
 /** Each check runs in the browser, then says what must be true. */
 export const CHECKS={
+ product:[{name:'product'},(value,{engine})=>assert.deepEqual(value,engine==='webkit'?{refused:'ML_BROWSER_UNSUPPORTED',status:null,workers:0}:{refused:null,status:'completed',workers:1})],
  // The missing-file check comes first, while nothing is cached yet.
  'files-missing':[{name:'files',args:{mode:'missing'}},value=>{assert.equal(value.bad.code,'RUNTIME_UNAVAILABLE');assert.ok(value.worksheetStillWorks);assert.deepEqual(value.good,done);}],
  parity:[{name:'parity'},value=>{
@@ -170,17 +171,17 @@ export async function checkRuntime({engines=['chromium','webkit'],only=null,site
  const own=site??await mkdtemp(join(tmpdir(),'pyplot-ml-site-')),{built}=await buildRuntime({site:own}),results=[];
  try{
   for(const engine of engines){
-   const server=await serve(own),launch=()=>(engine==='chromium'?openChromium:openWebKit)(server.origin+'/pyplot/'),browser=await launch(),checks={},failures=[];
+   const server=await serve(own),launch=()=>(engine==='chromium'?openChromium:openWebKit)(server.origin+'/pyplot/'),browser=await launch(),checks={},failures=[];let peak=0;
    try{
     if(long){try{checks.endurance=await endurance(browser);console.log(`${engine}: endurance passed ${JSON.stringify(checks.endurance)}`);}catch(error){failures.push('endurance');console.error(`${engine}: endurance FAILED: ${error.message}`);}}
     else for(const [name,[{name:scenario,args},verify,{fresh=false}={}]] of Object.entries(CHECKS)){
      if(only&&!only.includes(name))continue;
-     // A worker that cannot be ended would slow every later check, so those checks get their own browser.
-     const target=fresh?await launch():browser;
+     // A worker that cannot be ended would slow every later check, so those checks get their own browser. In WebKit every check does.
+     const alone=fresh||engine==='webkit',target=alone?await launch():browser;
      const before=server.hits.outside,begin=Date.now();let value;
      try{value=await run(target,scenario,args,{timeout:180000});verify(value,{hits:server.hits.outside-before,engine});console.log(`${engine}: ${name} passed (${((Date.now()-begin)/1000).toFixed(1)} s) ${JSON.stringify(value)}`);}
      catch(error){failures.push(name);console.error(`${engine}: ${name} FAILED: ${error.message}\n${JSON.stringify(value)}`);}
-     checks[name]=value;if(fresh)await target.close();
+     checks[name]=value;peak=Math.max(peak,await peakPageMemory(target).catch(()=>0)??0);if(alone)await target.close().catch(()=>{});
     }
     if(!long&&(!only||only.includes('files'))){
      for(const [mode,verify] of Object.entries(FILE_CHECKS)){
@@ -200,7 +201,7 @@ export async function checkRuntime({engines=['chromium','webkit'],only=null,site
      }catch(error){failures.push('reload');console.error(`${engine}: reload FAILED: ${error.message}`);}finally{await fresh.close().catch(()=>{});}
     }
     if(!long&&(!only||only.includes('policy'))){try{checks.policy=await policy(browser,server);console.log(`${engine}: policy passed`);}catch(error){failures.push('policy');console.error(`${engine}: policy FAILED: ${error.message}`);}}
-    results.push({engine,build:browser.build,driver:browser.driver,peakPageBytes:await peakPageMemory(browser),failures,checks});
+    results.push({engine,build:browser.build,driver:browser.driver,peakPageBytes:Math.max(peak,await peakPageMemory(browser)??0)||null,failures,checks});
    }finally{await browser.close();server.close();}
   }
   return {built,results};

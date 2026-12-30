@@ -12,7 +12,8 @@ import {BUDGETS,checkCost,FATAL,fitsNeeded,RUNTIME_LOCK,timeLeft} from './budget
 /**
  * Whether ending a worker by force is safe and useful here. In WebKit it is neither: it cannot interrupt compiled code, and doing it to a
  * busy worker can freeze and then crash the whole page, with the worksheet in it. So there the worker is asked to stop. It says when its
- * current fit has ended and it is idle, and only then is it ended. Every browser on iPhone and iPad is WebKit, whatever its name.
+ * current fit has ended and it is idle, and only then is it ended. That made crashes rare, but did not stop them, so ML jobs are refused in
+ * WebKit unless `allowWebKit` is set. Every browser on iPhone and iPad is WebKit, whatever its name.
  */
 export const endsByForce=(agent=globalThis.navigator?.userAgent??'')=>!/AppleWebKit\//.test(agent)||/Chrom(e|ium)\//.test(agent);
 const refuse=(code,message)=>{throw new DataError(code,message);};
@@ -41,10 +42,10 @@ const CLOSED=Object.freeze({status:'refused',code:'ML_LANE_CLOSED',message:'The 
  */
 export class MLJobLane{
  #manifest;#gate;#cost;#create;#change;#budgets;#now;#worker=null;#epoch=0;#warm=false;#active=null;#queue=[];#held=new Set();#used=new Set();
- #models=new Set();#heap=0;#closed=false;#generation=0;#idle=null;#watching=false;#force;#gone;#heard=false;#pausing=false;
- constructor({manifest,gate,cost,createWorker,onChange=()=>{},budgets=BUDGETS,now=()=>performance.now(),force=endsByForce(),gone=untilGone}){
+ #models=new Set();#heap=0;#closed=false;#generation=0;#idle=null;#watching=false;#force;#gone;#allowed;#heard=false;#pausing=false;
+ constructor({manifest,gate,cost,createWorker,onChange=()=>{},budgets=BUDGETS,now=()=>performance.now(),force=endsByForce(),gone=untilGone,allowWebKit=false}){
   if([createWorker,cost,gate?.check,gate?.state,gate?.changed].some(item=>typeof item!=='function'))refuse('ML_LANE_INVALID','ML jobs need a worker, a cost estimate and an access check');
-  this.#manifest=readMLCapabilities(manifest);this.#gate=gate;this.#cost=cost;this.#create=createWorker;this.#change=onChange;this.#budgets=budgets;this.#now=now;this.#force=force;this.#gone=gone;
+  this.#manifest=readMLCapabilities(manifest);this.#gate=gate;this.#cost=cost;this.#create=createWorker;this.#change=onChange;this.#budgets=budgets;this.#now=now;this.#force=force;this.#gone=gone;this.#allowed=force||allowWebKit===true;
  }
  get closed(){return this.#closed;}
  get busy(){return this.#active!==null;}
@@ -59,6 +60,7 @@ export class MLJobLane{
  #admit(runId){
   if(this.#closed)refuse('ML_LANE_CLOSED','ML jobs are not available');
   this.#gate.check();
+  if(!this.#allowed)refuse('ML_BROWSER_UNSUPPORTED','ML jobs do not run in Safari or on iPhone and iPad yet. Use Chrome or Edge on a computer');
   if(this.#queue.length>=this.#budgets.queued)refuse('ML_QUEUE_FULL',`${this.#budgets.queued} jobs are already waiting. Wait for one to finish, or cancel it`);
   // A name is used once, also after its job has ended, so a late message can never fit a newer job.
   if(this.#used.has(runId))refuse('ML_RUN_DUPLICATE','This name was already used for a job. Give every job a new name');

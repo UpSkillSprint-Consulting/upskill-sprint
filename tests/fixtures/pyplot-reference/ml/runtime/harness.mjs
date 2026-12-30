@@ -15,9 +15,9 @@ const manifest=readMLCapabilities(probeManifest(RUNTIME)),fixture=await (await f
 const FOLDER='/pyplot/core/ml/runtime/',now=()=>performance.now(),wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 const setup=options=>makeSetup(fixture,options),source=SOURCE;
 let role='administrator',session,lane,jobs=[],notes=null,workers=0;
-function open({worker='probe',budgets={}}={}){
+function open({worker='probe',budgets={},blocked=false}={}){
  session?.dispose();role='administrator';workers=0;jobs=[];notes=null;
- session=new WorkspaceSession({verify:async()=>{if(role==='offline')throw new TypeError('Failed to fetch');return {data:role};},mlFactory:({gate})=>lane=new MLJobLane({manifest,gate,cost:ridgeCost,budgets:{...BUDGETS,...budgets},
+ session=new WorkspaceSession({verify:async()=>{if(role==='offline')throw new TypeError('Failed to fetch');return {data:role};},mlFactory:({gate})=>lane=new MLJobLane({manifest,gate,cost:ridgeCost,allowWebKit:!blocked,budgets:{...BUDGETS,...budgets},
   createWorker(){workers++;return new Worker(FOLDER+worker+'.worker.mjs',{type:'module'});},onChange:job=>{jobs.push([job.id,job.state,job.stage,job.progress?.done??null,Math.round(now())]);if(job.progress?.warnings.length)notes=job.progress.warnings.map(item=>[item.code,item.message]);}})});
  return session.update({id:'admin-a'});
 }
@@ -38,6 +38,8 @@ async function stuck(fault){const job=start({name:fault});await until(()=>job.pr
 const workerGone=(begin,limit)=>navigator.locks.request(RUNTIME_LOCK,{signal:AbortSignal.timeout(limit)},()=>Math.round(now()-begin)).catch(()=>null);
 
 const scenarios={
+ /** What a person gets: in WebKit, no job starts and no worker is made. */
+ async product(){await open({blocked:true});let refused=null,status=null;try{status=(await start().done).status;}catch(error){refused=error.code;}return {refused,status,workers};},
  /** The real path from checked data to a final test, against ordinary Python. */
  async parity(){
   await open();const input=setup(),begin=now(),job=session.runML(input),outcome=await job.done,readyMs=Math.round(jobs.find(item=>item[1]==='running')[4]-begin),totalMs=Math.round(now()-begin);

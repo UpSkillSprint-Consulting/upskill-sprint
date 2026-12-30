@@ -81,7 +81,7 @@ function browser({engine=storedEngine(),heapBytes=1e8,start,lingerMs=0,budgets={
 const open=[];after(()=>{for(const item of open){item.close?.();item.dispose?.();}});
 function lane(options={}){
  const page=browser(options),changes=[];
- page.lane=new MLJobLane({manifest,gate:options.gate??FREE,cost:options.pageCost??ridgeCost,createWorker:page.create,onChange:job=>changes.push(`${job.id} ${job.state} ${job.stage??''}${job.stage==='loading'?' '+job.progress.done:''}`.trim()),budgets:{...BUDGETS,stopGraceMs:60,settleMs:5,...options.budgets},...(options.now?{now:options.now}:{}),...(options.force===undefined?{}:{force:options.force,gone:page.gone})});
+ page.lane=new MLJobLane({manifest,gate:options.gate??FREE,cost:options.pageCost??ridgeCost,createWorker:page.create,onChange:job=>changes.push(`${job.id} ${job.state} ${job.stage??''}${job.stage==='loading'?' '+job.progress.done:''}`.trim()),budgets:{...BUDGETS,stopGraceMs:60,settleMs:5,...options.budgets},...(options.now?{now:options.now}:{}),...(options.force===undefined?{}:{force:options.force,gone:page.gone,allowWebKit:options.allowWebKit??true})});
  open.push(page.lane);page.changes=changes;return page;
 }
 const code=expected=>error=>error instanceof DataError&&error.code===expected||assert.fail(`${error.code}: ${error.message}`);
@@ -430,7 +430,7 @@ test('ML04-08: the code that was loaded is compared with the code that was check
 /** A page with a worker that says whatever the test tells it to, so the page's own checks are tested without the worker's. */
 function puppet({gate=FREE,force=true,gone=async()=>{}}={}){
  const state={made:0,ended:false,worker:null,asked:[]};
- state.lane=new MLJobLane({manifest,gate,force,gone,cost:ridgeCost,budgets:{...BUDGETS,stopGraceMs:60,settleMs:5},createWorker(){state.made++;return state.worker={onmessage:null,onerror:null,postMessage:data=>state.asked.push(data),terminate(){state.ended=true;}};}});
+ state.lane=new MLJobLane({manifest,gate,force,gone,allowWebKit:true,cost:ridgeCost,budgets:{...BUDGETS,stopGraceMs:60,settleMs:5},createWorker(){state.made++;return state.worker={onmessage:null,onerror:null,postMessage:data=>state.asked.push(data),terminate(){state.ended=true;}};}});
  state.say=data=>state.worker.onmessage?.({data:{protocol:1,epoch:state.lane.epoch,runId:'probe-run',...data}});
  state.begin=()=>{state.job=state.lane.run(setup({seconds:1}));state.say({type:'accepted',hashes:state.job.context.hashes});state.say({private:'ready'});state.fold(1);return state.job;};
  state.fold=done=>state.say({type:'progress',stage:'folds',done,total:16,warnings:[]});open.push(state.lane);return state;
@@ -473,7 +473,10 @@ test('ML04-01: access is asked again after waiting for the last worker to be gon
   assert.equal((await next.done).status,expected);assert.equal(page.workers.length,made);
  }
 });
-test('only WebKit is asked to close by itself, under each of its names',()=>{
+test('ML jobs are refused in WebKit unless that is switched on, and no worker is made',()=>{
+ for(const allowWebKit of [false,undefined,'yes',1]){const page=browser(),lane=new MLJobLane({manifest,gate:FREE,cost:ridgeCost,createWorker:page.create,force:false,...(allowWebKit===undefined?{}:{allowWebKit})});open.push(lane);assert.throws(()=>lane.run(setup()),error=>code('ML_BROWSER_UNSUPPORTED')(error)&&/Chrome or Edge/.test(error.message));assert.equal(page.workers.length,0);}
+});
+test('WebKit is recognised under each of its names, and nothing else is',()=>{
  const base='Mozilla/5.0 (X) AppleWebKit/605.1.15 (KHTML, like Gecko) ';
  for(const [agent,force] of [[base+'Version/26.0 Safari/605.1.15',false],[base+'CriOS/159.0 Mobile/15E148 Safari/604.1',false],[base+'FxiOS/150.0 Safari/605.1.15',false],[base+'Chrome/159.0.0.0 Safari/537.36',true],[base+'Chrome/159.0.0.0 Safari/537.36 Edg/159.0',true],['Mozilla/5.0 (X) Gecko/20100101 Firefox/150.0',true]])assert.equal(endsByForce(agent),force,agent);
 });

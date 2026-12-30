@@ -45,19 +45,31 @@ This folder holds the test model (`ridge_probe.py`, `ridge-engine.mjs`), its ans
 - **WebKit needs `worker-src 'self'`** in the worker's own policy. With `'none'`, the worker does not load.
 - **Sparse tables change Ridge.** scikit-learn then uses an approximate solver that stops at 1e-4. One score moved by 5e-5, in ordinary Python too. **ML08 must set a strict tolerance.**
 
+### WebKit can crash, so it is refused for now
+
+In Playwright's WebKit, which GitHub uses, ending a busy worker by force crashed the whole page (`SIGABRT`, `SIGSEGV`), about once in 13 rounds and sometimes the first time. A crash loses unsaved worksheet work. It is a fault inside the browser: memory was steady at about 1 GB. The system browser used locally, WebKitGTK, never showed it. Forty rounds of each kind of ending were repeated on GitHub:
+
+| How the worker is ended | Rounds | Crashes |
+|---|---|---|
+| By force while busy | 94 | 7, in 7 of 8 runs. Each run stopped at its first crash |
+| Asked to stop, ended only when it says it is idle, and the next one made only when it is gone | About 430 | 2 |
+
+The second way is what the lane does in WebKit. Two is not none, so **the lane refuses ML jobs in WebKit** (`ML_BROWSER_UNSUPPORTED`) unless it is made with `allowWebKit: true`. Only the test page does that. This covers Safari, and every browser on iPhone and iPad. Real Safari has not been tested, and may or may not have the fault.
+
 ## Still needed before ML Studio is switched on
 
 1. **Enforce the page policy.** Today it is only reported. A full Chromium run of PyPlot found one blocker: `vendor/plotly-gl2d` builds code from text. It needs Plotly's strict build, or a policy exception that the owner accepts.
 2. **Check the page policy on the live site,** with real sign-in and both Supabase projects. The test server has neither.
-3. **Real Safari, Windows and Mac computers, slow networks and low-memory computers.** None are tested here.
-4. **A licence review by a person.** `sbom.cdx.json` lists every pinned part with its version, hash, licence and licence files, and the libraries found inside compiled code. It says it is incomplete: the packages do not name everything that was compiled into them. Licences of those inner libraries were filled in by hand, not read from the files.
-5. **Turn on the runtime build,** and check download size and hosting cost.
+3. **Decide about Safari.** Keep refusing it, or test real Safari with many repeated stops and then set `allowWebKit`.
+4. **Real Safari, Windows and Mac computers, slow networks and low-memory computers.** None are tested here.
+5. **A licence review by a person.** `sbom.cdx.json` lists every pinned part with its version, hash, licence and licence files, and the libraries found inside compiled code. It says it is incomplete: the packages do not name everything that was compiled into them. Licences of those inner libraries were filled in by hand, not read from the files.
+6. **Turn on the runtime build,** and check download size and hosting cost.
 
 ## For the next packages
 
 - **ML06:** open the final test in the ledger only after `session.holdsML(modelId)` says yes. `job.done` always resolves; look at `status` (`completed`, `tested`, `cancelled`, `failed`, `refused`). A run ID can be used once. A model ID comes from the worker, not from the request. A model may be dropped to save memory, so ask each time. If the page closes during a final test, mark it abandoned.
 - **ML08:** add the engine and one worker entry file **in `pyplot/core/ml/runtime/`**, because the policy covers only that folder. An engine works in steps; each step should be one fit. The engine must supply `cost()`: the largest memory, the total time and the longest single step. `encoded-size` must be checked in every fold, as `ridge_probe.py` does.
-- **ML10:** pass `mlFactory({gate})` to the session, and give the gate to the lane. Without a gate there is no lane. Tell people that one ML job can run at a time in all tabs, and what to do if the browser cannot end one. Say plainly that a very long fit can only be stopped by ending the worker, which also loses trained models.
+- **ML10:** show the message of `ML_BROWSER_UNSUPPORTED` before anyone builds a model, not when they press Run. Pass `mlFactory({gate})` to the session, and give the gate to the lane. Without a gate there is no lane. Tell people that one ML job can run at a time in all tabs, and what to do if the browser cannot end one. Say plainly that a very long fit can only be stopped by ending the worker, which also loses trained models.
 
 ## Limits
 
