@@ -242,6 +242,104 @@ test('every qualified ML analysis requires executable standalone Python reproduc
   assert.match(execution.global_rules.standalone_python_reproduction,/ML10 integrated offline/);
 });
 
+
+test('v1.6 explicit duplicate policy, fold-local outlier caps and named standalone and advanced models have scoped owners', () => {
+  for (const [id, required] of [
+    ['ML06', /duplicate.*target-independent retention/i],
+    ['ML07', /duplicate removal workflow.*preview and confirm drop/i],
+    ['ML10', /duplicate removal\/keep\/group workflow/i],
+    ['ML11.05', /percentile winsorization and IQR clipping.*training fold.*preserve all row identities/i],
+    ['ML11', /DecisionTreeRegressor before HistGradientBoostingRegressor.*tree diagram.*decision path/i],
+    ['ML13', /DecisionTreeClassifier after the baseline\/logistic.*tree diagram.*decision path/i],
+    ['ML14', /DecisionTreeClassifier multiclass/i],
+    ['ML23', /XGBRegressor, XGBClassifier.*CatBoostRegressor, CatBoostClassifier.*LGBMRegressor, LGBMClassifier.*no remote fallback/i]
+  ]) {
+    assert.match(nodes.get(id).acceptance, required, id);
+    assert.ok(plan.split('\n').some(line => line.startsWith('| '+id+' |') && required.test(line)), id);
+  }
+  for (const name of ['DecisionTreeRegressor','DecisionTreeClassifier','XGBRegressor','XGBClassifier','CatBoostRegressor','CatBoostClassifier','LGBMRegressor','LGBMClassifier']) {
+    assert.ok(plan.includes(name) && roadmap.includes(name), name);
+  }
+  assert.match(plan, /no target-dependent retention or ranking/);
+  assert.match(plan, /never silently remove validation\/test observations after lock/);
+  assert.match(plan, /Fit caps separately on each CV training fold/);
+  assert.match(plan, /keep original row counts\/order\/identity and y/);
+  assert.match(plan, /no hidden remote compute/);
+  assert.match(nodes.get('ML23').acceptance, /owner-signed reduced scope/);
+  assert.deepEqual(nodes.get('ML23').requires,['ML-GATE-ADVANCED']);
+  for (const id of ['ML10','ML13','ML21','ML22']) assert.ok(!reachable(id,'ML23'), id);
+  assert.ok(!reachable('ML13','ML11'));
+  assert.match(execution.global_rules.explicit_data_preparation_and_model_expansion, /no new edges/);
+});
+
+
+test('v1.7 hybrid local execution is a first-class draft export without browser qualification or fitted results', () => {
+  for (const token of ['Browser + Local','Local Only','Not Qualified','Untrained Analysis Template','without MLResultSnapshot or model handle','no automatic import of local results','Core R1–R5 browser qualification','local-only palette','both formats generated with no fitted artifacts','browser failure alone not an omission']) {
+    assert.ok(plan.toLowerCase().includes(token.toLowerCase()), token);
+  }
+  for (const id of ['ML06','ML05','ML07','ML08','ML09','ML10','ML11','ML11.05','ML13','ML15','ML19','ML20','ML23','ML24','ML25','ML26']) {
+    assert.match(nodes.get(id).acceptance,/hybrid execution|local-first|local-only/i,id);
+    assert.ok(plan.split('\n').some(line=>line.startsWith('| '+id+' |') && /hybrid execution|local-first|local-only/i.test(line)),id);
+  }
+  assert.match(nodes.get('ML05').acceptance,/Local Only.*selectable.*Disable Run in Browser.*retain Export Python Analysis/);
+  assert.match(nodes.get('ML06').acceptance,/without MLResultSnapshot, fitted handle, worker or execution/);
+  assert.match(nodes.get('ML10').acceptance,/before fit with worker missing\/disabled.*no fitted result/);
+  assert.match(nodes.get('ML23').acceptance,/Mandatory local-first qualification of all six named models irrespective of browser availability/);
+  assert.match(nodes.get('ML23').acceptance,/Local Only if browser cannot qualify but both local formats pass/);
+  assert.match(nodes.get('ML-GATE-ADVANCED').acceptance,/regardless of browser feasibility/);
+  assert.match(nodes.get('ML-GATE-R5-ACTIVATION').acceptance,/not a waiver of base browser activation/);
+  assert.match(nodes.get('ML-GATE-R6-SCOPE').acceptance,/browser failure alone is not model exclusion/);
+  assert.ok(!reachable('ML10','ML18') && !reachable('ML21','ML23'));
+  assert.match(roadmap,/validated untrained draft exports/);
+  assert.match(execution.global_rules.hybrid_execution,/required core browser gates unchanged/);
+});
+
+
+test('v1.8 eight clustering and four anomaly targets have explicit owners, visual scope and local qualification', () => {
+  const clustering = ['KMeans','AgglomerativeClustering','DBSCAN','HDBSCAN','GaussianMixture','SpectralClustering','MeanShift','Birch'];
+  const anomaly = ['IsolationForest','LocalOutlierFactor','OneClassSVM','EllipticEnvelope'];
+  for (const [id, methods] of [['ML24',clustering],['ML25',anomaly]]) {
+    const a = nodes.get(id).acceptance;
+    const row = plan.split('\n').find(line=>line.startsWith('| '+id+' |'));
+    for (const method of methods) {
+      for (const source of [a,row,roadmap,execution.global_rules.named_unsupervised_expansion,nodes.get('ML-GATE-ADVANCED').acceptance]) assert.ok(source.includes(method),id+' '+method);
+    }
+    assert.match(a,/local-first/i);
+    assert.match(a,/\.py and \.ipynb/);
+    assert.match(a,/owner-signed reduced scope/);
+  }
+  assert.match(nodes.get('ML24').acceptance,/do not fabricate predict for transductive\/fit-only methods/);
+  assert.match(nodes.get('ML25').acceptance,/novelty scoring/);
+  assert.match(nodes.get('ML25').acceptance,/nu is not guaranteed realized anomaly fraction/);
+  for (const name of ['dendrogram','noise','eigengap','AIC/BIC','bandwidth','subcluster','Mahalanobis','support-vector','no automatic deletion','label permutation','no hidden fit','no target']) assert.ok(plan.toLowerCase().includes(name.toLowerCase()),name);
+  assert.match(nodes.get('ML26').acceptance,/all eight clustering and four anomaly targets/);
+  assert.deepEqual(nodes.get('ML24').requires,['ML-GATE-ADVANCED']);
+  assert.deepEqual(nodes.get('ML25').requires,['ML24']);
+  assert.deepEqual(nodes.get('ML26').requires,['ML25']);
+  assert.ok(!reachable('ML26','ML23') && !reachable('ML26','ML22'));
+  assert.match(execution.global_rules.named_unsupervised_expansion,/no new edges/);
+});
+
+test('ML07 owns dedicated leakage-safe EDA and Data Profiler with shared PyPlot reuse and offline exports', () => {
+  for (const token of ['EDA and Data Profiler (ML07; first integrated release)', 'profile-numeric.mjs','profile-discrete.mjs','profile-paired.mjs','descriptive-statistics.mjs','correlation-heatmap.mjs','scatter-matrix.mjs','boxplot.mjs','analysis-data-provider.mjs','theme-catalog.mjs','pre-split structural','noncontiguous','Pearson correlation heatmap','Tukey box plot','pair counts','co-missingness','no extra result slot','Mutate held-out predictors and targets separately','zero heldout measurement/target access','no fit/score','clean offline CPython/Jupyter','human development-wide exploratory feature choices']) {
+    assert.ok(plan.toLowerCase().includes(token.toLowerCase()),token);
+  }
+  for (const id of ["ML06","ML07","ML10","ML-GATE-R5-ACTIVATION","ML13","ML21","ML22","ML24","ML26"]) {
+    assert.match(nodes.get(id).acceptance,/EDA and Data Profiler|EDA and Data Profiler core/i,id);
+    assert.ok(plan.split('\n').some(line=>line.startsWith('| '+id+' |') && /EDA and Data Profiler/i.test(line)),id);
+  }
+  const eda=nodes.get('ML07');
+  assert.deepEqual(eda.requires,['ML-GATE-R3']);
+  assert.deepEqual(eda.writeGlobs,['pyplot/core/ml/ui/setup/**','tests/pyplot-ml-setup*.test.js','scripts/pyplot-fixtures/ml/setup*.mjs']);
+  assert.deepEqual(eda.sharedWriteReservations,[]);
+  assert.match(eda.acceptance,/both holdout-predictor and holdout-target mutation\/no-access/);
+  assert.match(eda.acceptance,/\.py and \.ipynb/);
+  assert.ok(reachable('ML10','ML07'));
+  for (const id of ['ML08','ML09','ML18']) assert.ok(!reachable('ML07',id),id);
+  assert.match(roadmap,/ML07 owns the dedicated EDA and Data Profiler/);
+  assert.match(execution.global_rules.eda_data_profiler,/ML07 owns dedicated EDA and Data Profiler/);
+});
+
 function validateReservationPaths(mlRows, shared, pathMatches) {
   const prospective = new Map();
   for (const n of mlRows) {
