@@ -14,11 +14,11 @@ import {makeSetup,SOURCE} from './setup.mjs';
 const manifest=readMLCapabilities(probeManifest(RUNTIME)),fixture=await (await fetch('/tests/fixtures/pyplot-reference/ml/runtime/ridge-probe.json')).json();
 const FOLDER='/pyplot/core/ml/runtime/',now=()=>performance.now(),wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 const setup=options=>makeSetup(fixture,options),source=SOURCE;
-let role='administrator',session,lane,jobs=[],notes=null,workers=0;
+let role='administrator',session,lane,jobs=[],notes=null,workers=0,onStep=()=>{};
 function open({worker='probe',budgets={},blocked=false}={}){
- session?.dispose();role='administrator';workers=0;jobs=[];notes=null;
+ session?.dispose();role='administrator';workers=0;jobs=[];notes=null;onStep=()=>{};
  session=new WorkspaceSession({verify:async()=>{if(role==='offline')throw new TypeError('Failed to fetch');return {data:role};},mlFactory:({gate})=>lane=new MLJobLane({manifest,gate,cost:ridgeCost,allowWebKit:!blocked,budgets:{...BUDGETS,...budgets},
-  createWorker(){workers++;return new Worker(FOLDER+worker+'.worker.mjs',{type:'module'});},onChange:job=>{jobs.push([job.id,job.state,job.stage,job.progress?.done??null,Math.round(now())]);if(job.progress?.warnings.length)notes=job.progress.warnings.map(item=>[item.code,item.message]);}})});
+  createWorker(){workers++;return new Worker(FOLDER+worker+'.worker.mjs',{type:'module'});},onChange:job=>{jobs.push([job.id,job.state,job.stage,job.progress?.done??null,Math.round(now())]);if(job.progress?.warnings.length)notes=job.progress.warnings.map(item=>[item.code,item.message]);onStep(job);}})});
  return session.update({id:'admin-a'});
 }
 const short=outcome=>({status:outcome.status,code:outcome.code,message:outcome.message,trials:outcome.result?.trials.length??null,state:outcome.result?.state??null});
@@ -119,7 +119,8 @@ const scenarios={
  async lateStop(){
   await open({worker:'faults'});const seen=[];
   for(const [name,stage,done] of [['slow','folds',16],['slow','final-fit',1],['slow-finish','final-fit',1]]){
-   const job=start({name});await until(()=>job.progress?.stage===stage&&job.progress.done===done||job.state==='ended');const accepted=job.cancel(),outcome=await job.done;seen.push({accepted,...short(outcome),selected:outcome.result?.selected??null});
+   // Stopped in the same moment that the page hears of this step, so the job cannot end first.
+   let accepted=null;onStep=job=>{if(accepted===null&&job.progress?.stage===stage&&job.progress.done===done)accepted=job.cancel();};const outcome=await start({name}).done;onStep=()=>{};seen.push({accepted,...short(outcome),selected:outcome.result?.selected??null});
   }
   return {seen,next:short(await start().done),workers};
  },

@@ -110,7 +110,7 @@ test('nothing in production can start an ML job, and nothing extra is published'
   assert.deepEqual(files.filter(name=>/ridge|probe\.worker|faults|policy\.worker|ml-experiments|pyodide|ml-runtime\/|\.whl$|\.py$/.test(name)&&!/^lessons|^assets/.test(name)),[]);
  }finally{await rm(site,{recursive:true,force:true});}
  const output=execFileSync(process.execPath,['scripts/build-pyplot-ml-runtime.mjs'],{cwd:fileURLToPath(root),encoding:'utf8',env:{...process.env,PYPLOT_ML_RUNTIME_BUILD_ENABLED:''}});assert.match(output,/switched off, nothing built/);
- assert.match((await json('package.json')).scripts['build:site'],/&& node scripts\/build-pyplot-ml-runtime\.mjs$/);
+ assert.match((await json('package.json')).scripts['build:site'],/node scripts\/stage-public-site\.mjs && .*&& node scripts\/build-pyplot-ml-runtime\.mjs && node scripts\/inject-/);
 });
 /** Every file that these modules load, directly or through others. */
 async function reached(...start){
