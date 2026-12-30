@@ -3,7 +3,7 @@
   "package": "ML00",
   "snapshotDate": "2026-12-29",
   "baseline": "f80045c824837ba3bfeb11edb4de84c1d2d8ee78",
-  "note": "Snapshot for owner decisions. The dependency matrix remains the only source of status and order. A proposed disposition is a recommendation, not an approval.",
+  "note": "Findings are the ML00 snapshot. ownerDecision holds what the owner decided afterwards; see ML_STUDIO_OWNER_DECISIONS.md. The dependency matrix remains the only source of status and order.",
   "dispositions": {
     "accept-with-evidence": "Merged work appears to meet the requirement; the owner reviews the evidence and accepts it.",
     "carry-to-activation": "Engineering evidence exists; the external check must finish before activation.",
@@ -146,7 +146,12 @@
       },
       "accountableOwner": "PyPlot engineering and release owner",
       "proposedDisposition": "limited-exception",
-      "ownerDecision": null
+      "ownerDecision": {
+        "decision": "exception",
+        "by": "Repository owner (BigErnie)",
+        "date": "2026-12-29",
+        "reference": "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/628"
+      }
     },
     {
       "id": "phase-2",
@@ -203,7 +208,12 @@
       },
       "accountableOwner": "PyPlot qualification lead and owner",
       "proposedDisposition": "limited-exception",
-      "ownerDecision": null
+      "ownerDecision": {
+        "decision": "exception",
+        "by": "Repository owner (BigErnie)",
+        "date": "2026-12-29",
+        "reference": "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/628"
+      }
     },
     {
       "id": "phase-3",
@@ -236,7 +246,12 @@
       },
       "accountableOwner": "PyPlot qualification lead and owner",
       "proposedDisposition": "limited-exception",
-      "ownerDecision": null
+      "ownerDecision": {
+        "decision": "exception",
+        "by": "Repository owner (BigErnie)",
+        "date": "2026-12-29",
+        "reference": "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/628"
+      }
     },
     {
       "id": "phase-4",
@@ -273,7 +288,12 @@
       },
       "accountableOwner": "PyPlot qualification lead and owner",
       "proposedDisposition": "limited-exception",
-      "ownerDecision": null
+      "ownerDecision": {
+        "decision": "exception",
+        "by": "Repository owner (BigErnie)",
+        "date": "2026-12-29",
+        "reference": "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/628"
+      }
     },
     {
       "id": "phase-5",
@@ -333,7 +353,12 @@
       },
       "accountableOwner": "PyPlot qualification lead and owner",
       "proposedDisposition": "limited-exception",
-      "ownerDecision": null
+      "ownerDecision": {
+        "decision": "exception",
+        "by": "Repository owner (BigErnie)",
+        "date": "2026-12-29",
+        "reference": "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/628"
+      }
     },
     {
       "id": "phase-6",
@@ -392,7 +417,12 @@
       },
       "accountableOwner": "PyPlot qualification lead and owner",
       "proposedDisposition": "limited-exception",
-      "ownerDecision": null
+      "ownerDecision": {
+        "decision": "exception",
+        "by": "Repository owner (BigErnie)",
+        "date": "2026-12-29",
+        "reference": "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/628"
+      }
     },
     {
       "id": "phase-7",
@@ -446,7 +476,12 @@
       },
       "accountableOwner": "PyPlot qualification lead and owner",
       "proposedDisposition": "limited-exception",
-      "ownerDecision": null
+      "ownerDecision": {
+        "decision": "exception",
+        "by": "Repository owner (BigErnie)",
+        "date": "2026-12-29",
+        "reference": "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/628"
+      }
     },
     {
       "id": "phase-8",
@@ -470,7 +505,12 @@
       },
       "accountableOwner": "PyPlot qualification lead and owner",
       "proposedDisposition": "limited-exception",
-      "ownerDecision": null
+      "ownerDecision": {
+        "decision": "exception",
+        "by": "Repository owner (BigErnie)",
+        "date": "2026-12-29",
+        "reference": "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/628"
+      }
     },
     {
       "id": "phase-2A",
@@ -527,7 +567,12 @@
       },
       "accountableOwner": "PyPlot qualification lead and owner",
       "proposedDisposition": "limited-exception",
-      "ownerDecision": null
+      "ownerDecision": {
+        "decision": "exception",
+        "by": "Repository owner (BigErnie)",
+        "date": "2026-12-29",
+        "reference": "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/628"
+      }
     },
     {
       "id": "phase-2B",
@@ -559,7 +604,12 @@
       },
       "accountableOwner": "PyPlot qualification lead and owner",
       "proposedDisposition": "limited-exception",
-      "ownerDecision": null
+      "ownerDecision": {
+        "decision": "exception",
+        "by": "Repository owner (BigErnie)",
+        "date": "2026-12-29",
+        "reference": "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/628"
+      }
     },
     {
       "id": "2A.01",
@@ -586,7 +636,12 @@
       },
       "accountableOwner": "PyPlot qualification lead and owner",
       "proposedDisposition": "accept-with-evidence",
-      "ownerDecision": null
+      "ownerDecision": {
+        "decision": "accepted",
+        "by": "Repository owner (BigErnie)",
+        "date": "2026-12-29",
+        "reference": "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/628"
+      }
     },
     {
       "id": "2A.02",
@@ -613,7 +668,12 @@
       },
       "accountableOwner": "PyPlot qualification lead and owner",
       "proposedDisposition": "accept-with-evidence",
-      "ownerDecision": null
+      "ownerDecision": {
+        "decision": "accepted",
+        "by": "Repository owner (BigErnie)",
+        "date": "2026-12-29",
+        "reference": "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/628"
+      }
     },
     {
       "id": "2A.03",
@@ -640,7 +700,12 @@
       },
       "accountableOwner": "PyPlot qualification lead and owner",
       "proposedDisposition": "accept-with-evidence",
-      "ownerDecision": null
+      "ownerDecision": {
+        "decision": "accepted",
+        "by": "Repository owner (BigErnie)",
+        "date": "2026-12-29",
+        "reference": "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/628"
+      }
     },
     {
       "id": "2A.04",
@@ -667,7 +732,12 @@
       },
       "accountableOwner": "PyPlot qualification lead and owner",
       "proposedDisposition": "accept-with-evidence",
-      "ownerDecision": null
+      "ownerDecision": {
+        "decision": "accepted",
+        "by": "Repository owner (BigErnie)",
+        "date": "2026-12-29",
+        "reference": "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/628"
+      }
     },
     {
       "id": "2A.05",
@@ -694,7 +764,12 @@
       },
       "accountableOwner": "PyPlot qualification lead and owner",
       "proposedDisposition": "accept-with-evidence",
-      "ownerDecision": null
+      "ownerDecision": {
+        "decision": "accepted",
+        "by": "Repository owner (BigErnie)",
+        "date": "2026-12-29",
+        "reference": "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/628"
+      }
     },
     {
       "id": "2A.06",
@@ -732,7 +807,12 @@
       },
       "accountableOwner": "PyPlot qualification lead and owner",
       "proposedDisposition": "accept-with-evidence",
-      "ownerDecision": null
+      "ownerDecision": {
+        "decision": "accepted",
+        "by": "Repository owner (BigErnie)",
+        "date": "2026-12-29",
+        "reference": "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/628"
+      }
     },
     {
       "id": "2A.07",
@@ -759,7 +839,12 @@
       },
       "accountableOwner": "PyPlot qualification lead and owner",
       "proposedDisposition": "accept-with-evidence",
-      "ownerDecision": null
+      "ownerDecision": {
+        "decision": "accepted",
+        "by": "Repository owner (BigErnie)",
+        "date": "2026-12-29",
+        "reference": "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/628"
+      }
     },
     {
       "id": "2A.08",
@@ -786,7 +871,12 @@
       },
       "accountableOwner": "PyPlot qualification lead and owner",
       "proposedDisposition": "accept-with-evidence",
-      "ownerDecision": null
+      "ownerDecision": {
+        "decision": "accepted",
+        "by": "Repository owner (BigErnie)",
+        "date": "2026-12-29",
+        "reference": "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/628"
+      }
     },
     {
       "id": "2A.09",
@@ -813,7 +903,12 @@
       },
       "accountableOwner": "PyPlot qualification lead and owner",
       "proposedDisposition": "accept-with-evidence",
-      "ownerDecision": null
+      "ownerDecision": {
+        "decision": "accepted",
+        "by": "Repository owner (BigErnie)",
+        "date": "2026-12-29",
+        "reference": "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/628"
+      }
     },
     {
       "id": "2A.10",
@@ -840,7 +935,12 @@
       },
       "accountableOwner": "PyPlot qualification lead and owner",
       "proposedDisposition": "accept-with-evidence",
-      "ownerDecision": null
+      "ownerDecision": {
+        "decision": "accepted",
+        "by": "Repository owner (BigErnie)",
+        "date": "2026-12-29",
+        "reference": "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/628"
+      }
     },
     {
       "id": "2A.11",
@@ -873,7 +973,12 @@
       },
       "accountableOwner": "PyPlot qualification lead and owner",
       "proposedDisposition": "accept-with-evidence",
-      "ownerDecision": null
+      "ownerDecision": {
+        "decision": "accepted",
+        "by": "Repository owner (BigErnie)",
+        "date": "2026-12-29",
+        "reference": "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/628"
+      }
     },
     {
       "id": "2A.12",
@@ -900,7 +1005,12 @@
       },
       "accountableOwner": "PyPlot qualification lead and owner",
       "proposedDisposition": "accept-with-evidence",
-      "ownerDecision": null
+      "ownerDecision": {
+        "decision": "accepted",
+        "by": "Repository owner (BigErnie)",
+        "date": "2026-12-29",
+        "reference": "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/628"
+      }
     },
     {
       "id": "2A.13",
@@ -927,7 +1037,12 @@
       },
       "accountableOwner": "PyPlot qualification lead and owner",
       "proposedDisposition": "accept-with-evidence",
-      "ownerDecision": null
+      "ownerDecision": {
+        "decision": "accepted",
+        "by": "Repository owner (BigErnie)",
+        "date": "2026-12-29",
+        "reference": "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/628"
+      }
     },
     {
       "id": "2A.14",
@@ -965,7 +1080,12 @@
       },
       "accountableOwner": "PyPlot qualification lead and owner",
       "proposedDisposition": "carry-to-activation",
-      "ownerDecision": null
+      "ownerDecision": {
+        "decision": "carried",
+        "by": "Repository owner (BigErnie)",
+        "date": "2026-12-29",
+        "reference": "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/628"
+      }
     },
     {
       "id": "2A.15",
@@ -1002,7 +1122,12 @@
       },
       "accountableOwner": "PyPlot qualification lead and owner",
       "proposedDisposition": "carry-to-activation",
-      "ownerDecision": null
+      "ownerDecision": {
+        "decision": "carried",
+        "by": "Repository owner (BigErnie)",
+        "date": "2026-12-29",
+        "reference": "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/628"
+      }
     },
     {
       "id": "2A.16",
@@ -1029,7 +1154,12 @@
       },
       "accountableOwner": "PyPlot qualification lead and owner",
       "proposedDisposition": "carry-to-activation",
-      "ownerDecision": null
+      "ownerDecision": {
+        "decision": "carried",
+        "by": "Repository owner (BigErnie)",
+        "date": "2026-12-29",
+        "reference": "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/628"
+      }
     },
     {
       "id": "2A.17",
@@ -1056,7 +1186,13 @@
       },
       "accountableOwner": "PyPlot qualification lead and owner",
       "proposedDisposition": "accept-with-evidence",
-      "ownerDecision": null
+      "ownerDecision": {
+        "decision": "accepted",
+        "by": "Repository owner (BigErnie)",
+        "date": "2026-12-29",
+        "reference": "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/628",
+        "limitation": "Accepts the recorded evidence for ML Studio entry. The visual signoff itself, gate 2A-VISUAL, stays open until the owner confirms it directly."
+      }
     },
     {
       "id": "2B.01",
@@ -1083,7 +1219,12 @@
       },
       "accountableOwner": "PyPlot qualification lead and owner",
       "proposedDisposition": "accept-with-evidence",
-      "ownerDecision": null
+      "ownerDecision": {
+        "decision": "accepted",
+        "by": "Repository owner (BigErnie)",
+        "date": "2026-12-29",
+        "reference": "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/628"
+      }
     },
     {
       "id": "2B.02",
@@ -1110,7 +1251,12 @@
       },
       "accountableOwner": "PyPlot qualification lead and owner",
       "proposedDisposition": "accept-with-evidence",
-      "ownerDecision": null
+      "ownerDecision": {
+        "decision": "accepted",
+        "by": "Repository owner (BigErnie)",
+        "date": "2026-12-29",
+        "reference": "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/628"
+      }
     },
     {
       "id": "2B.03",
@@ -1137,7 +1283,12 @@
       },
       "accountableOwner": "PyPlot qualification lead and owner",
       "proposedDisposition": "accept-with-evidence",
-      "ownerDecision": null
+      "ownerDecision": {
+        "decision": "accepted",
+        "by": "Repository owner (BigErnie)",
+        "date": "2026-12-29",
+        "reference": "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/628"
+      }
     },
     {
       "id": "2B.04",
@@ -1164,7 +1315,12 @@
       },
       "accountableOwner": "PyPlot qualification lead and owner",
       "proposedDisposition": "accept-with-evidence",
-      "ownerDecision": null
+      "ownerDecision": {
+        "decision": "accepted",
+        "by": "Repository owner (BigErnie)",
+        "date": "2026-12-29",
+        "reference": "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/628"
+      }
     },
     {
       "id": "2B.05",
@@ -1191,7 +1347,12 @@
       },
       "accountableOwner": "PyPlot qualification lead and owner",
       "proposedDisposition": "accept-with-evidence",
-      "ownerDecision": null
+      "ownerDecision": {
+        "decision": "accepted",
+        "by": "Repository owner (BigErnie)",
+        "date": "2026-12-29",
+        "reference": "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/628"
+      }
     },
     {
       "id": "2B.06",
@@ -1218,7 +1379,12 @@
       },
       "accountableOwner": "PyPlot qualification lead and owner",
       "proposedDisposition": "accept-with-evidence",
-      "ownerDecision": null
+      "ownerDecision": {
+        "decision": "accepted",
+        "by": "Repository owner (BigErnie)",
+        "date": "2026-12-29",
+        "reference": "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/628"
+      }
     },
     {
       "id": "2B.07",
@@ -1245,7 +1411,12 @@
       },
       "accountableOwner": "PyPlot qualification lead and owner",
       "proposedDisposition": "accept-with-evidence",
-      "ownerDecision": null
+      "ownerDecision": {
+        "decision": "accepted",
+        "by": "Repository owner (BigErnie)",
+        "date": "2026-12-29",
+        "reference": "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/628"
+      }
     },
     {
       "id": "2B.08",
@@ -1272,7 +1443,12 @@
       },
       "accountableOwner": "PyPlot qualification lead and owner",
       "proposedDisposition": "accept-with-evidence",
-      "ownerDecision": null
+      "ownerDecision": {
+        "decision": "accepted",
+        "by": "Repository owner (BigErnie)",
+        "date": "2026-12-29",
+        "reference": "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/628"
+      }
     }
   ]
 }

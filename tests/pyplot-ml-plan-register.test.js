@@ -255,7 +255,7 @@ function validateLedger(ledger, required) {
     // A recommendation is never an approval. A recorded decision names who, when and where.
     if (row.ownerDecision !== null) {
       const { decision, by, date, reference } = row.ownerDecision;
-      assert.ok(['accepted', 'exception', 'rejected'].includes(decision) && by && /^\d{4}-\d{2}-\d{2}$/.test(date) && /^https:\/\//.test(reference), row.id + ': incomplete owner decision');
+      assert.ok(['accepted', 'exception', 'carried', 'rejected'].includes(decision) && by && /^\d{4}-\d{2}-\d{2}$/.test(date) && /^https:\/\//.test(reference), row.id + ': incomplete owner decision');
     }
   }
 }
@@ -269,4 +269,52 @@ test('ML00 ledger covers every phase prerequisite and records no unsigned approv
   const unsigned = structuredClone(ledger);
   unsigned.rows[0].ownerDecision = { decision: 'accepted' };
   assert.throws(() => validateLedger(unsigned, required), /incomplete owner decision/);
+});
+
+// What still stands in the way of a gate, after the owner's recorded decisions. Phase links are never removed from the graph.
+function openPrerequisites(gate, ledger, byId = nodes) {
+  const rows = new Map(ledger.rows.map(row => [row.id, row]));
+  const exempt = new Set(byId.get(gate).phaseExitException?.exempts);
+  const carried = new Set(byId.get('ML-GATE-R5-ACTIVATION').carriedRequires);
+  const packages = byId.get(gate).requires.filter(id => byId.get(id).workstream === 'ml-studio' && byId.get(id).status === 'proposed');
+  return [...packages, ...prerequisites(gate).filter(id => {
+    const decision = rows.get(id)?.ownerDecision?.decision;
+    return !(byId.get(id).status === 'verified' || decision === 'accepted' || (decision === 'exception' && exempt.has(id)) || (decision === 'carried' && carried.has(id)));
+  })];
+}
+
+test('a phase gate opens only when every prerequisite has an owner decision that covers it', () => {
+  const ledger = readJson('ML00_BLOCKER_LEDGER.json');
+  assert.deepEqual(openPrerequisites('ML-GATE-P6', ledger), []);
+  assert.deepEqual(openPrerequisites('ML-GATE-P9', ledger), nodes.get('ML04').status === 'proposed' ? ['ML04'] : []);
+  for (const gate of ['ML-GATE-P6', 'ML-GATE-P9']) if (nodes.get(gate).status !== 'proposed') {
+    assert.deepEqual(openPrerequisites(gate, ledger), [], gate);
+    assert.ok(nodes.get(gate).ownerDisposition, gate);
+  }
+  const without = (id, change) => { const copy = structuredClone(ledger); change(copy.rows.find(row => row.id === id)); return copy; };
+  assert.deepEqual(openPrerequisites('ML-GATE-P6', without('2B.03', row => { row.ownerDecision = null; })), ['2B.03']);
+  assert.deepEqual(openPrerequisites('ML-GATE-P6', without('phase-5', row => { row.ownerDecision.decision = 'rejected'; })), ['phase-5']);
+  const narrowed = new Map(structuredClone([...nodes]));
+  narrowed.get('ML-GATE-P6').phaseExitException.exempts = ['phase-1'];
+  assert.ok(openPrerequisites('ML-GATE-P6', ledger, narrowed).includes('phase-5'));
+});
+
+test('the phase exit exception stays limited to ML01 to ML10 and ends at activation', () => {
+  const ledger = readJson('ML00_BLOCKER_LEDGER.json');
+  const decided = decision => ledger.rows.filter(row => row.ownerDecision?.decision === decision).map(row => row.id).sort();
+  const phases = ids(matrix.nodes.filter(node => node.phaseExitException));
+  assert.deepEqual(phases, ['ML-GATE-P6', 'ML-GATE-P9']);
+  for (const gate of phases) {
+    const { exempts, packages, endsAt, reference } = nodes.get(gate).phaseExitException;
+    assert.deepEqual([...exempts].sort(), prerequisites(gate).filter(id => id.startsWith('phase-')).sort(), gate);
+    assert.deepEqual(packages, range('ML', 10));
+    assert.equal(endsAt, 'ML-GATE-R5-ACTIVATION');
+    assert.match(reference, /^https:\/\//);
+  }
+  assert.deepEqual([...nodes.get('ML-GATE-P9').phaseExitException.exempts].sort(), decided('exception'));
+  // The exception never turns into a phase exit, and carried items stay due at activation.
+  for (const id of decided('exception')) assert.equal(nodes.get(id).status, 'proposed', id);
+  assert.deepEqual([...nodes.get('ML-GATE-R5-ACTIVATION').carriedRequires].sort(), decided('carried'));
+  assert.equal(nodes.get('ML-GATE-R5-ACTIVATION').status, 'proposed');
+  assert.ok(existsSync(join(root, dir, 'ML_STUDIO_OWNER_DECISIONS.md')));
 });

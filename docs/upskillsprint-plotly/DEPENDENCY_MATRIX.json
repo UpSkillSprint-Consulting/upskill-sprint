@@ -258,9 +258,10 @@
         "2A.03",
         "2A.13"
       ],
-      "status": "proposed",
+      "status": "implemented",
       "evidence": [
-        "architecture"
+        "architecture",
+        "mlStudioOwnerDecisions"
       ]
     },
     {
@@ -269,9 +270,10 @@
       "requires": [
         "2A.04"
       ],
-      "status": "proposed",
+      "status": "implemented",
       "evidence": [
-        "architecture"
+        "architecture",
+        "mlStudioOwnerDecisions"
       ]
     },
     {
@@ -280,9 +282,10 @@
       "requires": [
         "2A.04"
       ],
-      "status": "proposed",
+      "status": "implemented",
       "evidence": [
-        "architecture"
+        "architecture",
+        "mlStudioOwnerDecisions"
       ]
     },
     {
@@ -291,9 +294,10 @@
       "requires": [
         "2A.06"
       ],
-      "status": "proposed",
+      "status": "implemented",
       "evidence": [
-        "architecture"
+        "architecture",
+        "mlStudioOwnerDecisions"
       ]
     },
     {
@@ -305,9 +309,10 @@
         "2A.09",
         "2A.13"
       ],
-      "status": "proposed",
+      "status": "implemented",
       "evidence": [
-        "architecture"
+        "architecture",
+        "mlStudioOwnerDecisions"
       ]
     },
     {
@@ -317,9 +322,10 @@
         "2A.03",
         "2A.13"
       ],
-      "status": "proposed",
+      "status": "implemented",
       "evidence": [
-        "architecture"
+        "architecture",
+        "mlStudioOwnerDecisions"
       ]
     },
     {
@@ -329,9 +335,10 @@
         "2A.08",
         "2A.09"
       ],
-      "status": "proposed",
+      "status": "implemented",
       "evidence": [
-        "architecture"
+        "architecture",
+        "mlStudioOwnerDecisions"
       ]
     },
     {
@@ -340,9 +347,10 @@
       "requires": [
         "2A.10"
       ],
-      "status": "proposed",
+      "status": "implemented",
       "evidence": [
-        "architecture"
+        "architecture",
+        "mlStudioOwnerDecisions"
       ]
     },
     {
@@ -358,9 +366,10 @@
         "2A.11",
         "2A.13"
       ],
-      "status": "proposed",
+      "status": "implemented",
       "evidence": [
-        "architecture"
+        "architecture",
+        "mlStudioOwnerDecisions"
       ]
     },
     {
@@ -590,14 +599,16 @@
       "requires": [
         "ML00"
       ],
-      "status": "proposed",
+      "status": "implemented",
+      "ownerDisposition": "Approved by the owner on 2026-12-29 for ML02 and ML03 only: isolated synthetic prototypes, with no production route, real user data, deployment, or Phase 6 or 9 bypass.",
       "acceptance": "Owner records narrowly scoped prototype authorization, no production route, real user data, deployment or Phase 6/9 bypass.",
       "writeGlobs": [],
       "sharedWriteReservations": [],
       "evidence": [
         "mlStudioPlan",
         "mlStudioRemediation",
-        "mlStudioExecution"
+        "mlStudioExecution",
+        "mlStudioOwnerDecisions"
       ]
     },
     {
@@ -609,7 +620,7 @@
       "requires": [
         "ML-GATE-R1"
       ],
-      "status": "proposed",
+      "status": "implemented",
       "acceptance": "On real Chromium and WebKit local immutable assets, qualify separate worker, CSP, package compatibility, cancellation, warm reuse, memory and performance scenarios; record exact runtime hashes and unsupported paths. No production code exposure. All synthetic prototype files remain under scripts/pyplot-ml-experiments/runtime/ (excluded by the actual public staging function); no production assets or route. Verify staging copies none.",
       "writeGlobs": [
         "scripts/pyplot-ml-experiments/runtime/**",
@@ -620,7 +631,9 @@
       "evidence": [
         "mlStudioPlan",
         "mlStudioRemediation",
-        "mlStudioExecution"
+        "mlStudioExecution",
+        "mlStudioRuntime",
+        "mlStudioHandoff"
       ]
     },
     {
@@ -632,7 +645,7 @@
       "requires": [
         "ML-GATE-R1"
       ],
-      "status": "proposed",
+      "status": "implemented",
       "acceptance": "Synthetic-only keyboard/mobile prototype supports ordered numeric/categorical lanes, feature stage and model, inspector and experiment sections; no live results or production entry. All synthetic prototype files remain under scripts/pyplot-ml-experiments/ux/ (excluded by the actual public staging function); no production assets or route. Verify staging copies none.",
       "writeGlobs": [
         "scripts/pyplot-ml-experiments/ux/**",
@@ -642,7 +655,8 @@
       "evidence": [
         "mlStudioPlan",
         "mlStudioRemediation",
-        "mlStudioExecution"
+        "mlStudioExecution",
+        "mlStudioUxPrototype"
       ]
     },
     {
@@ -656,14 +670,41 @@
         "phase-2B",
         "phase-5"
       ],
-      "status": "proposed",
+      "status": "implemented",
+      "ownerDisposition": "Approved by the owner on 2026-12-29. Runtime: Pyodide with scikit-learn, desktop browsers only, with limits for slow models. ML01 to ML10 may be built default-off under the phase exit exception.",
+      "phaseExitException": {
+        "exempts": [
+          "phase-1",
+          "phase-2",
+          "phase-2A",
+          "phase-2B",
+          "phase-3",
+          "phase-4",
+          "phase-5"
+        ],
+        "packages": [
+          "ML01",
+          "ML02",
+          "ML03",
+          "ML04",
+          "ML05",
+          "ML06",
+          "ML07",
+          "ML08",
+          "ML09",
+          "ML10"
+        ],
+        "endsAt": "ML-GATE-R5-ACTIVATION",
+        "reference": "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/628"
+      },
       "acceptance": "Owner records Phase 6 entry prerequisites and qualified runtime scope; blockers prevent production foundation unless explicitly revised via separately reviewed canonical change control. Require ML00 transitive blocker dispositions and current independent evidence; if an exception is sought, it must be an owner-signed limited matrix/roadmap change, never an annotation that silently bypasses dependencies.",
       "writeGlobs": [],
       "sharedWriteReservations": [],
       "evidence": [
         "mlStudioPlan",
         "mlStudioRemediation",
-        "mlStudioExecution"
+        "mlStudioExecution",
+        "mlStudioOwnerDecisions"
       ]
     },
     {
@@ -752,13 +793,42 @@
         "phase-8"
       ],
       "status": "proposed",
+      "phaseExitException": {
+        "exempts": [
+          "phase-1",
+          "phase-2",
+          "phase-2A",
+          "phase-2B",
+          "phase-3",
+          "phase-4",
+          "phase-5",
+          "phase-6",
+          "phase-7",
+          "phase-8"
+        ],
+        "packages": [
+          "ML01",
+          "ML02",
+          "ML03",
+          "ML04",
+          "ML05",
+          "ML06",
+          "ML07",
+          "ML08",
+          "ML09",
+          "ML10"
+        ],
+        "endsAt": "ML-GATE-R5-ACTIVATION",
+        "reference": "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/628"
+      },
       "acceptance": "Owner records existing Phase 9 entry prerequisites and any consumer/external/activation blockers; no phase-9-exit dependency; no implicit exception. Require ML00/revalidated phase blocker ledger and explicit evidence/owner decisions; no unsigned exception or blanket approval.",
       "writeGlobs": [],
       "sharedWriteReservations": [],
       "evidence": [
         "mlStudioPlan",
         "mlStudioRemediation",
-        "mlStudioExecution"
+        "mlStudioExecution",
+        "mlStudioOwnerDecisions"
       ]
     },
     {
@@ -1013,13 +1083,19 @@
         "ML10"
       ],
       "status": "proposed",
-      "acceptance": "Owner explicitly approves exact-head independent review (Q did not implement assessed slice), enforced production-like app/worker CSP and authorization, no raw-data exfil, reference/device and rollback evidence; separate recorded scope/activation decision. Default off until all evidence and owner approval; later default-off development does not require activation.",
+      "carriedRequires": [
+        "2A.14",
+        "2A.15",
+        "2A.16"
+      ],
+      "acceptance": "Owner explicitly approves exact-head independent review (Q did not implement assessed slice), enforced production-like app/worker CSP and authorization, no raw-data exfil, reference/device and rollback evidence; separate recorded scope/activation decision. Default off until all evidence and owner approval; later default-off development does not require activation. The phase exit exception ends here: 2A.14, 2A.15 and 2A.16 must be finished or decided again, and the open phase exits need a new owner decision. First release scope is desktop only; Firefox and training on phones are excluded.",
       "writeGlobs": [],
       "sharedWriteReservations": [],
       "evidence": [
         "mlStudioPlan",
         "mlStudioRemediation",
-        "mlStudioExecution"
+        "mlStudioExecution",
+        "mlStudioOwnerDecisions"
       ]
     },
     {

@@ -46,9 +46,9 @@ What the app has against the roadmap inventory:
 
 This compares tool names with commands and modules. It does not qualify any method.
 
-## Draft exception for the owner
+## Exception for the owner
 
-**Not in force.** If the owner agrees, it needs a separate pull request that changes the two gates in the matrix.
+**Approved by the owner on 2026-12-29.** The [owner decision record](ML_STUDIO_OWNER_DECISIONS.md) and the matrix hold the version in force. The draft below is unchanged.
 
 > ML Studio production packages ML01 to ML10 may be built, default-off, before the exits of Phases 1, 2, 2A, 2B and 3 to 8 are accepted.
 >
@@ -85,3 +85,5 @@ The two do not overlap and can run at the same time. Both use synthetic data and
 1. Accept this baseline by merging the pull request.
 2. Approve `ML-GATE-R1` for ML02 and ML03.
 3. After ML02 reports, accept the 22 records and decide on the exception.
+
+All three are done. See the [owner decision record](ML_STUDIO_OWNER_DECISIONS.md).
