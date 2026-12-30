@@ -71,6 +71,7 @@
     "ML-GATE-P9",
     "ML-GATE-R3",
     "ML-GATE-R5-ACTIVATION",
+    "ML-GATE-R6-DEVELOPMENT",
     "ML-GATE-R6-SCOPE",
     "ML-GATE-ADVANCED"
   ],
@@ -157,13 +158,16 @@
     "pyplot/core/scatter-guides-view.mjs",
     "tests/pyplot-result-workspace.test.js",
     "tests/pyplot-application-design.test.js",
-    "scripts/pyplot-fixtures/scatterplot-browser.mjs"
+    "scripts/pyplot-fixtures/scatterplot-browser.mjs",
+    "docs/upskillsprint-plotly/ML_STUDIO_OWNER_DECISIONS.md",
+    "scripts/pyplot-ml-eligibility.mjs"
   ],
   "claim_protocol": {
     "source": "Open draft/active PR body and current changed paths, plus a single integration queue; never this static register",
     "label": "pyplot-ml-active (create/coordinate label at ML00)",
     "required_before_edit": [
       "Fetch latest main and all open PRs; compare actual paths and proposed claim globs",
+      "Run node scripts/pyplot-ml-eligibility.mjs with the package ID after git fetch. It reads main. Claim only if it reports eligible, and paste its output, including the commit, as the dependency evidence. ML04 will enforce this in CI",
       "Create draft PR with package ID and exact base SHA; record holder, branch, allowed writes, exact shared reservations, lease expiry and dependencies evidence",
       "Integrator serializes overlapping claims; if collision, do not write; request narrower scope or wait",
       "Claim exact paths even if not in known hot list; if path or contract changes, update claim before editing",
@@ -186,7 +190,7 @@
     "active_claims": []
   },
   "global_rules": {
-    "entry": "ML00 only until owner authorizes later gates",
+    "entry": "A package may be claimed only when scripts/pyplot-ml-eligibility.mjs reports it eligible on main. No package starts from a statement or an unmerged approval",
     "dependency_gate": "Canonical matrix requires merged/qualified relevant evidence and explicit gate dispositions; no implicit bypass",
     "no_merge_or_deploy_without_owner": true,
     "no_activation_without_separate_owner_decision": true,
@@ -198,6 +202,8 @@
     "release": "Default off. ML-GATE-R5-ACTIVATION is required to enable first release but not to develop later slices. ML-GATE-R6-SCOPE is required for combined release qualification; conditional capabilities incl. SHAP may be excluded only by evidence and owner-signed scope, not skipped silently. Independent supervised and unsupervised activation.",
     "canonical_update": "Change dependencies in matrix only, then run governance test. No duplicated graph or package status here.",
     "reserved_paths": "Each prospective shared reservation must exist in current checkout (glob must match), or be a literal expressly marked newSharedPaths by its one owning package in the canonical matrix. New shared file may be absent only until created; no wildcard exemption and no dummy file creation.",
-    "prototype_policy": "R1 prototype files under scripts/pyplot-ml-experiments/runtime/ or ux/ only; real staging test with synthetic markers proves each excluded. No publicly staged root experiments/ or pyplot fixtures."
+    "prototype_policy": "R1 prototype files under scripts/pyplot-ml-experiments/runtime/ or ux/ only; real staging test with synthetic markers proves each excluded. No publicly staged root experiments/ or pyplot fixtures.",
+    "development_after_ml10": "ML-GATE-R6-DEVELOPMENT is a separate owner decision. The ML01 to ML10 exception does not carry over, and permission to build never permits activation",
+    "owner_decisions": "Recorded once in ML00_BLOCKER_LEDGER.json decisionRecords and explained in ML_STUDIO_OWNER_DECISIONS.md. The integrator edits both; merging the recording pull request makes a decision effective"
   }
 }

@@ -1,31 +1,82 @@
 # ML Studio: owner decisions
 
-Decided by the repository owner on 2026-12-29, in the project conversation with Claude, and recorded in [pull request #628](https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/628). Merging that pull request confirms this record.
+What the owner decided, where it was said, and what is still owed. The decisions are stored once, in `decisionRecords` in the [ledger](ML00_BLOCKER_LEDGER.json). The [dependency matrix](DEPENDENCY_MATRIX.json) holds status and order. This page explains both.
 
-| # | Decision | Effect |
+## Decisions
+
+| Record | State | Decision | Said by the owner | Takes effect |
+| --- | --- | --- | --- | --- |
+| OD-1 | approved | ML02 and ML03 only: isolated synthetic prototypes, with no production route, real user data, deployment, or Phase 6 or 9 bypass. | 2026-12-29 14:38 Regina time, in the project conversation with Claude | In force. Recorded in the claims of #626 and #627, both merged |
+| OD-2 | approved | 22 earlier records accepted, and three carried forward, as prerequisites for building ML Studio. It is not independent verification and not a visual or specialist signoff. | 2026-12-29 18:12 Regina time, in the project conversation with Claude | When pull request #628 is merged |
+| OD-3 | approved | Entry to ML-GATE-P6 with the ML02 runtime: Pyodide with scikit-learn, desktop browsers only, with limits for slow models. | 2026-12-29 18:12 Regina time, in the project conversation with Claude | When pull request #628 is merged |
+| OD-4 | approved | ML01 to ML10 may be built, switched off for users, before ten phase exits are accepted. It ends at ML-GATE-R5-ACTIVATION. | 2026-12-29 18:12 Regina time, in the project conversation with Claude | When pull request #628 is merged |
+| OD-5 | approved | First release: Firefox is left out. Phones may view and edit a pipeline but not train a model. | 2026-12-29 18:12 Regina time, in the project conversation with Claude | When pull request #628 is merged |
+
+**Where the approval comes from.** The owner gave these approvals in a private conversation, which has no public link. Pull request [#628](https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/628) records them; it is not proof of them. **Merging #628 is the owner's formal acceptance of OD-2 to OD-5.** Until then they authorize nothing. OD-1 was recorded in [#626](https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/626) and #627, and both are merged.
+
+## Four different things
+
+| | Meaning | Today |
 | --- | --- | --- |
-| 1 | `ML-GATE-R1` approved for ML02 and ML03 only | Both are merged (#626 and #627) and marked implemented |
-| 2 | 22 earlier records accepted on their recorded evidence | 2A.01 to 2A.13, 2A.17 and 2B.01 to 2B.08 |
-| 3 | ML02 runtime result approved | Pyodide 314.0.8 with scikit-learn 1.8.0, on desktop browsers only, with limits for slow models |
-| 4 | Limited exception for ten phase exits | ML01 to ML10 may be built now, switched off for users |
-| 5 | First release scope | Firefox is left out. Phones may view and edit a pipeline but not train a model |
+| Proposed decision | Recommended, not approved | Any decision without an approved record |
+| Owner approval | The owner said yes, for the stated scope | OD-1 to OD-5 |
+| Verified evidence | An independent reviewer confirmed an exact commit. Status `verified` | None of the 22 accepted records |
+| Activation approval | The owner turns a feature on for users | **None. ML Studio is not authorized for users** |
 
-`ML-GATE-P6` is therefore met, and **ML01 may start**. `ML-GATE-P9` stays closed until ML04 is done.
+## What may start
 
-## The exception
+| Package or gate | After #628 is merged | What it still needs |
+| --- | --- | --- |
+| ML00, ML02, ML03 | Done | |
+| ML01 | **May start** | |
+| ML04 | Blocked | ML01 |
+| `ML-GATE-P9` | Blocked | ML04, and its own owner decision |
+| ML06 | Blocked | ML01, ML04 and `ML-GATE-P9` |
+| ML05, ML07, ML08, ML09, ML10 | Blocked | The steps before them, including independent review at `ML-GATE-R3` |
+| ML11 and later | Blocked, even once ML10 is done | `ML-GATE-R6-DEVELOPMENT`, and accepted phase exits or a new exception |
+| `ML-GATE-R5-ACTIVATION` | Blocked | ML10, every item under "Still owed", the open phase exits, and its own owner decision |
 
-ML01 to ML10 may be built, default-off, before the exits of Phases 1, 2, 2A, 2B and 3 to 8 are accepted.
+Check any of them after `git fetch`:
 
-1. ML Studio stays within the current import, capacity and access limits. Cloud and portable imports stay off.
-2. Security, correctness and data-integrity checks are not waived.
-3. 2A.14, 2A.15 and 2A.16 are carried forward. They must be finished, or decided again, at `ML-GATE-R5-ACTIVATION`.
-4. It covers ML01 to ML10 only and ends at that gate. ML11 and later need a new decision.
+```
+node scripts/pyplot-ml-eligibility.mjs ML01
+```
 
-The matrix still lists every phase as a requirement, and each phase stays `proposed`. The exception is a separate `phaseExitException` entry on the two gates, and a test checks its limits.
+It reads `main`, so an unmerged approval does not count. Anything missing, unknown, withdrawn or expired counts as a blocker.
 
-## What this does not decide
+## The exception (OD-4)
 
-- **Visual signoff.** Accepting 2A.17 covers its evidence only. Its status and gate `2A-VISUAL` are unchanged until the owner confirms the two screens directly.
-- **Independent verification.** Accepted records are `implemented`, not `verified`.
-- **Safari.** It is untested. It needs the checks in the [runtime decision](../../scripts/pyplot-ml-experiments/runtime/RUNTIME_DECISION.md) before it is supported.
-- **Activation, deployment or real user data.** Nothing is switched on.
+ML01 to ML10 may be built, switched off for users, before the exits of Phases 1, 2, 2A, 2B and 3 to 8 are accepted.
+
+- It waives those ten phase exits and nothing else. Security, correctness, data integrity and independent review still apply.
+- Every phase stays listed as a requirement and stays `proposed`.
+- It ends at `ML-GATE-R5-ACTIVATION`.
+- ML11 and later do not inherit it. `ML-GATE-R6-DEVELOPMENT` is a separate decision about building more. It does not wait for activation, and it never grants it.
+
+## Still owed before activation
+
+None of these holds up building ML01 to ML10.
+
+| ID | Status | Remaining | How it closes |
+| --- | --- | --- | --- |
+| 2A.14 | proposed | Real Safari and hands-on screen-reader checks. | Recorded test results, then status verified. |
+| 2A.15 | proposed | Hosted qualification of one exact commit, and calibrated performance budgets. | Recorded results for that commit, then status verified. |
+| 2A.16 | proposed | Independent human approval of the specialist reviews. | Named independent reviewer, then status verified. |
+| 2A.17 | proposed | The owner's visual signoff itself. Only its evidence is accepted. | Closes together with 2A-VISUAL. |
+| 2A-VISUAL | externally-blocked | The owner looks at both finished screens and confirms them. | The owner's explicit signoff, recorded with a date and source. |
+| 2B.08 | implemented | Human specialist review of the statistical foundation. Only the engineering work is accepted. | Named human specialist, then status verified. |
+
+Accountable for all six: PyPlot qualification lead and owner. Each needs status `verified`, or its own recorded owner disposition.
+
+## Phase 1 limits that stay in force
+
+- **P1-PARSERS:** ML Studio adds no file formats and uses only data already in a worksheet.
+- **P1-CAPACITY:** ML Studio stays within the current import and worksheet limits.
+- **P1-CLOUD:** cloud workspaces stay off.
+- **P1-PORTABLE:** portable workspace imports stay off.
+
+P1-AUDIT, P1-107, P1-133, P1-188 and P1-226 belong to the Phase 1 exit. That exit needs its own owner decision at activation.
+
+## First release (OD-5)
+
+Desktop browsers only, each checked as the [runtime decision](../../scripts/pyplot-ml-experiments/runtime/RUNTIME_DECISION.md) requires. Firefox is left out. Phones may view and edit a pipeline but not train a model. Safari is untested and not yet supported.
