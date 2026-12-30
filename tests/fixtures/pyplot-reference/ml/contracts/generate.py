@@ -14,7 +14,7 @@ from sklearn.compose import ColumnTransformer
 from sklearn.impute import SimpleImputer
 from sklearn.linear_model import Ridge
 from sklearn.metrics import mean_absolute_error, r2_score, root_mean_squared_error
-from sklearn.model_selection import GroupKFold, KFold, StratifiedKFold, TimeSeriesSplit
+from sklearn.model_selection import GroupKFold, KFold, StratifiedKFold, TimeSeriesSplit, train_test_split
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
 
@@ -59,13 +59,19 @@ mixed_train, mixed_test = np.sort(shuffled[24:]), np.sort(shuffled[:24])
 ordered = []
 for a, b in TimeSeriesSplit(4).split(np.arange(19)):
     ordered.append({'train': positions(np.flatnonzero(np.isin(heat, a))), 'check': positions(np.flatnonzero(np.isin(heat, b)))})
+# Row by row in time order: the latest 24 rows are held back.
+early, late = np.arange(rows - 24), np.arange(rows - 24, rows)
+# Equal class shares in the final test as well as in the folds.
+share_train, share_test = (np.sort(v) for v in train_test_split(np.arange(rows), test_size=24, stratify=result, random_state=1))
 holdout = {'train': positions(train), 'test': positions(test)}
 mixed = {'train': positions(mixed_train), 'test': positions(mixed_test)}
 splits = {
     'grouped': {'holdout': holdout, 'folds': folds(GroupKFold(4), train, groups=heat)},
     'grouped-ordered': {'holdout': holdout, 'folds': ordered},
     'random': {'holdout': mixed, 'folds': folds(KFold(4, shuffle=True, random_state=1), mixed_train)},
-    'stratified': {'holdout': mixed, 'folds': folds(StratifiedKFold(4, shuffle=True, random_state=1), mixed_train, y=result)},
+    'ordered': {'holdout': {'train': positions(early), 'test': positions(late)}, 'folds': folds(TimeSeriesSplit(4), early)},
+    'stratified': {'holdout': {'train': positions(share_train), 'test': positions(share_test)},
+                   'folds': folds(StratifiedKFold(4, shuffle=True, random_state=1), share_train, y=result)},
 }
 trials, predictions = [], {}
 for alpha in (0.1, 1.0, 100.0):

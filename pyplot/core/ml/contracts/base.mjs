@@ -86,4 +86,42 @@ export function fingerprint(value,arrays=[]){
  for(const array of arrays){sha.update(encoder.encode(`|${array.byteLength}|`));sha.update(new Uint8Array(array.buffer,array.byteOffset,array.byteLength));}
  return sha.hex();
 }
+/** Bytes of UTF-8 text, counted without making a copy. Stops early once `cap` is passed. */
+export function textBytes(value,cap=Infinity){
+ let bytes=0;
+ for(let index=0;index<value.length&&bytes<=cap;index++){
+  const code=value.charCodeAt(index);
+  if(code<0x80)bytes++;else if(code<0x800)bytes+=2;
+  else if(code>=0xd800&&code<0xdc00&&value.charCodeAt(index+1)>=0xdc00&&value.charCodeAt(index+1)<0xe000){bytes+=4;index++;}
+  else bytes+=3;
+ }
+ return bytes;
+}
+/** Total bytes of a list of texts, without copying. Anything that is not text counts as nothing and is refused by its reader. */
+export function listBytes(values,cap=Infinity){
+ let bytes=0;
+ if(Array.isArray(values))for(const value of values){if(typeof value==='string')bytes+=textBytes(value,cap);if(bytes>cap)break;}
+ return bytes;
+}
+/**
+ * Refuses a record that is too large before it is copied or turned into JSON. Counts text, numbers, names and raw arrays,
+ * and stops at the limit. A record nested deeper than any contract is refused too, which also stops a record that contains itself.
+ */
+export function checkBytes(value,cap,name){
+ let bytes=0;
+ const walk=(item,depth)=>{
+  if(bytes>cap)refuse('limit',`${name} is larger than ${cap} bytes`);
+  if(depth>12)refuse('invalid',`${name} is nested too deeply`);
+  if(typeof item==='string')bytes+=textBytes(item,cap)+2;
+  else if(typeof item==='number')bytes+=String(item).length+1;
+  else if(ArrayBuffer.isView(item))bytes+=item.byteLength;
+  else if(Array.isArray(item)){bytes+=2;for(const entry of item)walk(entry,depth+1);}
+  else if(item!==null&&typeof item==='object'){bytes+=2;for(const key of Object.keys(item)){bytes+=textBytes(key,cap)+3;walk(item[key],depth+1);}}
+  else bytes+=5;
+ };
+ walk(value,0);
+ if(bytes>cap)refuse('limit',`${name} is larger than ${cap} bytes`);
+ return bytes;
+}
+/** Exact size of a record as stored JSON. Call `checkBytes` first when the record comes from outside. */
 export const storedBytes=value=>new TextEncoder().encode(JSON.stringify(value)).length;

@@ -1,5 +1,5 @@
 // What the person asked for: data, roles, split, pipeline and search. It holds no results and nothing about the screen.
-import {contract,dictionary,fingerprint,flag,header,id,integer,list,nullable,number,oneOf,record,refuse,sourceId,text} from './base.mjs';
+import {checkBytes,contract,dictionary,fingerprint,flag,header,id,integer,list,nullable,number,oneOf,record,refuse,sourceId,text} from './base.mjs';
 import {LIMITS} from './limits.mjs';
 
 export const TASKS=Object.freeze(['regression','classification']);
@@ -28,8 +28,12 @@ const readConfig=record({
   identifiers:list(sourceId,{max:LIMITS.predictors,unique:true}),excluded:list(sourceId,{max:2000,unique:true})
  }),
  policies:record({
-  /** A missing target is never filled in. */
+  /** A row with a missing or invalid target. A target is never filled in. */
   missingTarget:oneOf(['exclude','reject']),
+  /** A row with no usable group, time or weight. */
+  missingRole:oneOf(['exclude','reject']),
+  /** A predictor value that could not be read, such as text in a number column. It is not the same as a blank. */
+  invalidPredictor:oneOf(['reject','treat-as-blank']),
   /** How to treat a value such as "<0.001". The person must choose; nothing is assumed. */
   censored:oneOf(['reject','exclude-row','use-limit','use-half-limit'])
  }),
@@ -44,6 +48,7 @@ const readConfig=record({
 export const stepsOf=config=>[...LANES.flatMap(lane=>config.pipeline[lane]),config.pipeline.model,...(config.pipeline.targetTransform?[config.pipeline.targetTransform]:[])];
 
 function checked(value,at){
+ checkBytes(value,LIMITS.configBytes,'The configuration');
  const config=readConfig(value,at),{roles,split,search,pipeline,task}=config,rule=SPLIT_METHODS[split.method];
  const used=[roles.target,...roles.predictors.map(item=>item.columnId),roles.group,roles.time,roles.weight,...roles.identifiers,...roles.excluded].filter(item=>item!==null);
  if(new Set(used).size!==used.length)refuse('invalid','A column can have only one role');

@@ -41,8 +41,9 @@
    "blanks": "fills",
    "encodes": false,
    "sparse": {
-    "accepts": true,
-    "returns": true
+    "accepts": false,
+    "gives": "same",
+    "denseSetting": null
    },
    "weights": true,
    "probabilities": false,
@@ -66,8 +67,9 @@
    "blanks": "keeps",
    "encodes": false,
    "sparse": {
-    "accepts": true,
-    "returns": true
+    "accepts": false,
+    "gives": "same",
+    "denseSetting": null
    },
    "weights": true,
    "probabilities": false,
@@ -99,8 +101,9 @@
    "blanks": "fills",
    "encodes": false,
    "sparse": {
-    "accepts": true,
-    "returns": true
+    "accepts": false,
+    "gives": "same",
+    "denseSetting": null
    },
    "weights": true,
    "probabilities": false,
@@ -128,13 +131,18 @@
      "whole": true,
      "initial": 1,
      "tunable": false
+    },
+    "dense": {
+     "type": "flag",
+     "initial": false
     }
    },
-   "blanks": "keeps",
+   "blanks": "refuses",
    "encodes": true,
    "sparse": {
-    "accepts": true,
-    "returns": true
+    "accepts": false,
+    "gives": "sparse",
+    "denseSetting": "dense"
    },
    "weights": true,
    "probabilities": false,
@@ -167,7 +175,8 @@
    "encodes": false,
    "sparse": {
     "accepts": true,
-    "returns": true
+    "gives": "same",
+    "denseSetting": null
    },
    "weights": true,
    "probabilities": false,
@@ -208,7 +217,8 @@
    "encodes": false,
    "sparse": {
     "accepts": false,
-    "returns": false
+    "gives": "same",
+    "denseSetting": null
    },
    "weights": true,
    "probabilities": false,
@@ -240,8 +250,9 @@
    "blanks": "keeps",
    "encodes": false,
    "sparse": {
-    "accepts": true,
-    "returns": true
+    "accepts": false,
+    "gives": "same",
+    "denseSetting": null
    },
    "weights": true,
    "probabilities": false,
@@ -273,8 +284,9 @@
    "blanks": "refuses",
    "encodes": false,
    "sparse": {
-    "accepts": true,
-    "returns": true
+    "accepts": false,
+    "gives": "same",
+    "denseSetting": null
    },
    "weights": true,
    "probabilities": false,
@@ -306,8 +318,9 @@
    "blanks": "refuses",
    "encodes": false,
    "sparse": {
-    "accepts": true,
-    "returns": true
+    "accepts": false,
+    "gives": "same",
+    "denseSetting": null
    },
    "weights": true,
    "probabilities": true,
@@ -340,7 +353,8 @@
    "encodes": false,
    "sparse": {
     "accepts": false,
-    "returns": false
+    "gives": "same",
+    "denseSetting": null
    },
    "weights": true,
    "probabilities": true,
