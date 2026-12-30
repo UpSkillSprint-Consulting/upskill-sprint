@@ -298,10 +298,18 @@ async function refused(id, change, blocker, why) {
   assert.match(found.why, why);
 }
 
-test('ML01 is implemented, so today only ML04 may start', async () => {
+test('today ML01 may start once this is merged, and nothing after it may', async () => {
   const { eligibility } = await checker, now = world();
   const states = Object.fromEntries(ml.map(node => [node.id, eligibility(node.id, now).state]));
-  for (const id of ['ML00', 'ML01', 'ML02', 'ML03', 'ML-GATE-R1', 'ML-GATE-P6']) assert.equal(states[id], 'done', id);
+  for (const id of ['ML00', 'ML02', 'ML03', 'ML-GATE-R1', 'ML-GATE-P6']) assert.equal(states[id], 'done', id);
+  if (nodes.get('ML01').status === 'proposed') {
+    assert.deepEqual(Object.keys(states).filter(id => states[id] === 'eligible'), ['ML01']);
+  }
+});
+test('with ML01 implemented, only ML04 may start next', async () => {
+  const { eligibility } = await checker, now = world();
+  const states = Object.fromEntries(ml.map(node => [node.id, eligibility(node.id, now).state]));
+  assert.equal(states.ML01, 'done');
   if (nodes.get('ML04').status === 'proposed') {
     assert.deepEqual(Object.keys(states).filter(id => states[id] === 'eligible'), ['ML04']);
   }
