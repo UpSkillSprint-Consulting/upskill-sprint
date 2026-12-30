@@ -849,7 +849,7 @@
         "ML-GATE-P9"
       ],
       "status": "proposed",
-      "acceptance": "Implement bounded typed columnar projection, row identity and split planner reuse, immutable evaluation ledger and snapshot persistence, shared feature manifest/result hooks and one coordinated outer schema version. Validate old projects and 20 candidates occupying one result slot. Establish manifest-driven extension seams and a single top-level browser fixture dispatcher with nested slice fixture discovery; verify fixed-holdout target mutation and 50k compact index archival limits; preserve Quantile360 fixtures. Consume and run ML04 Ridge probe via real role/projection, split and frozen result contract; fixture reference unchanged or separately reviewed. Prove no train/score on restore; staged prototypes/fixtures excluded. No duplicate role or split contract.",
+      "acceptance": "Implement bounded typed columnar projection, row identity and split planner reuse, immutable evaluation ledger and snapshot persistence, shared feature manifest/result hooks and one coordinated outer schema version. Validate old projects and 20 candidates occupying one result slot. Establish manifest-driven extension seams and a single top-level browser fixture dispatcher with nested slice fixture discovery; verify fixed-holdout target mutation and 50k compact index archival limits; preserve Quantile360 fixtures. Consume and run ML04 Ridge probe via real role/projection, split and frozen result contract; fixture reference unchanged or separately reviewed. Prove no train/score on restore; staged prototypes/fixtures excluded. No duplicate role or split contract. Add the minimal capability-driven chart manifest/selection-layout extension seam for ML09 and later owners; presentation choices are separate from semantic recipe, restore without runtime and preserve mandatory warnings; no second registry.",
       "writeGlobs": [
         "pyplot/core/ml/data/**",
         "pyplot/core/ml/splits/**",
@@ -973,7 +973,7 @@
         "ML-GATE-R3"
       ],
       "status": "proposed",
-      "acceptance": "Target/role editing, typed diagnostics, row exclusions, group/time/gap controls, identifier/weight policy and accessible split previews; target-dependent diagnostics training-only. Own and test scoped stylesheet pyplot/core/ml/ui/setup/setup.css within the already owned namespace; no edits to global CSS.",
+      "acceptance": "Target/role editing, typed diagnostics, row exclusions, group/time/gap controls, identifier/weight policy and accessible split previews; target-dependent diagnostics training-only. Own and test scoped stylesheet pyplot/core/ml/ui/setup/setup.css within the already owned namespace; no edits to global CSS. Training-only target/missingness/class distribution and split/fold/group/time/gap visuals with exclusions and leakage warning.",
       "writeGlobs": [
         "pyplot/core/ml/ui/setup/**",
         "tests/pyplot-ml-setup*.test.js",
@@ -1020,7 +1020,7 @@
         "ML-GATE-R3"
       ],
       "status": "proposed",
-      "acceptance": "Consume typed runtime-backed result fixtures, render CV/holdout/baseline distinction, predicted vs actual/residuals, fold distribution and ledger warning, empty/error/cancel and frozen result display. Own and test scoped stylesheet pyplot/core/ml/slices/regression-base/ui/results.css within the already owned namespace; no edits to global CSS.",
+      "acceptance": "Consume typed runtime-backed result fixtures, render CV/holdout/baseline distinction, predicted vs actual/residuals, fold distribution and ledger warning, empty/error/cancel and frozen result display. Own and test scoped stylesheet pyplot/core/ml/slices/regression-base/ui/results.css within the already owned namespace; no edits to global CSS. Provide the model-aware chart selector (Recommended, All applicable, Custom), accessible show/hide/order/style and selected export, restored presentation with unchanged semantic recipe and no hidden fit/score; base regression and DummyRegressor actual/predicted, residual, baseline and CV plots; consume shared chart manifest seam.",
       "writeGlobs": [
         "pyplot/core/ml/slices/regression-base/ui/**",
         "tests/pyplot-ml-regression-ui*.test.js",
@@ -1206,7 +1206,7 @@
         "ML-GATE-R6-DEVELOPMENT"
       ],
       "status": "proposed",
-      "acceptance": "Qualify HistGradientBoostingRegressor against real browser/CPython fixture with native missing support, monotonic constraints only where certified, early stopping off by default and explicit sparse/dense, memory and split bounds. Independent UI/manifest, persistence and end-to-end evidence; no universal default or unsupported outputs.",
+      "acceptance": "Qualify HistGradientBoostingRegressor against real browser/CPython fixture with native missing support, monotonic constraints only where certified, early stopping off by default and explicit sparse/dense, memory and split bounds. Independent UI/manifest, persistence and end-to-end evidence; no universal default or unsupported outputs. Add HGB regression model-specific iteration/convergence and qualified tree/leaf/monotonic/missing diagnostics from actual fitted evidence; no holdout-based staging or invented importance; register applicable selectable views.",
       "writeGlobs": [
         "pyplot/core/ml/slices/regression-hgb/**",
         "tests/pyplot-ml-regression-hgb-*.test.js",
@@ -1231,7 +1231,7 @@
         "ML-GATE-R6-DEVELOPMENT"
       ],
       "status": "proposed",
-      "acceptance": "Qualify regularization, convergence, scaling, positive alpha/l1_ratio, baseline and model-specific budget. Independent engine, UI, frozen snapshot/manifest, capability flag, CPython/browser fixture and reviewer disposition; unavailable disabled.",
+      "acceptance": "Qualify regularization, convergence, scaling, positive alpha/l1_ratio, baseline and model-specific budget. Independent engine, UI, frozen snapshot/manifest, capability flag, CPython/browser fixture and reviewer disposition; unavailable disabled. Register signed coefficients, sparsity/retained counts and qualified convergence views; actual alpha/l1-ratio path only from qualified tuning or explicit validation-curve output, never hidden fits.",
       "writeGlobs": [
         "pyplot/core/ml/slices/regression-linear/**",
         "tests/pyplot-ml-regression-linear-*.test.js",
@@ -1256,7 +1256,7 @@
         "ML-GATE-R6-DEVELOPMENT"
       ],
       "status": "proposed",
-      "acceptance": "Qualify RF random seed, sparse/dense limits, tree budgets, feature lineage and bounded fit. Independent engine, UI, frozen snapshot/manifest, capability flag, CPython/browser fixture and reviewer disposition; unavailable disabled.",
+      "acceptance": "Qualify RF random seed, sparse/dense limits, tree budgets, feature lineage and bounded fit. Independent engine, UI, frozen snapshot/manifest, capability flag, CPython/browser fixture and reviewer disposition; unavailable disabled. Register qualified impurity importance (bias-labeled), tree complexity and optional bounded tree/path/prediction-spread diagnostics; no implied prediction interval or unqualified OOB score.",
       "writeGlobs": [
         "pyplot/core/ml/slices/regression-forest/**",
         "tests/pyplot-ml-regression-forest-*.test.js",
@@ -1281,7 +1281,7 @@
         "ML-GATE-R6-DEVELOPMENT"
       ],
       "status": "proposed",
-      "acceptance": "Qualify SVR kernels, scale, positive C/gamma, sample/feature cost bounds. Independent engine, UI, frozen snapshot/manifest, capability flag, CPython/browser fixture and reviewer disposition; unavailable disabled.",
+      "acceptance": "Qualify SVR kernels, scale, positive C/gamma, sample/feature cost bounds. Independent engine, UI, frozen snapshot/manifest, capability flag, CPython/browser fixture and reviewer disposition; unavailable disabled. Register support vector counts, qualified SVR residual/epsilon band in actual scale, linear-kernel coefficients or valid bounded conditional surface only when supported; no implied interval or nonlinear-kernel coefficient importance.",
       "writeGlobs": [
         "pyplot/core/ml/slices/regression-svr/**",
         "tests/pyplot-ml-regression-svr-*.test.js",
@@ -1306,7 +1306,7 @@
         "ML-GATE-R6-DEVELOPMENT"
       ],
       "status": "proposed",
-      "acceptance": "Qualify MLP sizes/solvers, convergence, seed, early stopping disabled unless approved inner split. Independent engine, UI, frozen snapshot/manifest, capability flag, CPython/browser fixture and reviewer disposition; unavailable disabled.",
+      "acceptance": "Qualify MLP sizes/solvers, convergence, seed, early stopping disabled unless approved inner split. Independent engine, UI, frozen snapshot/manifest, capability flag, CPython/browser fixture and reviewer disposition; unavailable disabled. Register recorded loss/iteration/convergence and bounded architecture views; approved inner-validation only when recorded and split-compatible, no fabricated loss history.",
       "writeGlobs": [
         "pyplot/core/ml/slices/regression-mlp/**",
         "tests/pyplot-ml-regression-mlp-*.test.js",
@@ -1331,7 +1331,7 @@
         "ML-GATE-R6-DEVELOPMENT"
       ],
       "status": "proposed",
-      "acceptance": "Qualify KNN/robust/minmax, power/quantile, polynomial, spline and bins; fold-local fit and expansion/cost/positive input bounds. Independent engine, UI, frozen snapshot/manifest, capability flag, CPython/browser fixture and reviewer disposition; unavailable disabled.",
+      "acceptance": "Qualify KNN/robust/minmax, power/quantile, polynomial, spline and bins; fold-local fit and expansion/cost/positive input bounds. Independent engine, UI, frozen snapshot/manifest, capability flag, CPython/browser fixture and reviewer disposition; unavailable disabled. Register per-stage width/count/sparsity and bounded paired train-reference transformation/missing-value distribution views without holdout data or display-only refits.",
       "writeGlobs": [
         "pyplot/core/ml/slices/prep-numeric/**",
         "tests/pyplot-ml-prep-numeric-*.test.js",
@@ -1356,7 +1356,7 @@
         "ML-GATE-R6-DEVELOPMENT"
       ],
       "status": "proposed",
-      "acceptance": "Qualify ordinal and one-hot frequency/unknown/missing settings; fold-local shape, stable lineage and cardinality limits. Independent engine, UI, frozen snapshot/manifest, capability flag, CPython/browser fixture and reviewer disposition; unavailable disabled.",
+      "acceptance": "Qualify ordinal and one-hot frequency/unknown/missing settings; fold-local shape, stable lineage and cardinality limits. Independent engine, UI, frozen snapshot/manifest, capability flag, CPython/browser fixture and reviewer disposition; unavailable disabled. Register category frequency/infrequent/unknown counts, encoded width and original feature lineage with bounded training-reference views.",
       "writeGlobs": [
         "pyplot/core/ml/slices/prep-categorical/**",
         "tests/pyplot-ml-prep-categorical-*.test.js",
@@ -1381,7 +1381,7 @@
         "ML-GATE-R6-DEVELOPMENT"
       ],
       "status": "proposed",
-      "acceptance": "Qualify VarianceThreshold, PCA/SVD, task-specific SelectKBest, SelectFromModel; fold-local fit, shape and k/width/task validation; classification use only after qualified classification slice. Independent engine, UI, frozen snapshot/manifest, capability flag, CPython/browser fixture and reviewer disposition; unavailable disabled.",
+      "acceptance": "Qualify VarianceThreshold, PCA/SVD, task-specific SelectKBest, SelectFromModel; fold-local fit, shape and k/width/task validation; classification use only after qualified classification slice. Independent engine, UI, frozen snapshot/manifest, capability flag, CPython/browser fixture and reviewer disposition; unavailable disabled. Register retained/support/score views and qualified PCA/SVD explained/cumulative variance, scores/loadings/biplot only with validated method/feature mapping; no refit for display.",
       "writeGlobs": [
         "pyplot/core/ml/slices/prep-selection/**",
         "tests/pyplot-ml-prep-selection-*.test.js",
@@ -1406,7 +1406,7 @@
         "ML-GATE-R6-DEVELOPMENT"
       ],
       "status": "proposed",
-      "acceptance": "Residual plots, error by segment, feature count and linear coefficients/non-inference labeling, target inverse conventions, monotonic/extrapolation diagnostics where qualified; metric uncertainty explicit.",
+      "acceptance": "Residual plots, error by segment, feature count and linear coefficients/non-inference labeling, target inverse conventions, monotonic/extrapolation diagnostics where qualified; metric uncertainty explicit. Add residual histogram/Q-Q, scale-location or absolute residual, raw feature/time/group/target segment error views, linear/Ridge signed coefficient diagnostics and qualified OLS-only influence/conditional fits with explicit non-inference/scale labels; all model-relevant views selectable.",
       "writeGlobs": [
         "pyplot/core/ml/slices/regression-diagnostics/**",
         "tests/pyplot-ml-regression-diagnostics*.test.js",
@@ -1431,7 +1431,7 @@
         "ML-GATE-R6-DEVELOPMENT"
       ],
       "status": "proposed",
-      "acceptance": "Categorical/boolean labels, train-only class diagnostics, stratified/group/time splits, baseline/logistic + qualified trees/SVC/MLP, class ordering, F1/AUC/PR, threshold fixed before holdout, rare class failure and frozen restore.",
+      "acceptance": "Categorical/boolean labels, train-only class diagnostics, stratified/group/time splits, baseline/logistic + qualified trees/SVC/MLP, class ordering, F1/AUC/PR, threshold fixed before holdout, rare class failure and frozen restore. Add binary confusion/class-wise score distributions, ROC/PR actual scores, baseline/logistic coefficient or probability diagnostics, and classifier-specific RF/HGB/SVC/MLP diagnostics per model-aware chart catalog; each qualified model registers applicable selectable views, undefined score explicit.",
       "writeGlobs": [
         "pyplot/core/ml/slices/classification/**",
         "tests/pyplot-ml-classification*.test.js",
@@ -1455,7 +1455,7 @@
         "ML13"
       ],
       "status": "proposed",
-      "acceptance": "Macro/micro/weighted conventions and OvR/OVO ROC-AUC, confusion and probability/calibration diagnostics; train/validation-only threshold and cost selection, no unsupported internal split.",
+      "acceptance": "Macro/micro/weighted conventions and OvR/OVO ROC-AUC, confusion and probability/calibration diagnostics; train/validation-only threshold and cost selection, no unsupported internal split. Add ordered raw/normalized confusion, per-class/OvR ROC/PR and averaging, qualified reliability and threshold trade-off visuals; train/validation threshold selection only, holdout frozen; register relevant selectable output/class choices.",
       "writeGlobs": [
         "pyplot/core/ml/slices/classification-diagnostics/**",
         "tests/pyplot-ml-classification-diagnostics*.test.js",
@@ -1480,7 +1480,7 @@
         "ML-GATE-R6-DEVELOPMENT"
       ],
       "status": "proposed",
-      "acceptance": "Typed conditional per-node search ranges, count preview and budgets, deterministic fold-local CV, candidate errors, completed trial history and cancel without false winner; model capability-specific tuning, classification only after ML13 qualification.",
+      "acceptance": "Typed conditional per-node search ranges, count preview and budgets, deterministic fold-local CV, candidate errors, completed trial history and cancel without false winner; model capability-specific tuning, classification only after ML13 qualification. Register candidate CV/fold spread, trial/best-so-far history, actual parameter-vs-score/observed heatmap, fit-time/quality and failure/cancelled visuals; no synthetic interpolation or holdout ranking.",
       "writeGlobs": [
         "pyplot/core/ml/slices/tuning/**",
         "tests/pyplot-ml-tuning*.test.js",
@@ -1504,7 +1504,7 @@
         "ML15"
       ],
       "status": "proposed",
-      "acceptance": "Nested or repeated CV with grouping/time invariants and separate candidate selection vs evaluation, baseline comparison and justified uncertainty; observed split ledger, no reusing holdout for selection.",
+      "acceptance": "Nested or repeated CV with grouping/time invariants and separate candidate selection vs evaluation, baseline comparison and justified uncertainty; observed split ledger, no reusing holdout for selection. Register visual diagnostics for comparable/nested CV distributions and fit/cost versus score, explicit bounded learning and validation curves with group/time-preserving training-only subset and fold-local fits; no hidden retrain or sealed holdout access.",
       "writeGlobs": [
         "pyplot/core/ml/slices/comparison/**",
         "tests/pyplot-ml-comparison*.test.js",
@@ -1577,7 +1577,7 @@
         "ML17"
       ],
       "status": "proposed",
-      "acceptance": "Real browser qualified SHAP tree/linear global and local views with output/class/link and target scale, names and row mapping, resource caps, held-out samples opt-in; numerical additivity tests, no unavailable fabricated plots.",
+      "acceptance": "Real browser qualified SHAP tree/linear global and local views with output/class/link and target scale, names and row mapping, resource caps, held-out samples opt-in; numerical additivity tests, no unavailable fabricated plots. Register qualified selectable global/local charts and optional SHAP dependence/interaction views only with separate exact-head qualification, original/transformed mapping, output/class/scale and sample caps; no fabricated interactions.",
       "writeGlobs": [
         "pyplot/core/ml/slices/shap/**",
         "tests/pyplot-ml-shap*.test.js",
@@ -1601,7 +1601,7 @@
         "ML17"
       ],
       "status": "proposed",
-      "acceptance": "Bounded permutation importance separately named and evaluated on permitted partition; PDP (Partial Dependence Plot), ICE (Individual Conditional Expectation) and one-dimensional numeric ALE (Accumulated Local Effects) on the frozen fitted pipeline using deterministic bounded training-reference data, original-predictor lineage, selected class/output scale, explicit weights, grid/bin/support/correlation/extrapolation safeguards, measured prediction budgets and cancellation, independent analytic/CPython and real-browser reference tests, no holdout-based selection, frozen restore/export without model execution. Qualify methods separately; method-wide unavailable/excluded scope requires documented blocker evidence and owner-signed disposition at ML-GATE-R6-SCOPE. ML20 remains required for ML21, permutation importance remains independent, and ML20 must work with ML19 blocked or absent. Any optional SHAP-specific extension is enabled only with qualified ML19 and its own measured capability; never fake SHAP.",
+      "acceptance": "Bounded permutation importance separately named and evaluated on permitted partition; PDP (Partial Dependence Plot), ICE (Individual Conditional Expectation) and one-dimensional numeric ALE (Accumulated Local Effects) on the frozen fitted pipeline using deterministic bounded training-reference data, original-predictor lineage, selected class/output scale, explicit weights, grid/bin/support/correlation/extrapolation safeguards, measured prediction budgets and cancellation, independent analytic/CPython and real-browser reference tests, no holdout-based selection, frozen restore/export without model execution. Qualify methods separately; method-wide unavailable/excluded scope requires documented blocker evidence and owner-signed disposition at ML-GATE-R6-SCOPE. ML20 remains required for ML21, permutation importance remains independent, and ML20 must work with ML19 blocked or absent. Any optional SHAP-specific extension is enabled only with qualified ML19 and its own measured capability; never fake SHAP. Register qualified selectable permutation/PDP/ICE/ALE profiles per eligible model/output; additional compute explicit and bounded, chart visibility does not execute the model.",
       "writeGlobs": [
         "pyplot/core/ml/slices/explainability/**",
         "tests/pyplot-ml-explainability*.test.js",
@@ -1697,7 +1697,7 @@
         "ML-GATE-R6-SCOPE"
       ],
       "status": "proposed",
-      "acceptance": "Not first integration: both merge orders, combined manifest compatibility, old and new project roundtrip, mixed result slots, performance/security/accessibility, overall compatibility suite at exact head. Refresh shared paths and check both merge orders for independent slices. Include ML11 catalog subpackages and ML19 only if qualified and included by ML-GATE-R6-SCOPE; accept documented unavailable/excluded SHAP with owner-approved reduced scope; verify ML20 independent with ML19 absent, each included PDP/ICE/ALE capability's combined compatibility and frozen result, disabled state for explicitly excluded methods, no placeholder result.",
+      "acceptance": "Not first integration: both merge orders, combined manifest compatibility, old and new project roundtrip, mixed result slots, performance/security/accessibility, overall compatibility suite at exact head. Refresh shared paths and check both merge orders for independent slices. Include ML11 catalog subpackages and ML19 only if qualified and included by ML-GATE-R6-SCOPE; accept documented unavailable/excluded SHAP with owner-approved reduced scope; verify ML20 independent with ML19 absent, each included PDP/ICE/ALE capability's combined compatibility and frozen result, disabled state for explicitly excluded methods, no placeholder result. Verify model-aware chart selector, applicable/unavailable estimator chart profiles, layout/selected export and frozen restore with no fitting, scoring or hidden holdout access; selected chart changes leave semantic hash unchanged.",
       "writeGlobs": [
         "tests/pyplot-ml-combined*.test.js",
         "scripts/pyplot-fixtures/ml/combined*.mjs"
@@ -1719,7 +1719,7 @@
         "ML21"
       ],
       "status": "proposed",
-      "acceptance": "Independent exact-head review with evidence, defects, security/activation gates and owner disposition; full supervised bundle distinguished from individually qualified slices; no automatic activation. Report exact approved release scope and excluded/unavailable capabilities. Complete bundle may be called fully qualified only if all claimed capabilities separately proved; activation separately owner-authorized.",
+      "acceptance": "Independent exact-head review with evidence, defects, security/activation gates and owner disposition; full supervised bundle distinguished from individually qualified slices; no automatic activation. Report exact approved release scope and excluded/unavailable capabilities. Complete bundle may be called fully qualified only if all claimed capabilities separately proved; activation separately owner-authorized. Review model-specific chart applicability, selected chart/frozen output and explicit excluded/unavailable visual scope alongside approved supervised bundle.",
       "writeGlobs": [],
       "sharedWriteReservations": [],
       "evidence": [
@@ -1778,7 +1778,7 @@
         "ML-GATE-ADVANCED"
       ],
       "status": "proposed",
-      "acceptance": "Qualify optional estimator/ensemble independently, explicit constraints and worker/runtime delivery; remote compute/Optuna require separate scope, dependencies and approval; no implied support.",
+      "acceptance": "Qualify optional estimator/ensemble independently, explicit constraints and worker/runtime delivery; remote compute/Optuna require separate scope, dependencies and approval; no implied support. Each optional estimator declares a qualified selectable model-specific chart profile in existing manifest; no inferred support from another model.",
       "writeGlobs": [
         "pyplot/core/ml/slices/advanced/**",
         "tests/pyplot-ml-advanced*.test.js"
@@ -1800,7 +1800,7 @@
         "ML-GATE-ADVANCED"
       ],
       "status": "proposed",
-      "acceptance": "Versioned no-target contract, K-means and qualified alternatives, cluster diagnostics/stability and frozen snapshot, avoid duplicating roadmap ownership; explicit independent review.",
+      "acceptance": "Versioned no-target contract, K-means and qualified alternatives, cluster diagnostics/stability and frozen snapshot, avoid duplicating roadmap ownership; explicit independent review. Register selectable cluster sizes/profiles/centroids, qualified scatter/projection and silhouette, explicitly bounded inertia-vs-k/stability views; no supervised metrics or fabricated labels.",
       "writeGlobs": [
         "pyplot/core/ml/slices/clustering/**",
         "tests/pyplot-ml-clustering*.test.js"
@@ -1822,7 +1822,7 @@
         "ML24"
       ],
       "status": "proposed",
-      "acceptance": "Reuse qualified unsupervised core, IsolationForest/LOF if qualified, outlier score/threshold and drift caveats, no fabricated labels or automatic decisions.",
+      "acceptance": "Reuse qualified unsupervised core, IsolationForest/LOF if qualified, outlier score/threshold and drift caveats, no fabricated labels or automatic decisions. Register selectable anomaly diagnostic views: score distribution/direction/threshold and counts/ranked rows, qualified time/feature/scatter and bounded threshold sensitivity; no invented probabilities or true labels.",
       "writeGlobs": [
         "pyplot/core/ml/slices/anomaly/**",
         "tests/pyplot-ml-anomaly*.test.js"
@@ -1844,7 +1844,7 @@
         "ML25"
       ],
       "status": "proposed",
-      "acceptance": "Review exact-head compatibility and authorization separately; no dependency on ML23 or ML22, owner activation separate.",
+      "acceptance": "Review exact-head compatibility and authorization separately; no dependency on ML23 or ML22, owner activation separate. Review qualified optional clustering/anomaly-specific chart profile, selector and frozen export/restore independently.",
       "writeGlobs": [],
       "sharedWriteReservations": [],
       "evidence": [
