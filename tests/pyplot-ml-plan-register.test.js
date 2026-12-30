@@ -194,6 +194,20 @@ test('ML20 explicitly owns PDP, ICE and ALE without a SHAP dependency or scope b
   assert.match(roadmap,/PDP, ICE and one-dimensional numeric ALE/);
 });
 
+
+test('visual output is model-aware, selectable and independent of semantic fitting', () => {
+  assert.match(plan,/Model-aware visual output catalog/);
+  for (const mode of ['Recommended','All applicable','Custom']) assert.ok(plan.includes(mode),mode);
+  for (const id of ['ML06','ML09','ML11','ML11.01','ML11.02','ML11.03','ML11.04','ML12','ML13','ML14','ML15','ML16','ML19','ML20','ML21','ML23','ML24','ML25']) {
+    assert.ok(/visual|chart|view|plot|diagnostic/i.test(nodes.get(id).acceptance),id);
+  }
+  for (const method of ['DummyRegressor','LinearRegression','Ridge','Lasso','ElasticNet','RandomForestRegressor','HistGradientBoostingRegressor','SVR','MLPRegressor','DummyClassifier','LogisticRegression','RandomForestClassifier','HistGradientBoostingClassifier','SVC','MLPClassifier','KMeans','IsolationForest','LocalOutlierFactor']) assert.ok(plan.includes(method),method);
+  assert.match(plan,/edits do not change recipe hash, retrain, retune, re-score held-back rows/);
+  assert.match(nodes.get('ML09').acceptance,/no hidden fit\/score/);
+  assert.match(nodes.get('ML21').acceptance,/semantic hash unchanged/);
+  assert.match(roadmap,/model-aware chart selector/);
+});
+
 function validateReservationPaths(mlRows, shared, pathMatches) {
   const prospective = new Map();
   for (const n of mlRows) {
