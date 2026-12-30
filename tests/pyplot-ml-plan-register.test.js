@@ -320,6 +320,31 @@ test('v1.8 eight clustering and four anomaly targets have explicit owners, visua
   assert.match(execution.global_rules.named_unsupervised_expansion,/no new edges/);
 });
 
+
+test('v1.9 Polynomial Regression named preset is an editable manual-equivalent pipeline with explicit diagnostics and local export', () => {
+  for (const [id, regex] of [
+    ['ML06', /data-only pipeline preset descriptor.*canonical ordinary nodes/],
+    ['ML05', /named pipeline preset chooser.*manual equivalent/],
+    ['ML11.05', /Named Polynomial Regression pipeline preset.*PolynomialFeatures degree.*LinearRegression or Ridge.*manual composition.*\.py and \.ipynb/],
+    ['ML12', /Polynomial-specific diagnostics.*fitted curve.*response surface.*VIF.*no confidence\/prediction intervals unless separately qualified/],
+    ['ML15', /polynomial degree search.*regularization tuning.*no holdout tuning/],
+    ['ML16', /polynomial degree validation curve.*training versus CV score.*holdout sealed/],
+    ['ML20', /qualified polynomial recipe.*original raw predictors/],
+    ['ML21', /preset versus equivalent manual canonical recipe/],
+    ['ML22', /Polynomial Regression preset\/manual equivalence/]
+  ]) {
+    assert.match(nodes.get(id).acceptance,regex,id);
+    assert.ok(plan.split('\n').some(line=>line.startsWith('| '+id+' |') && regex.test(line)),id);
+  }
+  for (const term of ['degree 2','degree 1','interaction_only','include_bias','semantic hash','no universal best degree','combinatorial feature-count bound','joint empirical support','out-of-range extrapolation','same visual setup as manual composition','optional raw-polynomial coefficients','Local Only','no additional estimator count']) assert.ok(plan.toLowerCase().includes(term.toLowerCase()),term);
+  assert.match(nodes.get('ML11.05').acceptance,/Local Only if browser blocked but local qualified/);
+  assert.match(nodes.get('ML-GATE-R6-SCOPE').acceptance,/Polynomial Regression preset.*owner-signed reduced scope/);
+  for (const id of ['ML05','ML06','ML12','ML15','ML16','ML20','ML21']) assert.ok(!reachable(id,'ML11.05'),id);
+  assert.ok(!reachable('ML11.05','ML11.01'));
+  assert.match(roadmap,/Polynomial Regression as editable ML11.05 preset/);
+  assert.match(execution.global_rules.polynomial_regression_preset,/no new edges/);
+});
+
 test('ML07 owns dedicated leakage-safe EDA and Data Profiler with shared PyPlot reuse and offline exports', () => {
   for (const token of ['EDA and Data Profiler (ML07; first integrated release)', 'profile-numeric.mjs','profile-discrete.mjs','profile-paired.mjs','descriptive-statistics.mjs','correlation-heatmap.mjs','scatter-matrix.mjs','boxplot.mjs','analysis-data-provider.mjs','theme-catalog.mjs','pre-split structural','noncontiguous','Pearson correlation heatmap','Tukey box plot','pair counts','co-missingness','no extra result slot','Mutate held-out predictors and targets separately','zero heldout measurement/target access','no fit/score','clean offline CPython/Jupyter','human development-wide exploratory feature choices']) {
     assert.ok(plan.toLowerCase().includes(token.toLowerCase()),token);
