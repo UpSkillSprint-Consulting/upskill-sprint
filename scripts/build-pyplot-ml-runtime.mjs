@@ -6,7 +6,7 @@ import {mkdir,mkdtemp,readFile,rename,rm,writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
-import {loadPyodide} from '../pyplot/core/ml/runtime/pyodide-loader.mjs';
+import {loadPyodide} from '../pyplot/core/ml/runtime/python-loader.mjs';
 import {ASSET_FOLDER,BUNDLE,CORE,UPSTREAM,WHEELS} from '../pyplot/core/ml/runtime/asset-list.mjs';
 
 const ROOT=fileURLToPath(new URL('..',import.meta.url));

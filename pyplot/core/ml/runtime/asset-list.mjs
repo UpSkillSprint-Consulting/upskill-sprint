@@ -6,7 +6,7 @@ export const RUNTIME_VERSION='314.0.8';
 export const PACKAGES=Object.freeze({python:'3.14.2','numpy':'2.4.6','scipy':'1.18.0','scikit-learn':'1.8.0','joblib':'1.5.3','threadpoolctl':'3.6.0'});
 
 /**
- * Pyodide's small loader. An unchanged copy is kept in this folder as pyodide-loader.mjs, so it loads with the worker's own code and is
+ * Pyodide's small loader. An unchanged copy is kept in this folder as python-loader.mjs, so it loads with the worker's own code and is
  * never fetched separately. A test compares it with this hash.
  */
 export const LOADER=Object.freeze({file:'pyodide.mjs',bytes:17758,sha256:'1bb8cc14f9405aaa7cd4e00c12edd0a8539de9cc026618d6ee5a9663f367dc70'});

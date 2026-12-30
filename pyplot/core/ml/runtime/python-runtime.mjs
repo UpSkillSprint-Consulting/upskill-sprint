@@ -1,7 +1,7 @@
 // Starts Python inside the ML worker, from checked files only, and then closes the network.
 import {ASSET_FOLDER,BUNDLE,CORE,PACKAGES} from './asset-list.mjs';
 import {BUDGETS} from './budgets.mjs';
-import {loadPyodide} from './pyodide-loader.mjs';
+import {loadPyodide} from './python-loader.mjs';
 
 export class RuntimeFault extends Error{
  constructor(code,message){super(message);this.name='RuntimeFault';this.code=code;}

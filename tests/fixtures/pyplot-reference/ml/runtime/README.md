@@ -9,7 +9,7 @@ The part of ML Studio that runs Python in the browser safely. **Nothing here is 
 | `job-lane.mjs` | Page | One worker, one job at a time, up to 3 waiting. Stops, time limits, memory, trained models, and asking before every step whether the sign-in and project are still the same |
 | `worker-host.mjs` | Worker | Checks each request, runs an engine in small steps, listens for "stop" between them |
 | `python-runtime.mjs` | Worker | Loads checked files, starts Python, sets its memory ceiling, then closes the network |
-| `pyodide-loader.mjs` | Worker, build | Pyodide's own loader, an unchanged copy (MPL-2.0) |
+| `python-loader.mjs` | Worker, build | Pyodide's own loader, an unchanged copy (MPL-2.0) |
 | `asset-list.mjs` | Both | Every runtime file, pinned by size and hash |
 | `budgets.mjs` | Both | Time and memory limits, and the check of each engine's cost estimate |
 

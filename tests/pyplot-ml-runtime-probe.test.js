@@ -75,7 +75,7 @@ test('the pinned files are the ones ML02 measured, and a changed file is refused
  assert.ok(WHEELS.every(item=>item.license));assert.deepEqual([BUNDLE.file,BUNDLE.sha256],[bundles.ml.file,bundles.ml.sha256]);assert.equal(RUNTIME.version,version);
  assert.ok(BUNDLE.file.includes(BUNDLE.sha256.slice(0,16))&&ASSET_FOLDER.includes(ASSETS_HASH.slice(0,16)));
  // The loader in the worker's own folder is an unchanged copy.
- const loader=await readFile(new URL('pyplot/core/ml/runtime/pyodide-loader.mjs',root));assert.equal(checkFile(LOADER,loader),loader);
+ const loader=await readFile(new URL('pyplot/core/ml/runtime/python-loader.mjs',root));assert.equal(checkFile(LOADER,loader),loader);
  const good=Buffer.from('file'),item={file:'x',bytes:4,sha256:createHash('sha256').update(good).digest('hex')};
  assert.equal(checkFile(item,good),good);assert.throws(()=>checkFile(item,Buffer.from('filE')),/hash/);assert.throws(()=>checkFile(item,Buffer.from('fil')),/expected 4 bytes/);
 });
@@ -106,7 +106,7 @@ test('nothing in production can start an ML job, and nothing extra is published'
  const site=await mkdtemp(join(tmpdir(),'pyplot-ml-stage-'));
  try{
   await stagePublicSite(fileURLToPath(root),site);const files=await readdir(site,{recursive:true});assert.ok(files.includes('pyplot/index.html'));
-  assert.deepEqual(files.filter(name=>/ridge|probe\.worker|faults|policy\.worker|ml-experiments|pyodide|ml-runtime\/|\.whl$|\.py$/.test(name)&&!/^lessons|^assets/.test(name)),['pyplot/core/ml/runtime/pyodide-loader.mjs']);
+  assert.deepEqual(files.filter(name=>/ridge|probe\.worker|faults|policy\.worker|ml-experiments|pyodide|ml-runtime\/|\.whl$|\.py$/.test(name)&&!/^lessons|^assets/.test(name)),[]);
  }finally{await rm(site,{recursive:true,force:true});}
  const output=execFileSync(process.execPath,['scripts/build-pyplot-ml-runtime.mjs'],{cwd:fileURLToPath(root),encoding:'utf8',env:{...process.env,PYPLOT_ML_RUNTIME_BUILD_ENABLED:''}});assert.match(output,/switched off, nothing built/);
  assert.match((await json('package.json')).scripts['build:site'],/&& node scripts\/build-pyplot-ml-runtime\.mjs$/);
