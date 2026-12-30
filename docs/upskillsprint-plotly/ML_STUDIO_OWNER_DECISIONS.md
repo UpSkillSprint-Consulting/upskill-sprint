@@ -14,6 +14,23 @@ What the owner decided, where it was said, and what is still owed. The decisions
 
 **Where the approval comes from.** The owner gave these approvals in a private conversation, which has no public link. Pull request [#628](https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/628) records them; it is not proof of them. **Merging #628 is the owner's formal acceptance of OD-2 to OD-5.** Until then they authorize nothing. OD-1 was recorded in [#626](https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/626) and #627, and both are merged.
 
+## What each decision covers
+
+Each record has a `type` and exact `authorizes` lists. The checker uses only those. The written description never grants anything.
+
+| Record | Type | Covers exactly | Does not cover |
+| --- | --- | --- | --- |
+| OD-1 | `gate-approval` | `ML-GATE-R1`, for ML02 and ML03 | Production work, any exception, activation |
+| OD-2 | `record-acceptance` | Accepts the 22 records. Carries 2A.14, 2A.15 and 2A.16 | Independent review, the visual signoff |
+| OD-3 | `gate-approval` | `ML-GATE-P6` | Any other gate |
+| OD-4 | `phase-exit-exception` | ML01 to ML10, ten phase exits, ending at `ML-GATE-R5-ACTIVATION` | ML11 and later, activation |
+| OD-5 | `release-scope` | Nothing is authorized. It only narrows the first release | Activation |
+
+- **Right decision, right use.** A decision is refused if its type, package, phase, record, gate or end point does not match the use.
+- **The matrix cannot widen a decision.** It may use less than the owner approved, never more.
+- **Merged first.** A decision counts only when the pull request that records it is in the history of `main`.
+- **Building is not activating.** Activation needs its own type, `activation-approval`. No such decision exists.
+
 ## Four different things
 
 | | Meaning | Today |
@@ -66,7 +83,7 @@ None of these holds up building ML01 to ML10.
 | 2A-VISUAL | externally-blocked | The owner looks at both finished screens and confirms them. | The owner's explicit signoff, recorded with a date and source. |
 | 2B.08 | implemented | Human specialist review of the statistical foundation. Only the engineering work is accepted. | Named human specialist, then status verified. |
 
-Accountable for all six: PyPlot qualification lead and owner. Each needs status `verified`, or its own recorded owner disposition.
+Accountable for all six: PyPlot qualification lead and owner. Each needs status `verified`. For 2A.14, 2A.15, 2A.17 and 2A-VISUAL, the owner may instead record an `obligation-disposition` that names the item. **2A.16 and 2B.08 are independent reviews, so no decision can replace them.**
 
 ## Phase 1 limits that stay in force
 

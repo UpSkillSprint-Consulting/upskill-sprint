@@ -3,7 +3,7 @@
   "package": "ML00",
   "snapshotDate": "2026-12-29",
   "baseline": "f80045c824837ba3bfeb11edb4de84c1d2d8ee78",
-  "note": "Findings are the ML00 snapshot. decisionRecords holds what the owner decided afterwards, and each row points to one. To withdraw a decision, change its state or set supersededBy; do not delete it. The dependency matrix remains the only source of status and order.",
+  "note": "Findings are the ML00 snapshot. decisionRecords holds what the owner decided afterwards, and each row points to one. type and authorizes set exactly what a decision covers; scope describes it for readers and is never used as permission. To withdraw a decision, change its state or set supersededBy; do not delete it. The dependency matrix remains the only source of status and order.",
   "dispositions": {
     "accept-with-evidence": "Merged work appears to meet the requirement; the owner reviews the evidence and accepts it.",
     "carry-to-activation": "Engineering evidence exists; the external check must finish before activation.",
@@ -13,54 +13,141 @@
   "decisionRecords": {
     "OD-1": {
       "state": "approved",
+      "type": "gate-approval",
+      "authorizes": {
+        "gates": [
+          "ML-GATE-R1"
+        ],
+        "packages": [
+          "ML02",
+          "ML03"
+        ]
+      },
+      "effective": {
+        "condition": "pull-request-merged",
+        "pullRequest": 626
+      },
+      "scope": "ML02 and ML03 only: isolated synthetic prototypes, with no production route, real user data, deployment, or Phase 6 or 9 bypass.",
       "by": "Repository owner (BigErnie)",
       "date": "2026-12-29",
       "source": "Owner's message in the project conversation with Claude, 2026-12-29 14:38 America/Regina: approval of ML02 and ML03",
-      "reference": "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/626",
-      "effective": "In force. Recorded in the claims of #626 and #627, both merged",
-      "scope": "ML02 and ML03 only: isolated synthetic prototypes, with no production route, real user data, deployment, or Phase 6 or 9 bypass.",
-      "gates": [
-        "ML-GATE-R1"
-      ]
+      "reference": "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/626"
     },
     "OD-2": {
       "state": "approved",
+      "type": "record-acceptance",
+      "authorizes": {
+        "accepts": [
+          "2A.01",
+          "2A.02",
+          "2A.03",
+          "2A.04",
+          "2A.05",
+          "2A.06",
+          "2A.07",
+          "2A.08",
+          "2A.09",
+          "2A.10",
+          "2A.11",
+          "2A.12",
+          "2A.13",
+          "2A.17",
+          "2B.01",
+          "2B.02",
+          "2B.03",
+          "2B.04",
+          "2B.05",
+          "2B.06",
+          "2B.07",
+          "2B.08"
+        ],
+        "carries": [
+          "2A.14",
+          "2A.15",
+          "2A.16"
+        ]
+      },
+      "effective": {
+        "condition": "pull-request-merged",
+        "pullRequest": 628
+      },
+      "scope": "22 earlier records accepted, and three carried forward, as prerequisites for building ML Studio. It is not independent verification and not a visual or specialist signoff.",
       "by": "Repository owner (BigErnie)",
       "date": "2026-12-29",
       "source": "Owner's message in the project conversation with Claude, 2026-12-29 18:12 America/Regina, approving recommendation 1",
-      "reference": "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/628",
-      "effective": "When pull request #628 is merged",
-      "scope": "22 earlier records accepted, and three carried forward, as prerequisites for building ML Studio. It is not independent verification and not a visual or specialist signoff."
+      "reference": "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/628"
     },
     "OD-3": {
       "state": "approved",
+      "type": "gate-approval",
+      "authorizes": {
+        "gates": [
+          "ML-GATE-P6"
+        ]
+      },
+      "effective": {
+        "condition": "pull-request-merged",
+        "pullRequest": 628
+      },
+      "scope": "Entry to ML-GATE-P6 with the ML02 runtime: Pyodide with scikit-learn, desktop browsers only, with limits for slow models.",
       "by": "Repository owner (BigErnie)",
       "date": "2026-12-29",
       "source": "Owner's message in the project conversation with Claude, 2026-12-29 18:12 America/Regina, approving recommendation 2",
-      "reference": "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/628",
-      "effective": "When pull request #628 is merged",
-      "scope": "Entry to ML-GATE-P6 with the ML02 runtime: Pyodide with scikit-learn, desktop browsers only, with limits for slow models.",
-      "gates": [
-        "ML-GATE-P6"
-      ]
+      "reference": "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/628"
     },
     "OD-4": {
       "state": "approved",
+      "type": "phase-exit-exception",
+      "authorizes": {
+        "packages": [
+          "ML01",
+          "ML02",
+          "ML03",
+          "ML04",
+          "ML05",
+          "ML06",
+          "ML07",
+          "ML08",
+          "ML09",
+          "ML10"
+        ],
+        "phaseExits": [
+          "phase-1",
+          "phase-2",
+          "phase-3",
+          "phase-4",
+          "phase-5",
+          "phase-6",
+          "phase-7",
+          "phase-8",
+          "phase-2A",
+          "phase-2B"
+        ]
+      },
+      "endsAt": "ML-GATE-R5-ACTIVATION",
+      "effective": {
+        "condition": "pull-request-merged",
+        "pullRequest": 628
+      },
+      "scope": "ML01 to ML10 may be built, switched off for users, before ten phase exits are accepted. It ends at ML-GATE-R5-ACTIVATION.",
       "by": "Repository owner (BigErnie)",
       "date": "2026-12-29",
       "source": "Owner's message in the project conversation with Claude, 2026-12-29 18:12 America/Regina, approving recommendation 3",
-      "reference": "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/628",
-      "effective": "When pull request #628 is merged",
-      "scope": "ML01 to ML10 may be built, switched off for users, before ten phase exits are accepted. It ends at ML-GATE-R5-ACTIVATION."
+      "reference": "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/628"
     },
     "OD-5": {
       "state": "approved",
+      "type": "release-scope",
+      "authorizes": {},
+      "effective": {
+        "condition": "pull-request-merged",
+        "pullRequest": 628
+      },
+      "scope": "First release: Firefox is left out. Phones may view and edit a pipeline but not train a model.",
       "by": "Repository owner (BigErnie)",
       "date": "2026-12-29",
       "source": "Owner's message in the project conversation with Claude, 2026-12-29 18:12 America/Regina, approving recommendation 4",
-      "reference": "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/628",
-      "effective": "When pull request #628 is merged",
-      "scope": "First release: Firefox is left out. Phones may view and edit a pipeline but not train a model."
+      "reference": "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/628"
     }
   },
   "rows": [

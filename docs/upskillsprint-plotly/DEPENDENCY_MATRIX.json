@@ -1098,7 +1098,8 @@
           "accountableOwner": "PyPlot qualification lead and owner",
           "scope": "First ML Studio release",
           "closure": "Recorded test results, then status verified.",
-          "blocks": "activation"
+          "blocks": "activation",
+          "ownerMaySettle": true
         },
         {
           "id": "2A.15",
@@ -1106,7 +1107,8 @@
           "accountableOwner": "PyPlot qualification lead and owner",
           "scope": "First ML Studio release",
           "closure": "Recorded results for that commit, then status verified.",
-          "blocks": "activation"
+          "blocks": "activation",
+          "ownerMaySettle": true
         },
         {
           "id": "2A.16",
@@ -1114,7 +1116,8 @@
           "accountableOwner": "PyPlot qualification lead and owner",
           "scope": "First ML Studio release",
           "closure": "Named independent reviewer, then status verified.",
-          "blocks": "activation"
+          "blocks": "activation",
+          "ownerMaySettle": false
         },
         {
           "id": "2A.17",
@@ -1122,7 +1125,8 @@
           "accountableOwner": "PyPlot qualification lead and owner",
           "scope": "First ML Studio release",
           "closure": "Closes together with 2A-VISUAL.",
-          "blocks": "activation"
+          "blocks": "activation",
+          "ownerMaySettle": true
         },
         {
           "id": "2A-VISUAL",
@@ -1130,7 +1134,8 @@
           "accountableOwner": "PyPlot qualification lead and owner",
           "scope": "First ML Studio release",
           "closure": "The owner's explicit signoff, recorded with a date and source.",
-          "blocks": "activation"
+          "blocks": "activation",
+          "ownerMaySettle": true
         },
         {
           "id": "2B.08",
@@ -1138,7 +1143,8 @@
           "accountableOwner": "PyPlot qualification lead and owner",
           "scope": "First ML Studio release",
           "closure": "Named human specialist, then status verified.",
-          "blocks": "activation"
+          "blocks": "activation",
+          "ownerMaySettle": false
         }
       ],
       "openRequirements": [
@@ -1179,7 +1185,7 @@
           "effect": "Does not block building. It belongs to the phase-1 exit, which needs its own owner decision at activation."
         }
       ],
-      "acceptance": "Owner explicitly approves exact-head independent review (Q did not implement assessed slice), enforced production-like app/worker CSP and authorization, no raw-data exfil, reference/device and rollback evidence; separate recorded scope/activation decision. Default off until all evidence and owner approval; later default-off development does not require activation. The phase exit exception ends here: every activationObligations item must be verified or have its own owner disposition, and the open phase exits need a new owner decision. First release scope is desktop only; Firefox and training on phones are excluded.",
+      "acceptance": "Owner explicitly approves exact-head independent review (Q did not implement assessed slice), enforced production-like app/worker CSP and authorization, no raw-data exfil, reference/device and rollback evidence; separate recorded scope/activation decision. Default off until all evidence and owner approval; later default-off development does not require activation. The phase exit exception ends here: every activationObligations item must be verified or, where ownerMaySettle is true, have its own owner disposition, and the open phase exits need a new owner decision. First release scope is desktop only; Firefox and training on phones are excluded.",
       "writeGlobs": [],
       "sharedWriteReservations": [],
       "evidence": [
