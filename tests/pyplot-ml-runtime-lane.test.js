@@ -464,6 +464,13 @@ test('in WebKit a worker closes itself after its fit instead of being ended by f
  const broken=puppet({force:false}),lost=broken.lane.run(setup());broken.worker.onerror({});assert.equal((await lost.done).code,'INTERNAL');assert.equal(broken.ended,true);
  const spoke=puppet({force:false});spoke.begin();spoke.worker.onerror({});assert.equal((await spoke.job.done).code,'INTERNAL');assert.equal(spoke.ended,false);assert.equal(spoke.asked.at(-1).private,'close');
 });
+test('ML04-01: access is asked again after waiting for the last worker to be gone',async()=>{
+ for(const [access,expected,made] of [['open','completed',2],['closed','refused',1]]){
+  let now='open';const page=lane({force:false,gate:{check(){},state:()=>now,changed:()=>new Promise(()=>{})},engine:storedEngine({fit:({request,index})=>request.runId==='long'&&index===1&&wait(120)})}),job=page.lane.run(setup({runId:'long'}));
+  await until(()=>job.progress?.stage==='folds'&&job.progress.done===4);await wait(20);job.cancel();await job.done;const next=page.lane.run(setup({runId:'next'}));assert.equal(next.state,'waiting');now=access;
+  assert.equal((await next.done).status,expected);assert.equal(page.workers.length,made);
+ }
+});
 test('only WebKit is asked to close by itself, under each of its names',()=>{
  const base='Mozilla/5.0 (X) AppleWebKit/605.1.15 (KHTML, like Gecko) ';
  for(const [agent,force] of [[base+'Version/26.0 Safari/605.1.15',false],[base+'CriOS/159.0 Mobile/15E148 Safari/604.1',false],[base+'FxiOS/150.0 Safari/605.1.15',false],[base+'Chrome/159.0.0.0 Safari/537.36',true],[base+'Chrome/159.0.0.0 Safari/537.36 Edg/159.0',true],['Mozilla/5.0 (X) Gecko/20100101 Firefox/150.0',true]])assert.equal(endsByForce(agent),force,agent);

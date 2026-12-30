@@ -41,7 +41,7 @@ const CLOSED=Object.freeze({status:'refused',code:'ML_LANE_CLOSED',message:'The 
  */
 export class MLJobLane{
  #manifest;#gate;#cost;#create;#change;#budgets;#now;#worker=null;#epoch=0;#warm=false;#active=null;#queue=[];#held=new Set();#used=new Set();
- #models=new Set();#heap=0;#closed=false;#generation=0;#idle=null;#watching=false;#force;#gone;#heard=false;
+ #models=new Set();#heap=0;#closed=false;#generation=0;#idle=null;#watching=false;#force;#gone;#heard=false;#pausing=false;
  constructor({manifest,gate,cost,createWorker,onChange=()=>{},budgets=BUDGETS,now=()=>performance.now(),force=endsByForce(),gone=untilGone}){
   if([createWorker,cost,gate?.check,gate?.state,gate?.changed].some(item=>typeof item!=='function'))refuse('ML_LANE_INVALID','ML jobs need a worker, a cost estimate and an access check');
   this.#manifest=readMLCapabilities(manifest);this.#gate=gate;this.#cost=cost;this.#create=createWorker;this.#change=onChange;this.#budgets=budgets;this.#now=now;this.#force=force;this.#gone=gone;
@@ -101,15 +101,17 @@ export class MLJobLane{
    if(!this.#watching){this.#watching=true;this.#gate.changed().then(()=>{this.#watching=false;this.#next();});}
    return;
   }
-  const job=this.#queue.shift();clearTimeout(this.#idle);
+  const job=this.#queue[0];clearTimeout(this.#idle);
   // Python's reserved memory only shrinks with a new worker. A waiting final test needs its model, so it never causes a change.
   if(job.type==='run'&&(this.#heap>this.#budgets.recycleBytes||this.#heap+job.cost.peakBytes>this.#budgets.heapBytes))this.#retire();
+  if(!this.#worker&&leaving){
+   // The job stays in the queue, so everything above is asked again afterwards.
+   if(!this.#pausing){this.#pausing=true;leaving.then(()=>{this.#pausing=false;this.#next();});}
+   return;
+  }
+  this.#queue.shift();
   if(job.type==='final-test'&&!this.#models.has(job.request.modelId))return this.#end(job,{status:'failed',code:'ML_MODEL_LOST',message:'The trained model is no longer in memory'});
   this.#active=job;job.state='starting';
-  if(this.#worker||!leaving)return this.#launch(job);
-  leaving.then(()=>{if(this.#active===job&&job.state==='starting')this.#launch(job);});this.#announce(job);
- }
- #launch(job){
   try{
    if(!this.#worker)this.#spawn();
    const request={...job.request,epoch:this.#epoch};

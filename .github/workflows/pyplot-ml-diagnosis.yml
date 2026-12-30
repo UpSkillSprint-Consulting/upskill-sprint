@@ -15,7 +15,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        case: [replace, clear, stop, recycle, memory, crash, wrong, late]
+        case: [stop-old, replace-old, recycle-a, replace-a, replace-b, replace-c, replace-d, stop, wrong, clear, late]
     steps:
       - uses: actions/checkout@v5
         with:
@@ -25,6 +25,7 @@ jobs:
           node-version: '22'
       - run: npm install --no-save --package-lock=false playwright@1.58.2
       # Downloads the pinned files, builds the bundle and refuses it unless the hash is the pinned one.
+      - run: apt-get update -qq && apt-get install -qq -y gdb >/dev/null
       - name: Repeat one case until the page crashes
         run: node scripts/pyplot-ml-runtime-diagnosis.mjs ${{ matrix.case }} 2>&1 | grep -vE 'pw:browser.*(<ws|SEND|RECV)' | cut -c1-600
         env:
