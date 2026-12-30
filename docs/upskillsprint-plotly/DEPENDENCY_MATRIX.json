@@ -1595,13 +1595,13 @@
       "id": "ML20",
       "workstream": "ml-studio",
       "stage": "R6",
-      "title": "Independent permutation importance and inspection",
+      "title": "Independent permutation importance and feature-effect interpretation",
       "ownerRole": "A/B (one slice owner)",
       "requires": [
         "ML17"
       ],
       "status": "proposed",
-      "acceptance": "Bounded permutation importance separately named and evaluated on permitted partition; correlation/causality caveats, independent real-browser/reference and persistence evidence. It must work with ML19 blocked or absent. Any optional SHAP-specific extension is enabled only with qualified ML19 and its own measured capability; never fake SHAP.",
+      "acceptance": "Bounded permutation importance separately named and evaluated on permitted partition; PDP (Partial Dependence Plot), ICE (Individual Conditional Expectation) and one-dimensional numeric ALE (Accumulated Local Effects) on the frozen fitted pipeline using deterministic bounded training-reference data, original-predictor lineage, selected class/output scale, explicit weights, grid/bin/support/correlation/extrapolation safeguards, measured prediction budgets and cancellation, independent analytic/CPython and real-browser reference tests, no holdout-based selection, frozen restore/export without model execution. Qualify methods separately; method-wide unavailable/excluded scope requires documented blocker evidence and owner-signed disposition at ML-GATE-R6-SCOPE. ML20 remains required for ML21, permutation importance remains independent, and ML20 must work with ML19 blocked or absent. Any optional SHAP-specific extension is enabled only with qualified ML19 and its own measured capability; never fake SHAP.",
       "writeGlobs": [
         "pyplot/core/ml/slices/explainability/**",
         "tests/pyplot-ml-explainability*.test.js",
@@ -1626,7 +1626,7 @@
         "ML17"
       ],
       "status": "proposed",
-      "acceptance": "Owner with independent reviewer records each conditional capability as included only on qualified exact-head package evidence, or intentionally excluded/unavailable with blocked/unqualified evidence and rationale. Never mark unsupported feature verified or infer owner approval. ML21/ML22 may review only explicitly scoped reduced bundle, clearly disclosing excluded capabilities and requiring new compatibility/review for scope expansion.",
+      "acceptance": "Owner with independent reviewer records each conditional capability as included only on qualified exact-head package evidence, or intentionally excluded/unavailable with blocked/unqualified evidence and rationale. Record each ML20 PDP, ICE and ALE capability individually; a method-wide exclusion requires documented blocker evidence and explicit owner-signed reduced scope without waiving required ML20 permutation importance. Never mark unsupported feature verified or infer owner approval. ML21/ML22 may review only explicitly scoped reduced bundle, clearly disclosing excluded capabilities and requiring new compatibility/review for scope expansion.",
       "writeGlobs": [],
       "sharedWriteReservations": [],
       "evidence": [
@@ -1697,7 +1697,7 @@
         "ML-GATE-R6-SCOPE"
       ],
       "status": "proposed",
-      "acceptance": "Not first integration: both merge orders, combined manifest compatibility, old and new project roundtrip, mixed result slots, performance/security/accessibility, overall compatibility suite at exact head. Refresh shared paths and check both merge orders for independent slices. Include ML11 catalog subpackages and ML19 only if qualified and included by ML-GATE-R6-SCOPE; accept documented unavailable/excluded SHAP with owner-approved reduced scope; verify ML20 independent, no placeholder result.",
+      "acceptance": "Not first integration: both merge orders, combined manifest compatibility, old and new project roundtrip, mixed result slots, performance/security/accessibility, overall compatibility suite at exact head. Refresh shared paths and check both merge orders for independent slices. Include ML11 catalog subpackages and ML19 only if qualified and included by ML-GATE-R6-SCOPE; accept documented unavailable/excluded SHAP with owner-approved reduced scope; verify ML20 independent with ML19 absent, each included PDP/ICE/ALE capability's combined compatibility and frozen result, disabled state for explicitly excluded methods, no placeholder result.",
       "writeGlobs": [
         "tests/pyplot-ml-combined*.test.js",
         "scripts/pyplot-fixtures/ml/combined*.mjs"
