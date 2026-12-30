@@ -134,9 +134,13 @@ export const FILE_CHECKS={
 /** After a reload, a job runs or is refused with advice. Quitting the browser, which is the advice, always ends the loop. */
 export function verifyReload(value){assert.equal(value.left.status,'cancelled');if(value.after.status!=='completed')afterEndless(value.after,'webkit');assert.ok(value.processesBeforeQuit>0);assert.equal(value.processesAfterQuit,0);}
 /** The process numbers of every page process of this kind of browser, from Linux. Empty on other systems. */
-async function pageProcesses({processName}){
- const found=[];
- for(const entry of await readdir('/proc').catch(()=>[]))if(/^\d+$/.test(entry)&&(await readFile('/proc/'+entry+'/cmdline','utf8').catch(()=>'')).includes(processName))found.push(entry);
+async function pageProcesses({engine}){
+ // Playwright's WebKit without a window calls its page process WPEWebProcess.
+ const found=[],names=engine==='webkit'?['WebKitWebProcess','WPEWebProcess']:['renderer'];
+ for(const entry of await readdir('/proc').catch(()=>[])){
+  if(!/^\d+$/.test(entry))continue;
+  const command=await readFile('/proc/'+entry+'/cmdline','utf8').catch(()=>'');if(names.some(name=>command.includes(name)))found.push(entry);
+ }
  return found;
 }
 /** How many page processes started since `before` are still there. Waits up to `limit` for them to end. */

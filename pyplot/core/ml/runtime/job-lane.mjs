@@ -7,7 +7,7 @@ import {LIMITS} from '../contracts/limits.mjs';
 import {createRunTracker,makeFinalTestRequest,makeRunRequest,PROTOCOL,transferList} from '../contracts/messages.mjs';
 import {makeRunContext} from '../contracts/run-context.mjs';
 import {readMLResult} from '../contracts/result.mjs';
-import {BUDGETS,checkCost,FATAL,fitsNeeded,timeLeft} from './budgets.mjs';
+import {BUDGETS,checkCost,FATAL,fitsNeeded,RUNTIME_LOCK,timeLeft} from './budgets.mjs';
 
 /**
  * Whether ending a worker by force is safe and useful here. In WebKit it is neither: it cannot interrupt compiled code, and doing it to a
@@ -18,6 +18,10 @@ export const endsByForce=(agent=globalThis.navigator?.userAgent??'')=>!/AppleWeb
 const refuse=(code,message)=>{throw new DataError(code,message);};
 /** Counts every worker made on this page, so an answer from an earlier worker can never match a later one. */
 let epochs=0;
+/** While a worker that was asked to close is still there. Shared by every lane on this page, so a new sign-in waits for it too. */
+let leaving=null;
+/** Resolves when no ML worker is left in this browser, or after `ms`. */
+const untilGone=ms=>globalThis.navigator.locks.request(RUNTIME_LOCK,{signal:AbortSignal.timeout(ms)},()=>{}).catch(()=>{});
 const CLOSED=Object.freeze({status:'refused',code:'ML_LANE_CLOSED',message:'The sign-in or the project changed, so this job was dropped',event:null,result:null});
 
 /**
@@ -37,10 +41,10 @@ const CLOSED=Object.freeze({status:'refused',code:'ML_LANE_CLOSED',message:'The 
  */
 export class MLJobLane{
  #manifest;#gate;#cost;#create;#change;#budgets;#now;#worker=null;#epoch=0;#warm=false;#active=null;#queue=[];#held=new Set();#used=new Set();
- #models=new Set();#heap=0;#closed=false;#generation=0;#idle=null;#watching=false;#force;#heard=false;
- constructor({manifest,gate,cost,createWorker,onChange=()=>{},budgets=BUDGETS,now=()=>performance.now(),force=endsByForce()}){
+ #models=new Set();#heap=0;#closed=false;#generation=0;#idle=null;#watching=false;#force;#gone;#heard=false;
+ constructor({manifest,gate,cost,createWorker,onChange=()=>{},budgets=BUDGETS,now=()=>performance.now(),force=endsByForce(),gone=untilGone}){
   if([createWorker,cost,gate?.check,gate?.state,gate?.changed].some(item=>typeof item!=='function'))refuse('ML_LANE_INVALID','ML jobs need a worker, a cost estimate and an access check');
-  this.#manifest=readMLCapabilities(manifest);this.#gate=gate;this.#cost=cost;this.#create=createWorker;this.#change=onChange;this.#budgets=budgets;this.#now=now;this.#force=force;
+  this.#manifest=readMLCapabilities(manifest);this.#gate=gate;this.#cost=cost;this.#create=createWorker;this.#change=onChange;this.#budgets=budgets;this.#now=now;this.#force=force;this.#gone=gone;
  }
  get closed(){return this.#closed;}
  get busy(){return this.#active!==null;}
@@ -102,6 +106,10 @@ export class MLJobLane{
   if(job.type==='run'&&(this.#heap>this.#budgets.recycleBytes||this.#heap+job.cost.peakBytes>this.#budgets.heapBytes))this.#retire();
   if(job.type==='final-test'&&!this.#models.has(job.request.modelId))return this.#end(job,{status:'failed',code:'ML_MODEL_LOST',message:'The trained model is no longer in memory'});
   this.#active=job;job.state='starting';
+  if(this.#worker||!leaving)return this.#launch(job);
+  leaving.then(()=>{if(this.#active===job&&job.state==='starting')this.#launch(job);});this.#announce(job);
+ }
+ #launch(job){
   try{
    if(!this.#worker)this.#spawn();
    const request={...job.request,epoch:this.#epoch};
@@ -218,7 +226,11 @@ export class MLJobLane{
  #retire(){
   clearTimeout(this.#idle);
   const worker=this.#worker;this.#worker=null;this.#warm=false;this.#models.clear();this.#heap=0;
-  if(worker){worker.onmessage=worker.onerror=worker.onmessageerror=null;if(this.#force)worker.terminate();else worker.postMessage({private:'close',epoch:this.#epoch});}
+  if(worker){worker.onmessage=worker.onerror=worker.onmessageerror=null;if(this.#force)worker.terminate();else this.#dismiss(worker);}
+ }
+ #dismiss(worker){
+  worker.postMessage({private:'close',epoch:this.#epoch});
+  const wait=leaving=this.#gone(this.#budgets.leaveMs).then(()=>{if(leaving===wait)leaving=null;});
  }
  /**
   * Drops every job, waiting answer and model. Use it when another project opens.
