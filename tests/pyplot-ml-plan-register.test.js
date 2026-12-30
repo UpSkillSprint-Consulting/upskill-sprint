@@ -208,6 +208,19 @@ test('visual output is model-aware, selectable and independent of semantic fitti
   assert.match(roadmap,/model-aware chart selector/);
 });
 
+
+test('ML chart appearance reuses every shared PyPlot theme and custom theme without model execution', () => {
+  assert.match(plan,/listThemes\(\)/);
+  assert.match(plan,/theme-catalog\.mjs/);
+  assert.match(plan,/saved custom themes/);
+  assert.match(plan,/\*\*All graphs\*\*/);
+  assert.match(plan,/individual graph override/);
+  assert.match(nodes.get('ML09').acceptance,/every built-in preset dynamically from shared listThemes\(\)/);
+  assert.match(nodes.get('ML09').acceptance,/no theme-triggered fit\/score or semantic-hash change/);
+  assert.match(nodes.get('ML21').acceptance,/theme catalog parity/);
+  assert.match(roadmap,/existing dynamic PyPlot catalog/);
+});
+
 function validateReservationPaths(mlRows, shared, pathMatches) {
   const prospective = new Map();
   for (const n of mlRows) {
