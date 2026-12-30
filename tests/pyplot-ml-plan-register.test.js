@@ -352,6 +352,14 @@ test('today ML01 may start once this is merged, and nothing after it may', async
     assert.deepEqual(Object.keys(states).filter(id => states[id] === 'eligible'), ['ML01']);
   }
 });
+test('with ML01 implemented, only ML04 may start next', async () => {
+  const { eligibility } = await checker, now = world();
+  const states = Object.fromEntries(ml.map(node => [node.id, eligibility(node.id, now).state]));
+  assert.equal(states.ML01, 'done');
+  if (nodes.get('ML04').status === 'proposed') {
+    assert.deepEqual(Object.keys(states).filter(id => states[id] === 'eligible'), ['ML04']);
+  }
+});
 
 test('ML06 waits for ML-GATE-P9, which waits for ML04 and its own owner decision', async () => {
   const early = ({ finish }) => finish('ML01');

@@ -32,7 +32,8 @@
     "mlStudioOwnerDecisions": "docs/upskillsprint-plotly/ML_STUDIO_OWNER_DECISIONS.md",
     "mlStudioRuntime": "scripts/pyplot-ml-experiments/runtime/RUNTIME_DECISION.md",
     "mlStudioHandoff": "scripts/pyplot-ml-experiments/runtime/HANDOFF.md",
-    "mlStudioUxPrototype": "scripts/pyplot-ml-experiments/ux/README.md"
+    "mlStudioUxPrototype": "scripts/pyplot-ml-experiments/ux/README.md",
+    "mlStudioContracts": "tests/fixtures/pyplot-reference/ml/contracts/README.md"
   },
   "requirements": [
     {

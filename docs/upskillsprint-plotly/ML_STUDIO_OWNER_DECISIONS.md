@@ -42,13 +42,12 @@ Each record has a `type` and exact `authorizes` lists. The checker uses only tho
 
 ## What may start
 
-| Package or gate | After #628 is merged | What it still needs |
+| Package or gate | Now | What it still needs |
 | --- | --- | --- |
-| ML00, ML02, ML03 | Done | |
-| ML01 | **May start** | |
-| ML04 | Blocked | ML01 |
+| ML00, ML01, ML02, ML03 | Done | |
+| ML04 | **May start** | |
 | `ML-GATE-P9` | Blocked | ML04, and its own owner decision |
-| ML06 | Blocked | ML01, ML04 and `ML-GATE-P9` |
+| ML06 | Blocked | ML04 and `ML-GATE-P9` |
 | ML05, ML07, ML08, ML09, ML10 | Blocked | The steps before them, including independent review at `ML-GATE-R3` |
 | ML11 and later | Blocked, even once ML10 is done | `ML-GATE-R6-DEVELOPMENT`, and accepted phase exits or a new exception |
 | `ML-GATE-R5-ACTIVATION` | Blocked | ML10, every item under "Still owed", the open phase exits, and its own owner decision |
@@ -56,7 +55,7 @@ Each record has a `type` and exact `authorizes` lists. The checker uses only tho
 Check any of them after `git fetch`:
 
 ```
-node scripts/pyplot-ml-eligibility.mjs ML01
+node scripts/pyplot-ml-eligibility.mjs ML04
 ```
 
 It reads `main`, so an unmerged approval does not count. Anything missing, unknown, withdrawn or expired counts as a blocker.
