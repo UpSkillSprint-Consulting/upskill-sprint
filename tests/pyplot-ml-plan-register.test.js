@@ -221,6 +221,27 @@ test('ML chart appearance reuses every shared PyPlot theme and custom theme with
   assert.match(roadmap,/existing dynamic PyPlot catalog/);
 });
 
+test('every qualified ML analysis requires executable standalone Python reproduction before qualification', () => {
+  for (const token of ['Export Python Analysis', 'DATA_PATH', 'INPUT_FORMAT', 'SHEET_NAME', 'requirements.txt', 'Original Analysis / exact replay', 'Reusable Analysis Template', 'fresh kernel', 'clean pinned offline CPython', 'no raw dataset', 'never automatically open a still-sealed holdout', 'no hidden fit on export']) {
+    assert.ok(plan.toLowerCase().includes(token.toLowerCase()), token);
+  }
+  for (const id of ["ML06","ML08","ML09","ML10","ML-GATE-R5-ACTIVATION","ML18","ML21","ML22","ML26","ML11","ML11.01","ML11.02","ML11.03","ML11.04","ML11.05","ML11.06","ML11.07","ML12","ML13","ML14","ML15","ML16","ML17","ML19","ML20","ML23","ML24","ML25"]) {
+    const acceptance = nodes.get(id).acceptance;
+    assert.match(acceptance, /standalone Python reproduction/i, id);
+    assert.ok(plan.split('\n').some(line => line.startsWith('| '+id+' |') && /standalone Python reproduction/i.test(line)), id);
+  }
+  for (const id of ['ML08','ML10','ML11','ML13','ML15','ML19','ML20','ML23','ML24','ML25','ML22','ML26']) {
+    assert.match(nodes.get(id).acceptance, /\.py/);
+    assert.match(nodes.get(id).acceptance, /\.ipynb/);
+  }
+  assert.ok(!reachable('ML10','ML18'), 'first export must not wait for ML18');
+  for (const id of ['ML11','ML13','ML15','ML19','ML20','ML23','ML24','ML25']) assert.ok(!reachable(id,'ML18'), id);
+  assert.match(nodes.get('ML18').acceptance,/not its first implementation/);
+  assert.match(nodes.get('ML-GATE-R5-ACTIVATION').acceptance,/both \.py and \.ipynb/);
+  assert.match(roadmap,/Standalone Python reproduction is mandatory/);
+  assert.match(execution.global_rules.standalone_python_reproduction,/ML10 integrated offline/);
+});
+
 function validateReservationPaths(mlRows, shared, pathMatches) {
   const prospective = new Map();
   for (const n of mlRows) {
