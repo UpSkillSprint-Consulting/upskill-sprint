@@ -294,6 +294,32 @@ test('v1.7 hybrid local execution is a first-class draft export without browser 
   assert.match(execution.global_rules.hybrid_execution,/required core browser gates unchanged/);
 });
 
+
+test('v1.8 eight clustering and four anomaly targets have explicit owners, visual scope and local qualification', () => {
+  const clustering = ['KMeans','AgglomerativeClustering','DBSCAN','HDBSCAN','GaussianMixture','SpectralClustering','MeanShift','Birch'];
+  const anomaly = ['IsolationForest','LocalOutlierFactor','OneClassSVM','EllipticEnvelope'];
+  for (const [id, methods] of [['ML24',clustering],['ML25',anomaly]]) {
+    const a = nodes.get(id).acceptance;
+    const row = plan.split('\n').find(line=>line.startsWith('| '+id+' |'));
+    for (const method of methods) {
+      for (const source of [a,row,roadmap,execution.global_rules.named_unsupervised_expansion,nodes.get('ML-GATE-ADVANCED').acceptance]) assert.ok(source.includes(method),id+' '+method);
+    }
+    assert.match(a,/local-first/i);
+    assert.match(a,/\.py and \.ipynb/);
+    assert.match(a,/owner-signed reduced scope/);
+  }
+  assert.match(nodes.get('ML24').acceptance,/do not fabricate predict for transductive\/fit-only methods/);
+  assert.match(nodes.get('ML25').acceptance,/novelty scoring/);
+  assert.match(nodes.get('ML25').acceptance,/nu is not guaranteed realized anomaly fraction/);
+  for (const name of ['dendrogram','noise','eigengap','AIC/BIC','bandwidth','subcluster','Mahalanobis','support-vector','no automatic deletion','label permutation','no hidden fit','no target']) assert.ok(plan.toLowerCase().includes(name.toLowerCase()),name);
+  assert.match(nodes.get('ML26').acceptance,/all eight clustering and four anomaly targets/);
+  assert.deepEqual(nodes.get('ML24').requires,['ML-GATE-ADVANCED']);
+  assert.deepEqual(nodes.get('ML25').requires,['ML24']);
+  assert.deepEqual(nodes.get('ML26').requires,['ML25']);
+  assert.ok(!reachable('ML26','ML23') && !reachable('ML26','ML22'));
+  assert.match(execution.global_rules.named_unsupervised_expansion,/no new edges/);
+});
+
 test('ML07 owns dedicated leakage-safe EDA and Data Profiler with shared PyPlot reuse and offline exports', () => {
   for (const token of ['EDA and Data Profiler (ML07; first integrated release)', 'profile-numeric.mjs','profile-discrete.mjs','profile-paired.mjs','descriptive-statistics.mjs','correlation-heatmap.mjs','scatter-matrix.mjs','boxplot.mjs','analysis-data-provider.mjs','theme-catalog.mjs','pre-split structural','noncontiguous','Pearson correlation heatmap','Tukey box plot','pair counts','co-missingness','no extra result slot','Mutate held-out predictors and targets separately','zero heldout measurement/target access','no fit/score','clean offline CPython/Jupyter','human development-wide exploratory feature choices']) {
     assert.ok(plan.toLowerCase().includes(token.toLowerCase()),token);
