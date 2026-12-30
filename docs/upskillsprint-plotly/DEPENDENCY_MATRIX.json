@@ -723,7 +723,7 @@
         "ML-GATE-P6",
         "ML03"
       ],
-      "status": "proposed",
+      "status": "implemented",
       "acceptance": "Versioned typed dataset, roles, request/result, cancellation, capabilities, split and ledger contracts backed by actual R1 fixtures; explicit unsupported inputs, size bounds and migration/compatibility rules; no future catalog freeze.",
       "writeGlobs": [
         "pyplot/core/ml/contracts/**",
@@ -734,7 +734,8 @@
       "evidence": [
         "mlStudioPlan",
         "mlStudioRemediation",
-        "mlStudioExecution"
+        "mlStudioExecution",
+        "mlStudioContracts"
       ]
     },
     {
