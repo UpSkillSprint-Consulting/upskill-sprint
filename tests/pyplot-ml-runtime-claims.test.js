@@ -3,7 +3,7 @@ import {readFile} from 'node:fs/promises';
 import {spawnSync} from 'node:child_process';
 import test from 'node:test';
 import {fileURLToPath} from 'node:url';
-import {checkAll,checkBeforeMerge,checkClaim,checkPull,holds,matches,readClaim,statusFor} from '../scripts/pyplot-ml-runtime-claims.mjs';
+import {checkAll,checkBeforeMerge,checkClaim,checkPull,holds,matches,readClaim,reportAll,statusFor} from '../scripts/pyplot-ml-runtime-claims.mjs';
 import {loadGovernance} from '../scripts/pyplot-ml-eligibility.mjs';
 
 const root=fileURLToPath(new URL('../',import.meta.url)),now=Date.parse('2026-12-30T12:00:00Z');
@@ -83,9 +83,10 @@ function github(pages,change={}){
  return {asked,get:async path=>{
   asked.push(path);const name=path.split('?')[0],page=Number(/[?&]page=(\d+)/.exec(path)?.[1]??1),given=change[name];if(given)return typeof given==='function'?given(asked.filter(item=>item===path).length):given;
   const [,number,list]=/^pulls\/(\d+)(\/files)?$/.exec(name)??[];
-  if(name==='pulls')return {ok:true,status:200,data:Object.keys(pages).map(key=>({number:Number(key)})).slice((page-1)*100,page*100)};
+  if(name==='pulls')return {ok:true,status:200,data:Object.keys(pages).map(key=>({number:Number(key),head:{sha:pages[key].head??'sha'+key}})).slice((page-1)*100,page*100)};
+  if(name==='commits/main')return {ok:true,status:200,data:{sha:'main-1'}};
   if(name.startsWith('compare/'))return {ok:true,status:200,data:{behind_by:0}};
-  return {ok:true,status:200,data:list?pages[number].files.slice((page-1)*100,page*100):{state:'open',head:{sha:'sha'+number},changed_files:pages[number].files.length,body:pages[number].body}};
+  return {ok:true,status:200,data:list?pages[number].files.slice((page-1)*100,page*100):{state:'open',head:{sha:pages[number].head??'sha'+number},changed_files:pages[number].files.length,body:pages[number].body}};
  }};
 }
 const many=Array.from({length:150},(_,index)=>({filename:`pyplot/core/ml/runtime/f${index}.mjs`,...(index===149?{previous_filename:'pyplot/core/dataset.mjs'}:{})}));
@@ -110,24 +111,62 @@ test('ML04-06: just before a merge, the branch must contain the newest main',asy
  one((await checkBeforeMerge(9,{...options(),...github(pages,{'compare/main...sha9':{ok:true,status:200,data:{behind_by:2}}})})).problems,/2 commits behind main/);
  for(const answer of [{ok:false,status:404,data:{behind_by:0}},{ok:true,status:200,data:{}}])await assert.rejects(checkBeforeMerge(9,{...options(),...github(pages,{'compare/main...sha9':answer})}),/comparing with main/);
 });
+/** Runs one report. Returns the last answer of each commit, as GitHub would show it, and the error. `answers` is what GitHub shows before. */
+async function report(server,{answers={},main='main-1',refuse=()=>false,...rest}={}){
+ const posts=[];let error=null;
+ try{await reportAll({...options(),now:()=>now,main,get:server.get,post:async(path,{state})=>{if(refuse(path))return {ok:false,status:403};posts.push([path,state]);answers[path]=state;return {ok:true,status:201};},...rest});}catch(caught){error=caught;}
+ return {answers,posts,error};
+}
+const clean=()=>({9:{body:body(),files:[{filename:SESSION}]},12:{body:'',files:[{filename:'a.js'}]}});
+test('ML04-06: an older check never puts "free" over a newer problem on the same commit',async()=>{
+ // While the older check is still reading, #9 loses its claim: it ends its lease, or #5 turns out to use the same file. The commit stays the same.
+ for(const change of [pages=>{pages[9].body=body('ML04','2026-12-30T11:00:00Z');},pages=>{pages[5]={body:body(),files:[{filename:SESSION}]};}]){
+  const pages=clean(),server=github(pages);let reads=0,changed=false;
+  const get=async path=>{const answer=structuredClone(await server.get(path));if(path==='pulls/12'&&++reads===2&&!changed){changed=true;change(pages);}return answer;};
+  const {posts,error}=await report({get});assert.equal(error,null);assert.deepEqual(posts.filter(([path])=>path==='statuses/sha9'),[['statuses/sha9','failure']]);
+ }
+ // A lease that ends between the two readings counts as well.
+ let clock=now;const {answers}=await report(github(clean()),{now:()=>{const time=clock;clock=Date.parse('2027-01-01T00:00:00Z');return time;}});assert.equal(answers['statuses/sha9'],'failure');
+});
+test('ML04-06: rules from an older main, or pull requests that keep changing, give nobody clearance',async()=>{
+ const before=()=>({'statuses/sha9':'success','statuses/sha12':'success'}),blocked={'statuses/sha9':'error','statuses/sha12':'error'};
+ const stale=await report(github(clean()),{answers:before(),main:'main-0'});assert.deepEqual(stale.answers,blocked);assert.match(stale.error.message,/main moved/);
+ const pages=clean(),server=github(pages);let count=0;const moving=await report({get:async path=>{if(path.startsWith('pulls?'))pages[12].body='text '+ ++count;return server.get(path);}},{answers:before()});
+ assert.deepEqual(moving.answers,blocked);assert.match(moving.error.message,/keep changing/);
+});
+test('ML04-06: if GitHub cannot be read, earlier clearance is taken back',async()=>{
+ const down={ok:false,status:502,data:{}};
+ for(const path of ['pulls/9','pulls/12/files','commits/main']){const {answers,error}=await report(github(clean(),{[path]:down}),{answers:{'statuses/sha9':'success','statuses/sha12':'success'}});assert.match(error.message,/GitHub answered 502/,path);assert.deepEqual(answers,{'statuses/sha9':'error','statuses/sha12':'error'},path);}
+ // One short fault is read again. One answer that cannot be sent does not stop the others, and the run fails.
+ const short=await report(github(clean(),{'pulls/9':count=>count===1?down:{ok:true,status:200,data:{state:'open',head:{sha:'sha9'},changed_files:1,body:body()}}}));assert.equal(short.error,null);assert.deepEqual(short.answers,{'statuses/sha9':'success','statuses/sha12':'success'});
+ const part=await report(github(clean()),{refuse:path=>path.endsWith('sha9')});assert.match(part.error.message,/403 for statuses\/sha9/);assert.deepEqual(part.answers,{'statuses/sha12':'success'});
+});
+test('ML04-06: two pull requests with the same commit get one answer, and a problem in either decides',async()=>{
+ for(const [first,second] of [[9,11],[11,9]]){const pages={[first]:{head:'same',body:body(),files:[{filename:SESSION}]},[second]:{head:'same',body:body(),files:[{filename:SESSION}]}},{posts}=await report(github(pages));assert.deepEqual(posts,[['statuses/same','failure']]);}
+});
 test('the workflow uses only main, posts only a status, and checks again when anything relevant changes',async()=>{
  const workflow=await readFile(root+'.github/workflows/pyplot-ml-claims.yml','utf8'),[,every,first]=workflow.split(/^  (?:every-pull-request|first-time):$/m);
  assert.match(workflow,/pull_request_target:\n    types: \[opened, reopened, synchronize, edited, closed\]/);assert.match(workflow,/push:\n    branches: \[main\]/);assert.match(workflow,/schedule:/);assert.doesNotMatch(workflow,/^\s+paths:|continue-on-error/m);
  // The job that may write never touches anything from a pull request.
  assert.match(every,/if: github\.event_name != 'pull_request'/);assert.match(every,/ref: main/);assert.doesNotMatch(every,/github\.event\.pull_request|git (?:fetch|show)|npm /);assert.deepEqual(every.match(/\S+: write/g),['statuses: write']);
+ // Every event shares one queue for reporting, and a run that has begun is never cut off.
+ assert.doesNotMatch(workflow.split(/^jobs:$/m)[0],/concurrency/);assert.match(every,/concurrency:\n      group: ml-claims-report\n      cancel-in-progress: false\n/);
  assert.match(first,/if: github\.event_name == 'pull_request'/);assert.doesNotMatch(first,/: write/);assert.match(first,/then echo .*; exit 0; fi/);
 });
 test('the command answers with its exit code, and with --all reports on each pull request',t=>{
+ const main=spawnSync('git',['rev-parse','origin/main'],{cwd:root,encoding:'utf8'}).stdout.trim();
  // GitHub in miniature again, loaded into the command itself.
  const stub=`globalThis.fetch=async(url,options)=>{if(process.env.F==='down')return new Response('{}',{status:500});const path=String(url).split('/repos/x/y/')[1];
   if(path.startsWith('statuses/')){console.log('POST '+path+' '+JSON.parse(options.body).state);return new Response('{}',{status:Number(process.env.S??201)});}
-  return Response.json(path.startsWith('pulls?')?[{number:5}]:path.includes('/files')?[{filename:process.env.F}]:path.startsWith('compare')?{behind_by:Number(process.env.B??0)}:{changed_files:1,state:'open',head:{sha:'abc'},body:'- **Package:** ML00\\n- **Lease expires:** 2099-12-31T06:00:00Z'});};`;
- const command=(args,env)=>spawnSync(process.execPath,['--import','data:text/javascript,'+encodeURIComponent(stub),'scripts/pyplot-ml-runtime-claims.mjs',...args],{cwd:root,encoding:'utf8',env:{PATH:process.env.PATH,GITHUB_TOKEN:'x',GITHUB_REPOSITORY:'x/y',...env}});
+  return Response.json(path.startsWith('pulls?')?[{number:5}]:path.includes('/files')?[{filename:process.env.F}]:path==='commits/main'?{sha:process.env.M}:path.startsWith('compare')?{behind_by:Number(process.env.B??0)}:{changed_files:1,state:'open',head:{sha:'abc'},body:'- **Package:** ML00\\n- **Lease expires:** 2099-12-31T06:00:00Z'});};`;
+ const command=(args,env)=>spawnSync(process.execPath,['--import','data:text/javascript,'+encodeURIComponent(stub),'scripts/pyplot-ml-runtime-claims.mjs',...args],{cwd:root,encoding:'utf8',env:{PATH:process.env.PATH,GITHUB_TOKEN:'x',GITHUB_REPOSITORY:'x/y',M:main,...env}});
  // ML00 is always open, so this holds whatever main records.
  const own='docs/upskillsprint-plotly/DEPENDENCY_MATRIX.json',one=['--pr','5'];
  if(command(one,{F:own}).stderr.includes('origin/main'))return t.skip('The command needs origin/main in this checkout');
  const outcomes=[[one,{F:own}],[one,{F:'index.html'}],[one,{F:'down'}],[[...one,'--before-merge'],{F:own,B:'2'}],[[...one,'--before-merge'],{F:own}],[['--all'],{F:'index.html'}],[['--all','--report'],{F:own,S:'403'}]].map(([args,env])=>command(args,env).status);
  assert.deepEqual(outcomes,[0,1,2,1,0,0,2]);
  for(const [F,state] of [[own,'success'],['index.html','failure']])assert.match(command(['--all','--report'],{F}).stdout,new RegExp(`POST statuses/abc ${state}`));
+ // Rules from a main that has moved on give no clearance.
+ const old=command(['--all','--report'],{F:own,M:'newer'});assert.equal(old.status,2);assert.match(old.stdout,/POST statuses\/abc error/);assert.doesNotMatch(old.stdout,/success/);
  assert.doesNotMatch(command(['--all'],{F:own}).stdout,/POST/);
 });
