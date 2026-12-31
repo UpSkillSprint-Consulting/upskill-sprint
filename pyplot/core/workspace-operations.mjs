@@ -21,6 +21,9 @@ operations.add('variableSelection');
 cooperativeExplorer.add('variableSelection');
 operations.add('analysisData');
 cooperativeExplorer.add('analysisData');
+// Reads rows for ML Studio. The live worker does not have it and answers that it is unknown.
+operations.add('mlData');
+cooperativeExplorer.add('mlData');
 operations.add('workspacePersistence');
 cooperativeExplorer.add('workspacePersistence');
 export const isCooperativeExplorerOperation=operation=>cooperativeExplorer.has(operation);

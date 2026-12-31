@@ -30,6 +30,20 @@ function unitsOf(rows,groups,time){
  }
  return [...units.values()];
 }
+/**
+ * Joins everything that must stay together: rows of one group, and repeated rows that are linked. Links can join groups to each other.
+ * Returns one number for each row; rows with the same number belong together. Without links the groups are returned as they are.
+ */
+export function joinUnits(groups,links){
+ if(!links)return groups;
+ const parent=Uint32Array.from(links,(_,row)=>row),root=row=>{while(parent[row]!==row)row=parent[row]=parent[parent[row]];return row;};
+ for(const keys of [groups,Array.from(links,set=>set||null)]){
+  if(!keys)continue;
+  const first=new Map();
+  keys.forEach((key,row)=>{if(key===null)return;const seen=first.get(key);if(seen===undefined)first.set(key,row);else parent[root(row)]=root(seen);});
+ }
+ return Uint32Array.from(parent,(_,row)=>root(row));
+}
 const count=(rows,keep)=>rows.reduce((sum,row)=>sum+(keep(row)?1:0),0);
 const largest=units=>Math.max(...units.map(unit=>unit.rows.length));
 
@@ -118,7 +132,7 @@ function checkTimeOrder(plan,units,time,wanted,total){
   place(own,name,new Set(fold.train),new Set(fold.check),starts[index],to);
   // Left-out groups may explain a smaller fold, but never one of less than half a block.
   const straddling=own.filter(unit=>unit.first<starts[index]&&unit.last>=starts[index]||unit.first<to&&unit.last>=to).reduce((sum,unit)=>sum+unit.rows.length,0);
-  if(Math.abs(fold.check.length-block)>step+straddling||fold.check.length<block/2)refuse('invalid',`${name} checks ${fold.check.length} rows, not about ${Math.round(block)}`);
+  if(Math.abs(fold.check.length-block)>step+straddling||fold.check.length<block/2)refuse('invalid',`${name} checks ${fold.check.length} rows, not about ${Math.round(block)}. Use fewer folds, a shorter gap or smaller groups`);
  });
 }
 /**
@@ -129,7 +143,8 @@ export function matchSplitPlan(plan,config,projection,projectionHash){
  const {split,roles}=config,rule=SPLIT_METHODS[plan.method],rows=projection.rowCount,column=name=>projection.columns.find(item=>item.columnId===roles[name]);
  if(plan.projection!==projectionHash||plan.source.datasetId!==config.source.datasetId||plan.source.version!==config.source.version)refuse('mismatch','This split was made for other data');
  if(plan.method!==split.method||plan.seed!==split.seed||plan.gapDays!==split.gapDays||plan.folds.length!==split.folds)refuse('mismatch','This split does not follow the configuration');
- const group=rule.group?column('group'):null,groups=group&&(group.codes??group.values),time=rule.time?column('time').values:null;
+ const group=rule.group?column('group'):null,links=projection.links??null,groups=joinUnits(group&&(group.codes??group.values),links),time=rule.time?column('time').values:null;
+ if(links&&plan.method==='stratified')refuse('invalid','Repeats cannot be kept together in a split with equal class shares. Remove them, or choose a grouped or random split');
  const sets=[['The final test',plan.holdout.train,plan.holdout.test],...plan.folds.map((fold,index)=>[`Fold ${index+1}`,fold.train,fold.check])];
  const training=new Set(plan.holdout.train);
  for(const [name,learn,score] of sets){
@@ -162,7 +177,7 @@ export function matchSplitPlan(plan,config,projection,projectionHash){
  }
  if(config.task==='classification'){
   const {codes}=column('target'),classes=new Set(codes);
-  for(const [name,learn] of sets)if(new Set(Array.from(learn,row=>codes[row])).size!==classes.size)refuse('invalid',`${name} has a class with no training rows`);
+  for(const [name,learn] of sets)if(new Set(Array.from(learn,row=>codes[row])).size!==classes.size)refuse('invalid',`${name} has a class with no training rows. Use fewer folds, another seed or more rows of that class`);
   if(plan.method==='stratified')checkClassShares(plan,codes);
  }
  // A predictor that is blank throughout a training set cannot be filled, and scikit-learn would quietly drop it.
