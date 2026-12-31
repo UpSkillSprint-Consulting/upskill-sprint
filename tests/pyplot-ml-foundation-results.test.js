@@ -302,3 +302,48 @@ test('OPEN BLOCKER ML06-CLOUD-HISTORY: an older cloud revision in a new visit do
  // Until then the publish function of the cloud refuses every project with ML results, because it does not have the code that reads them.
  assert.doesNotMatch(await readFile(join(root,'netlify/functions/pyplot-workspace-publish.mjs'),'utf8'),/add-saved-results|addResultKind/);
 });
+
+// ML06-P2-05, from the second audit of PR #645, at commit b433fb40.
+/** A project whose opening and score are both damaged, and a new visit that recovered the revision with the chosen model. No entry is left. */
+async function lostRecord(){
+ const world=await project();await world.save();const plain=world.state.saved.revision,run=world.add();await world.save();const chosen=world.state.saved.revision,older=await fileOf(world),ordinary=(await world.ws('capture',{confirmed:true,compatible:true,configuration:{results:base(world)}})).blob;
+ const copy=async(name,blob)=>(await world.ws('localCopy',{name,requestId:'request-0000000013',blob,confirmed:true})).workspace.id,copies={ml:await copy('Older ML copy',older),ordinary:await copy('Ordinary copy',ordinary)};
+ await world.final(run);const {id}=world.state.saved;for(const place of [-1,-2])world.storage.damage(id,place);
+ const visit=await project({storage:world.storage}),recovered=await visit.open(chosen,id);assert.equal(recovered.finalTestRecordIncomplete,true);assert.deepEqual([visit.store.ledger.entries.length,visit.store.status('ml-1',run.context)],[0,'unknown']);
+ const blocked=async label=>{assert.equal(visit.store.incomplete,true,label);assert.equal(visit.store.status('ml-1',run.context),'unknown',label);for(const confirmed of ['unused','same-rows','maybe-seen','unknown'])await assert.rejects(visit.final(run,confirmed),/record of final tests in this project is lost/,label);assert.equal(visit.session.asked.length,0,label+': nothing was scored');};await blocked('recovered');
+ return {world,visit,run,id,plain,chosen,older,ordinary,copies,blocked};
+}
+const reopen=async({visit},action,args)=>{const answer=await visit.ws(action,{confirmed:true,...args});visit.store.open(answer.configuration.results);return answer;};
+test('ML06-P2-05: a lost record without any entry still counts for an older ML copy opened by name, from a file or from the cloud',async()=>{
+ const lost=await lostRecord(),{visit,copies,older,blocked,id,chosen}=lost;
+ const ways={'by name':['localRestore',{id:copies.ml}],'from a file':['importPortable',{blob:older}],'from the cloud':['cloudRestore',{blob:older}],'the project again':['localRestore',{id,revision:chosen}]};
+ // Every way on its own, one after another, and after an empty project in between.
+ for(const between of [false,true])for(const [label,[action,args]] of Object.entries(ways)){if(between)await visit.ws('new',{confirmed:true});const answer=await reopen(lost,action,args);assert.equal(answer.finalTestRecordIncomplete,true,label);assert.deepEqual(events(answer.configuration.results.ledger),[],label);await blocked(label);}
+ // Also when each of them is the first thing that follows the recovery.
+ for(const [label,[action,args]] of Object.entries(ways)){const fresh=await lostRecord(),own={...args,...(args.id?{id:label==='by name'?fresh.copies.ml:fresh.id}:{}),...(args.revision?{revision:fresh.chosen}:{}),...(args.blob?{blob:fresh.older}:{})};await reopen(fresh,action,own);await fresh.blocked(label+', first');}
+});
+test('ML06-P2-05: neither saving nor copying clears a lost record',async()=>{
+ const lost=await lostRecord(),{visit,world,older,copies,run,blocked}=lost,later=async projectId=>{const next=await project({storage:world.storage});await next.open(undefined,projectId);return next.store.status('ml-1',run.context);};
+ // A save without the mark is refused for the recovered project and for its older copy.
+ for(const open of [async()=>{},()=>reopen(lost,'localRestore',{id:copies.ml}),()=>reopen(lost,'importPortable',{blob:older})]){await open();const results=structuredClone(visit.store.addTo(base(visit)));assert.equal(results.ledgerIncomplete,true);delete results.ledgerIncomplete;await assert.rejects(visit.ws('capture',{confirmed:true,configuration:{results}}),{code:'FINAL_TEST_RECORD_LOST'});await assert.rejects(visit.ws('localSave',{name:'Without',expectedRevision:null,requestId:'request-0000000014',configuration:{results}}),{code:'FINAL_TEST_RECORD_LOST'});}
+ // A new copy is written with the mark, so that a visit that has seen nothing finds it. So is a saved copy, and a file made now.
+ const made=await visit.ws('localCopy',{name:'New copy',requestId:'request-0000000015',blob:older,confirmed:true});assert.equal(await later(made.workspace.id),'unknown');
+ await reopen(lost,'localRestore',{id:copies.ml});visit.state.saved=null;await visit.save();assert.equal(await later(visit.state.saved.id),'unknown');
+ const file=await fileOf(visit),fresh=await project();await reopen({visit:fresh},'importPortable',{blob:file});assert.equal(fresh.store.status('ml-1',run.context),'unknown');await blocked('after saving and copying');
+});
+test('ML06-P2-05: other worksheets, ordinary projects and other accounts are not touched',async()=>{
+ const lost=await lostRecord(),{visit,copies,ordinary}=lost;
+ // Another ML project, also with an empty record. It stays clean, its final test runs, and it is saved without the mark.
+ const other=await project(),given=other.add(),answer=await visit.ws('importPortable',{confirmed:true,blob:await fileOf(other)});assert.equal(answer.finalTestRecordIncomplete,undefined);assert.equal(Object.hasOwn(answer.configuration.results,'ledgerIncomplete'),false);
+ const own=await project({world:{storage:visit.storage,dispatch:visit.dispatch,sheet:other.sheet}});own.store.open(answer.configuration.results);assert.equal(own.store.status('ml-1',given.context),'unused');assert.equal((await own.final(given)).status,'evaluated');assert.equal(own.session.asked.length,1);assert.equal(Object.hasOwn(own.store.addTo(base(own)),'ledgerIncomplete'),false);
+ // An ordinary project with the same worksheet keeps its version by name and from a file, and is copied byte for byte.
+ for(const [action,args] of [['localRestore',{id:copies.ordinary}],['importPortable',{blob:ordinary}]]){const opened=await visit.ws(action,{confirmed:true,...args});assert.equal(opened.configuration.results.schemaVersion,1,action);assert.equal(opened.finalTestRecordIncomplete,undefined,action);assert.equal((await visit.ws('capture',{confirmed:true,configuration:opened.configuration})).configuration.results.schemaVersion,1);}
+ const made=await visit.ws('localCopy',{name:'Ordinary again',requestId:'request-0000000016',blob:ordinary,confirmed:true});assert.deepEqual(Buffer.from(await visit.storage.projects.get(made.workspace.id)[0].payload.arrayBuffer()),Buffer.from(await ordinary.arrayBuffer()));
+ // A whole record that is empty says nothing about a copy of its project.
+ const clean=await project(),mine=clean.add(),file=await fileOf(clean);await clean.save();await clean.ws('importPortable',{confirmed:true,blob:file}).then(opened=>clean.store.open(opened.configuration.results));assert.equal(clean.store.status('ml-1',mine.context),'unused');
+});
+test('ML06-P2-05: what one account has lost is not known to another in the same worker',async()=>{
+ const lib=await all(),lost=await lostRecord();let owner='admin-a';const dispatch=lib.createWorkerService({persistenceOwner:()=>owner,localStorageFactory:lost.world.storage.factory,portableImportsEnabled:true}),ws=(action,args)=>dispatch('workspacePersistence',{action,confirmed:true,...args});
+ assert.equal((await ws('localRestore',{id:lost.id,revision:lost.chosen})).finalTestRecordIncomplete,true);assert.equal((await ws('importPortable',{blob:lost.older})).finalTestRecordIncomplete,true);
+ owner='admin-b';assert.equal((await ws('importPortable',{blob:lost.older})).finalTestRecordIncomplete,undefined);
+});

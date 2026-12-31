@@ -187,12 +187,16 @@ export function createWorkspacePersistence({registry,stage,replace,owner,portabl
  const close=()=>{local?.close();local=null;};
  // Everything below does nothing unless a result kind was added. The record of final tests must outlive the results it belongs to: it stays when
  // a result is deleted, a save may not shorten it, and opening an older revision does not turn the clock back.
- let records={ownerId:null,open:null,seen:[]};
- function known(){const ownerId=owner();if(records.ownerId!==ownerId)records={ownerId,open:null,seen:[]};return records;}
+ // `gaps` holds the worksheets of projects whose record is known to be incomplete. A lost record may leave no entry behind, so it is remembered
+ // by its worksheets: two empty records look alike, but two worksheets never share an identity unless one project is a copy of the other.
+ const nothingKnown=ownerId=>({ownerId,open:null,seen:[],gaps:new Set()});
+ let records=nothingKnown(null);
+ function known(){const ownerId=owner();if(records.ownerId!==ownerId)records=nothingKnown(ownerId);return records;}
  function remember(configuration){
   const addition=resultAddition();if(!addition)return;
   const held=known();let record=addition.recordOf(configuration);
   held.open=record;
+  if(record.incomplete)for(const {id} of registry().list())held.gaps.add(id);
   if(!record.ledger.entries.length)return;
   // One entry for each history, with everything that is known about it.
   held.seen=held.seen.filter(item=>{const joined=addition.merge(record,item);if(joined)record=joined;return !joined;});
@@ -206,7 +210,7 @@ export function createWorkspacePersistence({registry,stage,replace,owner,portabl
  /** `later` holds the records in newer revisions of the same project, or null for a file. `damaged`: a newer revision could not be read. */
  function continued(configuration,staged,{later=null,damaged=false}={}){
   const addition=resultAddition();if(!addition)return configuration;
-  const own=addition.recordOf(configuration),record=addition.continueRecord(own,{later,damaged,seen:known().seen,datasetIds:new Set(staged.list().map(({id})=>id))});
+  const own=addition.recordOf(configuration),record=addition.continueRecord(own,{later,damaged,seen:known().seen,gaps:known().gaps,datasetIds:new Set(staged.list().map(({id})=>id))});
   return record.ledger.entries.length===own.ledger.entries.length&&record.incomplete===own.incomplete?configuration:{...configuration,results:addition.withRecord(configuration.results??undefined,record)};
  }
  /** Reads the newest revision only when an older one is being opened, and the ones in between only when the newest is damaged. */

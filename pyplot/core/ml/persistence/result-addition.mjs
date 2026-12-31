@@ -82,9 +82,11 @@ export const ML_RESULTS=Object.freeze({
   * - `damaged` means that a newer revision could not be read, so something may be missing whatever else is found.
   * - `seen` holds records from this visit. One that names a worksheet of this project counts, also for an older ML copy with an empty record.
   *   Only an ordinary project that was opened by its name is left alone: its own newest revision says that it has nothing to do with ML.
+  * - `gaps` holds the worksheets of projects whose record was found incomplete in this visit. An ML project with one of them is a copy of such a
+  *   project, so its record is incomplete too, also when nothing is left that says what was lost.
   * A history that is known but cannot be joined to this one makes the record incomplete. It is never dropped silently.
   */
- continueRecord(own,{later,damaged,seen,datasetIds}){
+ continueRecord(own,{later,damaged,seen,gaps,datasetIds}){
   let record={...own,incomplete:own.incomplete||damaged};
   for(const item of later??[]){
    const joined=ML_RESULTS.merge(record,item);
@@ -97,7 +99,7 @@ export const ML_RESULTS=Object.freeze({
    if(!related&&!item.ledger.entries.some(entry=>datasetIds.has(entry.source.datasetId)))continue;
    record=ML_RESULTS.merge(record,item)??{...record,incomplete:true};
   }
-  return record;
+  return record.ml&&[...datasetIds].some(id=>gaps.has(id))?{...record,incomplete:true}:record;
  },
  withRecord({ledgerIncomplete:_,...results}={},{ledger,incomplete}){
   return {documents:[],open:[],active:null,layout:{...DEFAULT_LAYOUT},...results,schemaVersion:ML_RESULTS_WORKSPACE_VERSION,ledger,...(incomplete?{ledgerIncomplete:true}:{})};

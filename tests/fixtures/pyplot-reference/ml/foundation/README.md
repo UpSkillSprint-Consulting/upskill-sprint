@@ -62,7 +62,7 @@ How a worksheet becomes the typed columns and the split that the ML worker takes
 - **A final test score must follow its own opening** in the record: the same model, recipe, split, worksheet version, reuse state and time.
 - **A saved experiment is checked as strictly as new data:** its recipe, rows, split, repeat rules and counts must fit together, and the held-back rows must be the ones in the record.
 - **The record of final tests outlives its results.** It stays when a result or its worksheet is deleted. A save cannot shorten it. Opening an older revision goes on with the newest record. An older ML copy that is opened in the same visit goes on with what the visit knows; an ordinary project stays as it is.
-- **An incomplete record is never treated as a clean one.** If the newest revision is damaged, the revisions before it are searched. The project opens for viewing, is marked `ledgerIncomplete` for good, reports "unknown" in place of "unused", and runs no final test. The same happens if this visit knows another history of the worksheet that cannot be joined.
+- **An incomplete record is never treated as a clean one.** If the newest revision is damaged, the revisions before it are searched. The project opens for viewing, is marked `ledgerIncomplete` for good, reports "unknown" in place of "unused", and runs no final test. An older ML copy of such a project, opened in the same visit by name, from a file or from the cloud, is marked too, even if no entry of the record is left. The same happens if this visit knows another history of the worksheet that cannot be joined.
 
 ### What the record cannot do
 
