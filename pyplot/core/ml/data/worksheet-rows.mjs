@@ -29,12 +29,23 @@ export async function chooseRows({dataset,reader,config,rules,checkpoint,onProgr
  const predictors=roles.predictors.map(item=>({...open(item.columnId,item.as==='numeric'?'number':'category'),as:item.as}));
  const problems=new Map(),reject=(key,row,say)=>{const item=problems.get(key);if(item)item.count++;else problems.set(key,{count:1,row,say});return 0;};
  const name=item=>`"${item.column.name}"`;
+ /**
+  * The worksheet can say that empty text or spaces are real text. A category needs a name that a person can see, so this is refused here.
+  * It is never counted as missing, because the worksheet says that it is not.
+  */
+ const unnamed=(item,cell,row)=>{
+  if(cell.state!==CELL.value||typeof cell.value!=='string'||cell.value.trim())return false;
+  const empty=cell.value==='',setting=empty?'Empty text is missing':'Whitespace-only text is missing';
+  reject((empty?'empty-':'spaces-')+item.column.id,row,count=>`${name(item)} is used as a category and has ${plural(count,'value')} of ${empty?'empty text':'only spaces'}. The validation settings of the worksheet count ${count===1?'it':'them'} as real text, but a category needs a visible name. Turn on "${setting}" there, or enter a name`);
+  return true;
+ };
  /** The reason number for one row, or 0 when it can be used. A rejected row also counts as 0, because the whole read will be refused. */
  const judge=row=>{
   if(reader.hidden(row))return 1;
   const aim=target.read(row).state;
   if(aim===CELL.below||aim===CELL.above)return policies.censored==='exclude-row'?8:reject('target-limit',row,count=>`${name(target)} is the target and has ${plural(count,'value')} below or above a detection limit. A target must be measured. Choose to leave those rows out`);
   if(aim!==CELL.value)return policies.missingTarget==='exclude'?aim===CELL.missing?2:3:reject('target',row,count=>`${name(target)} is the target and has ${plural(count,'row')} without a usable value`);
+  if(task==='classification'&&unnamed(target,target.read(row),row))return 0;
   for(const [item,reason] of [[group,4],[time,5],[weight,6]]){
    if(!item)continue;
    const {state,value}=item.read(row),bad=item===weight&&(state!==CELL.missing&&(state!==CELL.value||value<0));
@@ -42,7 +53,8 @@ export async function chooseRows({dataset,reader,config,rules,checkpoint,onProgr
   }
   let limits=false;
   for(const item of predictors){
-   const {state}=item.read(row);
+   const cell=item.read(row),{state}=cell;
+   if(item.as==='category')unnamed(item,cell,row);
    if(state===CELL.below||state===CELL.above){
     if(policies.censored==='exclude-row')limits=true;
     // "Use the limit" is about amounts. A category has no place for one, so this is refused here and not found out later.

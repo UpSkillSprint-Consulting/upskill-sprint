@@ -6,7 +6,6 @@ import {CELL} from '../contracts/projection.mjs';
 
 export const refuseData=(code,message)=>{throw new DataError(code,message);};
 const DAY=86400000,NUMBERS=['number','integer'],NAMES=['text','boolean',...NUMBERS];
-const blank=value=>typeof value==='string'&&!value.trim();
 /** What each use of a column accepts. */
 const TYPES={number:NUMBERS,category:NAMES,group:NAMES,time:['date','datetime'],key:[...NAMES,'date','time','datetime','duration']};
 const SAYS={number:'numbers',category:'text, numbers or true/false',group:'text, numbers or true/false',time:'dates',key:'a set type'};
@@ -24,7 +23,7 @@ export function columnReader({dataset,reader,columnId,as}){
  const numeric=NUMBERS.includes(column.type),temporal=!NAMES.includes(column.type),give=(state,value)=>{cell.state=state;cell.value=value;return cell;};
  return {column,read(row){
   const raw=reader.value(row,index);
-  if(raw===null||blank(raw))return give(CELL.missing,null);
+  // Only the validator decides what is blank. Whether empty text or spaces count as missing is a setting of the worksheet.
   const result=validate(raw);
   if(result.state==='missing')return give(CELL.missing,null);
   // A limit stays a limit in every kind of column. It never becomes an amount or the name of a category.

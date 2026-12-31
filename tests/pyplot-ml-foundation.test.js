@@ -355,3 +355,62 @@ test('ML06-P1-06: impossible counts of repeated rows are refused, and real ones 
  // Rows that were left out for another reason were never looked at, so they cannot be repeats.
  const {made:{projection:report}}=await prepare('report');assert.throws(()=>readMLProjection({...report,sourceRowCount:60,excluded:[{reason:'missing-target',count:27}],repeats:{sets:2,rows:40,removed:0}}),/more repeated rows than rows/);
 });
+
+// ML06-P1-07, from the second audit, at commit 99e94010. PyPlot's own validator is the judge in every one of these tests.
+const BLANKS=[{blankIsMissing:true,whitespaceIsMissing:false},{blankIsMissing:true,whitespaceIsMissing:true},{blankIsMissing:false,whitespaceIsMissing:false},{blankIsMissing:false,whitespaceIsMissing:true}],SETTING={'':'Empty text is missing','  ':'Whitespace-only text is missing','\t':'Whitespace-only text is missing'};
+const judged=async(type,policy,value)=>{const {createObservationValidator}=await load(CORE+'validation-values.mjs'),{normalizeValidationPolicy}=await load(CORE+'validation-policy.mjs');return createObservationValidator({type},normalizeValidationPolicy(policy))(value).state;};
+test('ML06-P1-07: the first settings are the ones that a worksheet starts with',async()=>{
+ const {normalizeValidationPolicy}=await load(CORE+'validation-policy.mjs'),{blankIsMissing,whitespaceIsMissing}=normalizeValidationPolicy();assert.deepEqual({blankIsMissing,whitespaceIsMissing},BLANKS[0]);
+ assert.deepEqual([await judged('number',{},'  '),await judged('number',{},''),await judged('text',{},'  '),await judged('text',{blankIsMissing:false},'')],['invalid','missing','valid','valid']);
+});
+test('ML06-P1-07: a number column with empty text or spaces follows the settings of the worksheet, for predictors, targets and weights',async()=>{
+ for(const policy of [undefined,...BLANKS])for(const type of ['number','integer'])for(const value of ['','  ','\t',null]){
+  const state=await judged(type,policy??{},value),columns=['x','y','w'].map(name=>({name,type,...(policy?{validationPolicy:policy}:{})})),open=(column,policies={})=>openSmall(columns,Array.from({length:30},(_,row)=>['x','y','w'].map(name=>name===column&&row===4?value:row%7+1)),{weight:'w',policies}),label=JSON.stringify([policy,type,value,state]);
+  assert.ok(['missing','invalid'].includes(state),label);
+  const strict=await open('x');
+  if(state==='invalid')for(const action of ['check','prepare'])await assert.rejects(strict.ml(action),{code:'ML_DATA_REJECTED',message:/"x" has 1 value that cannot be read.*row 5/},label);
+  const world=state==='invalid'?await open('x',{invalidPredictor:'treat-as-blank'}):strict,made=await world.ml('prepare'),x=by(made,world.id.x);
+  assert.equal(x.flags[4],world.CELL[state],label);assert.ok(Number.isNaN(x.values[4]),label);
+  const training=made.report.training[0],trained=[...made.split.holdout.train].includes(4)?1:0;assert.deepEqual([training.missing,training.invalid],state==='invalid'?[0,trained]:[trained,0],label);
+  assert.deepEqual(counts((await (await open('y')).ml('check')).excluded),{[state+'-target']:1},label);assert.deepEqual(counts((await (await open('w')).ml('check')).excluded),{[state+'-weight']:1},label);
+ }
+});
+test('ML06-P1-07: in a text column, spaces and empty text are missing only if the worksheet says so, and real text without a name is refused early',async()=>{
+ const classes=row=>row%2?'a':'b';
+ for(const policy of [undefined,...BLANKS])for(const value of ['','  ','\t',null]){
+  const state=await judged('text',policy??{},value),text={type:'text',...(policy?{validationPolicy:policy}:{})},label=JSON.stringify([policy,value,state]);
+  const predictor=()=>openSmall([{name:'x',...text},{name:'y',type:'number'}],Array.from({length:30},(_,row)=>[row===4||row===9?value:classes(row),row]),{predictors:[['x','category']]});
+  const target=(policies={})=>openSmall([{name:'x',type:'number'},{name:'y',...text}],Array.from({length:30},(_,row)=>[row,row===4||row===9?value:classes(row)]),{task:'classification',policies});
+  if(state==='missing'){
+   const world=await predictor(),made=await world.ml('prepare'),x=by(made,world.id.x);assert.deepEqual([x.flags[4],x.codes[4],x.levels],[world.CELL.missing,0,['a','b']],label);assert.deepEqual(counts((await (await target()).ml('check')).excluded),{'missing-target':2},label);
+   await assert.rejects((await target({missingTarget:'reject'})).ml('check'),/"y" is the target and has 2 rows without a usable value/,label);continue;
+  }
+  assert.equal(state,'valid',label);
+  // Not missing, so it may be left out by no policy. The message names the setting as the worksheet shows it.
+  for(const [name,open] of [['x',predictor],['y',target]])for(const action of ['check','prepare'])await assert.rejects((await open()).ml(action),error=>error.code==='ML_DATA_REJECTED'&&error.message.startsWith(`"${name}" is used as a category and has 2 values of ${value===''?'empty text':'only spaces'}.`)&&error.message.includes(`Turn on "${SETTING[value]}" there, or enter a name. The first is in row 5`)||assert.fail(label+' '+error.message));
+ }
+ const page=await read('pyplot/index.html');for(const setting of new Set(Object.values(SETTING)))assert.ok(page.includes(setting),'The worksheet shows this setting');
+});
+test('ML06-P1-07: names with spaces around them stay as they are, and a true/false column follows the validator',async()=>{
+ const world=await openSmall([{name:'x',type:'text'},{name:'y',type:'number'}],Array.from({length:30},(_,row)=>[[' a','a','a '][row%3],row]),{predictors:[['x','category']]});assert.deepEqual(by(await world.ml('prepare'),world.id.x).levels,[' a','a','a ']);
+ for(const policy of BLANKS)for(const value of ['','  ']){
+  const state=await judged('boolean',policy,value),flags=await openSmall([{name:'x',type:'boolean',validationPolicy:policy},{name:'y',type:'number'}],Array.from({length:30},(_,row)=>[row===4?value:row%2===0,row]),{predictors:[['x','category']],policies:{invalidPredictor:'treat-as-blank'}}),made=await flags.ml('prepare');
+  assert.equal(by(made,flags.id.x).flags[4],flags.CELL[state]);
+ }
+});
+test('ML06-P1-07: as a key, missing text repeats only if asked, real text always repeats itself, and unreadable cells never do',async()=>{
+ for(const type of ['text','number'])for(const policy of [undefined,...BLANKS])for(const value of ['','  '])for(const blanks of ['differ','match']){
+  const state=await judged(type,policy??{},value),key=row=>row<30?(type==='text'?'k'+row:row):value,world=await openSmall([{name:'key',type,...(policy?{validationPolicy:policy}:{})},...XY],Array.from({length:32},(_,row)=>[key(row),row,row]),{identifiers:['key'],rules:duplicates('report',['key'],{blanks})});
+  const repeats=state==='valid'||state==='missing'&&blanks==='match';assert.deepEqual((await world.ml('check')).repeats,repeats?{sets:1,rows:2,removed:0,examples:[[31,32]]}:{sets:0,rows:0,removed:0,examples:[]},JSON.stringify([type,policy,value,blanks,state]));
+ }
+ // Empty text and spaces are two different texts, and a missing cell is neither.
+ const mixed=await openSmall([{name:'key',type:'text',validationPolicy:BLANKS[2]},...XY],[...Array.from({length:30},(_,row)=>['k'+row,row,row]),['',1,1],['  ',2,2],[null,3,3]],{identifiers:['key'],rules:duplicates('report',['key'],{blanks:'match'})});assert.equal((await mixed.ml('check')).repeats.sets,0);
+});
+test('ML06-P1-07: a group follows the settings too, and settings of the whole worksheet count when a column has none',async()=>{
+ for(const policy of BLANKS)for(const value of ['','  ']){
+  const state=await judged('text',policy,value),world=await openSmall([{name:'heat',type:'text',validationPolicy:policy},...XY],Array.from({length:40},(_,row)=>[row<4?value:'H'+(row>>2),row,row]),{group:'heat'}),made=await world.ml('prepare');
+  assert.deepEqual(counts(made.projection.excluded),state==='missing'?{'missing-group':4}:{});if(state==='valid'){const side=new Set(made.split.holdout.test);assert.equal(new Set([0,1,2,3].map(row=>side.has(row))).size,1,'It is one real group, so it stays together');}
+ }
+ const lib=await all(),ask=lib.createWorkerService(),sheet=ask('register',{input:{name:'s',source:{kind:'manual'},validationPolicy:{whitespaceIsMissing:true},columns:[{name:'x',type:'text'},{name:'y',type:'number'}],rows:Array.from({length:30},(_,row)=>[row===4?'  ':'k'+row%3,row])}}),base=await openSmall(XY,plain(30));
+ const config={...base.config,source:{datasetId:sheet.id,version:1},roles:{...base.config.roles,target:sheet.columns[1].id,predictors:[{columnId:sheet.columns[0].id,as:'category'}]}},made=await ask('mlData',{action:'prepare',config});assert.equal(made.projection.columns.find(column=>column.type==='category').flags[4],lib.CELL.missing);
+});
