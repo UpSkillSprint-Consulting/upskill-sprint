@@ -1,4 +1,4 @@
-name: ML04-08 isolated verified Blob proof of concept
+name: ML04-08 isolated pinned Pyodide proof of concept
 
 on:
   push:
@@ -13,7 +13,7 @@ permissions:
 jobs:
   proof:
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 15
     container:
       image: mcr.microsoft.com/playwright:v1.58.2-noble@sha256:6446946a1d9fd62d9ae501312a2d76a43ee688542b21622056a372959b65d63d
       options: --ipc=host
@@ -24,22 +24,30 @@ jobs:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
-          sparse-checkout: .github/experiments/ml04-08-blob
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /.github/experiments/ml04-08-blob/
+            /pyplot/core/ml/runtime/
+            /pyplot/core/ml/contracts/
+            /pyplot/core/data-error.mjs
+            /pyplot/core/sha256.mjs
+            /scripts/build-pyplot-ml-runtime.mjs
+            /netlify.toml
       - uses: actions/setup-node@v5
         with:
           node-version: '22'
-      - name: Local integrity controls
-        run: node ML04-08_Blob_POC.mjs --self-test
+      - name: Reuse pinned production runtime builder
+        run: node ../../../scripts/build-pyplot-ml-runtime.mjs --out "$RUNNER_TEMP/ml04-08-pinned-site"
       - name: Install pinned browser driver only
         run: npm install --ignore-scripts --no-audit --no-fund --package-lock=false
-      - name: Three real browser engines (CSP enforced)
+      - name: Three real engines and pinned runtime (CSP enforced)
         env:
-          HOME: /root # Match the browser process UID inside the pinned Playwright container.
-        run: node run.mjs
+          HOME: /root
+        run: node run-actual.mjs "$RUNNER_TEMP/ml04-08-pinned-site"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: ml04-08-blob-poc-browser-results
-          path: .github/experiments/ml04-08-blob/results.json
+          name: ml04-08-pinned-pyodide-browser-results
+          path: .github/experiments/ml04-08-blob/results-pyodide.json
           if-no-files-found: warn
           retention-days: 7
