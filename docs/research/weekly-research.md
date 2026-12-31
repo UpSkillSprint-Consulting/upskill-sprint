@@ -127,7 +127,35 @@ status: Proposed
 GPT deadline: Thursday 2026-12-31.
 
 ### GPT picks
-_GPT adds up to 3 picks here by Thursday 2026-12-31._
+
+#### Spot which sensor history matters
+```yaml
+pick_id: 2027-01-01-gpt-select-sensor-history
+contributor: GPT
+ticker_text: "Spot which sensor history matters"
+link: https://doi.org/10.1002/qre.70532
+link_type: doi
+published: 2026-12-25
+venue: "Quality and Reliability Engineering International"
+peer_reviewed: yes
+data: simulated
+sample_size: "Three first-order scenarios with 1,000 realizations per case; Tennessee Eastman simulator example with 960 observations and 52 variables"
+evidence: Medium
+evidence_why: "The peer-reviewed paper compares lag recovery across repeated simulations and demonstrates descriptive modeling on a standard process simulator."
+limitations: "No measured plant validation or production alarm test; evidence emphasizes first-order dynamics; lag importance thresholds depend on regime and must be frozen before forward testing."
+readiness: Worth piloting
+topic: spc-charts
+what_it_is: "The method chooses which sensors need earlier readings and how far back to look. It combines those readings using sparse PCA so engineers can see which inputs matter most."
+plant_problem: "Lagging every sensor makes a process model crowded and harder to interpret."
+excel: "Build past-only lag columns and use CORREL for a first screen."
+minitab: "Stat > Multivariate > Principal Components on a prepared lag worksheet for a conventional comparison"
+python: "pandas, NumPy, scikit-learn SparsePCA"
+steel_pipe: "Compare rolling force, speed and temperature histories within a stable product campaign."
+exam: [CSSBB, CQE]
+exam_topic: "Autocorrelation and multivariate process monitoring"
+lesson_idea: yes
+status: Proposed
+```
 
 ### Claude picks
 _Claude adds these in the Friday run._
