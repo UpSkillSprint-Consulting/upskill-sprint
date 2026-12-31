@@ -51,7 +51,8 @@ const actions={
  localRemove:['id','expectedRevision','confirmed'],localRestore:['id','revision','confirmed'],
  capture:['configuration','mode','datasetIds','confirmed','compatible'],inspectPortable:['blob'],importPortable:['blob','confirmed'],new:['confirmed'],
  localRead:['id','revision','confirmed'],localCopy:['name','requestId','blob','confirmed'],cloudRestore:['blob','restoreId','confirmed'],
- cloudPendingRead:['confirmed'],cloudPendingWrite:['entry','replaceTransactionId','confirmed'],cloudPendingClear:['transactionId','confirmed']
+ cloudPendingRead:['confirmed'],cloudPendingWrite:['entry','replaceTransactionId','confirmed'],cloudPendingClear:['transactionId','confirmed'],
+ finalTestRecord:['ledger','ledgerIncomplete']
 };
 const localMethods={localEnable:'enable',localList:'list',localHistory:'history',localEstimate:'estimate',
  localRename:'rename',localDuplicate:'duplicate',localRemove:'remove'};
@@ -202,9 +203,14 @@ export function createWorkspacePersistence({registry,stage,replace,owner,portabl
   held.seen=held.seen.filter(item=>{const joined=addition.merge(record,item);if(joined)record=joined;return !joined;});
   held.seen.push(record);
  }
+ /** The given record with everything that this visit knows about the worksheets of the open project. */
+ const withKnown=(addition,record)=>addition.continueRecord(record,{later:null,damaged:false,seen:known().seen,gaps:known().gaps,datasetIds:new Set(registry().list().map(({id})=>id))});
+ // A final test is written down by a save before anything is scored, so a save that is refused here also stops the test. This holds for an
+ // ordinary project that becomes an ML project too, whatever its page knows or says.
  function checkRecord(configuration){
-  const addition=resultAddition(),open=addition&&known().open;
-  if(open&&!addition.covers(addition.recordOf(configuration),open))
+  const addition=resultAddition();if(!addition)return;
+  const {open,seen}=known(),next=addition.recordOf(configuration);
+  if(!addition.allows(next,{open,seen,whole:next.ml?withKnown(addition,next):next}))
    fail('FINAL_TEST_RECORD_LOST','This save would lose the record that held-back rows were already used. Open the project again before saving.');
  }
  /** `later` holds the records in newer revisions of the same project, or null for a file. `damaged`: a newer revision could not be read. */
@@ -302,6 +308,14 @@ export function createWorkspacePersistence({registry,stage,replace,owner,portabl
    return result;
   }
   switch(action){
+   case 'finalTestRecord':{
+    // For a page that is about to add ML results: its own record goes in, and the record that a save needs comes out. Nothing is changed.
+    const addition=resultAddition();
+    if(!addition)fail('INVALID_WORKSPACE_REQUEST','Choose a supported workspace action');
+    verifiedOwner();
+    const {ledger,incomplete}=withKnown(addition,addition.recordFrom(args));
+    return {ledger,incomplete};
+   }
    case 'recoveryState':
     return {replacement:lastReplacement,consent:(await adapter().estimate()).consent};
    case 'new':{

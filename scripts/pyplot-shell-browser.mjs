@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {checkMLStudio} from './pyplot-fixtures/ml-manifest.mjs';
 import {checkDoeMixture} from './pyplot-fixtures/doe-mixture-browser.mjs';
 import {checkDoeOptimal} from './pyplot-fixtures/doe-optimal-browser.mjs';
 import {checkDoeOptimizer} from './pyplot-fixtures/doe-optimizer-browser.mjs';
@@ -104,6 +105,7 @@ const featureChecks=[
   {flag:'PYPLOT_DOE_TAGUCHI_ONLY',message:'DOE Taguchi design, dynamic fits, confirmation, and save/reopen',run:checkDoeTaguchi},
   {flag:'PYPLOT_DOE_OPTIMAL_ONLY',message:'DOE optimal design selection, exchange, audit, augmentation, and save/reopen',run:checkDoeOptimal},
   {flag:'PYPLOT_DOE_OPTIMIZER_ONLY',message:'DOE response optimization, sensitivity, confirmation, exports and save/reopen',run:checkDoeOptimizer},
+  {flag:'PYPLOT_ML_ONLY',message:'ML Studio switched off, saved ML results with charts, order, themes and restore, and the checks of its slices',run:checkMLStudio},
   // The Bar Chart group already runs these two.
   {flag:'PYPLOT_PARETO_ONLY',onlyWhenNamed:true,message:'Pareto Chart setup, styling, row lookup and docked editing',run:checkPareto},
   {flag:'PYPLOT_SPATIAL_ONLY',onlyWhenNamed:true,message:'Scatter & Bubble linked views, row lookup, settings and CSV',

@@ -160,6 +160,17 @@ function isAnalysis({kind,request}){
     kind===SCATTERPLOT&&!options?.fusion&&Boolean(options?.regression||options?.quantileRegression);
 }
 
+let addedView=null;
+/**
+ * Adds the view of the one result kind that this release does not know by itself (see addResultKind). Nothing in the live site calls it.
+ * `create` gets {document, host, authorize, getOwner, themeStore, changed, sync, others} and returns {kind, label, documents, open, addTo, remove,
+ * restore, keep, rename, show, hide, recolor, format}. The added view owns its results: this workspace lists, opens, removes and saves them through it.
+ */
+export function addResultView(create){
+  if(addedView)throw new Error('A result view was already added');
+  addedView=create;
+}
+
 export function createResultWorkspaceView({document,api,root,tabHost,removedHosts,navigator,graphNavigator=navigator,showResultCounts=()=>{},linkWorksheetColor=()=>{},filterNavigator=()=>{},reveal,focusFallback=()=>{},changed,editProfile,preparePlotEdit,renderProfile,getOwner,authorize,jumpToWorksheetRow}){
   const documents=new Map(),latest=new Map(),datasetNames=new Map(),filters=new Map(),pending=new Map(),cached=new Map();
   const legendMetadata=new WeakMap();
@@ -202,6 +213,7 @@ export function createResultWorkspaceView({document,api,root,tabHost,removedHost
   });
   const inspect=button('Graph Options',()=>{
     if(documents.get(active)?.kind===PROBABILITY_DISTRIBUTIONS){probabilityView?.format();return;}
+    if(isAdded(documents.get(active))){added.format();return;}
     if(analysisEditor){
       closeAnalysisEditor({showInspector:true});
       if(isQuantileModel())quantileDashboard?.edit();
@@ -277,6 +289,7 @@ export function createResultWorkspaceView({document,api,root,tabHost,removedHost
     if(!ready||!result)return;
     const name=document.defaultView.prompt('Result name',result.title)?.trim().replace(/[\r\n\t]/g,' ').slice(0,120);
     if(!name||name===result.title)return;
+    if(isAdded(result))added.rename(result.id,name);
     result.title=name;
     changed();render();
   });
@@ -478,6 +491,7 @@ export function createResultWorkspaceView({document,api,root,tabHost,removedHost
   main.append(raincloudResults.root,sizing.viewport,diagnosticsHost,body);
   const probabilityHost=el('section');probabilityHost.hidden=true;probabilityHost.setAttribute('aria-label','Saved Probability Distributions');
   main.append(probabilityHost);
+  const addedHost=el('section');
   let probabilityView,probabilityKey=null,probabilityRequest=null,probabilityTicket=0,capturingProbability=false;
   function dismissProbability(flush=false){
     if(probabilityKey!==null){
@@ -1051,6 +1065,18 @@ export function createResultWorkspaceView({document,api,root,tabHost,removedHost
     if(active){loadForm(documents.get(active),false);renderChart();}
   },onReturn:()=>edit.focus()});
   const themeStore=createSavedThemeStore(()=>document.defaultView.indexedDB.open('pyplot-saved-themes',1));
+  const added=addedView?.({document,host:addedHost,authorize,getOwner,themeStore,changed,sync:syncAdded,
+    others:()=>[...documents.values()].filter(result=>!isAdded(result)).length})??null;
+  function isAdded(result){return added!==null&&result?.kind===added.kind;}
+  // Takes over the list of added results after one was made, evaluated or dropped.
+  function syncAdded(selected){
+    const next=new Map(added.documents().map(result=>[result.id,result]));
+    for(const [key,result] of documents)if(isAdded(result)&&!next.has(key)){
+      documents.delete(key);open=open.filter(id=>id!==key);if(active===key)active=open.at(-1)??null;
+    }
+    for(const [key,result] of next)documents.set(key,result);
+    render();if(selected)select(selected);
+  }
   let customThemes=new Map(),loadedGraph;
   async function loadThemes(){
     const ticket=++themeTicket,owner=getOwner();
@@ -1775,6 +1801,7 @@ export function createResultWorkspaceView({document,api,root,tabHost,removedHost
     probabilityView?.recolor();
     quantileDashboard?.recolor();
     if(!active||!visible||documents.get(active)?.kind===PROBABILITY_DISTRIBUTIONS)return;
+    if(isAdded(documents.get(active))){added.recolor();return;}
     displayedGraph=null;
     // The quantile dashboard recolors itself, and rebuilding it would drop unsaved choices.
     if(documents.get(active).kind!==QUANTILE_MODEL)displayedTable=null;
@@ -2292,11 +2319,22 @@ export function createResultWorkspaceView({document,api,root,tabHost,removedHost
     editor.hidden=fullEditor.hidden=false;
   }
 
+  // For a result that draws itself: empties and hides everything that belongs to the charts and tables of the other kinds.
+  function clearCharts(){
+    chart.clear();groupPanels.clear();diagnostics.clear();raincloudResults.load(null);
+    sizing.load(null);axisEditor.load(null,[]);sizing.viewport.hidden=true;body.hidden=true;
+    clearQuantileDashboard();body.replaceChildren();displayedTable=displayedSummaryId=displayedData=displayedGraph=displayedGroupView=null;
+    inspector.hidden=true;summaryToggle.hidden=true;exportMenu.hidden=true;maximize.hidden=!main.requestFullscreen;
+    maximizeAction.hidden=maximize.hidden;resetSize.hidden=true;inspect.hidden=false;formatAction.hidden=false;
+    groupControls.show([],null,false);
+  }
   function renderBody(){
     editInference.hidden=editValidation.hidden=documents.get(active)?.kind!==QUANTILE_MODEL||!preparePlotEdit;
     editScenarios.hidden=documents.get(active)?.kind!==QUANTILE_MODEL||!cached.get(active);
     openQuantileDashboard.hidden=editScenarios.hidden;
+    edit.hidden=duplicate.hidden=isAdded(documents.get(active));
     panel.hidden=!active||!visible;
+    if(panel.hidden||!isAdded(documents.get(active))){added?.hide();addedHost.remove();}
     if(panel.hidden){
       dismissProbability(true);
       if(analysisEditor){cancelGraphEdit();exitAnalysisEditor(false);}
@@ -2314,12 +2352,7 @@ export function createResultWorkspaceView({document,api,root,tabHost,removedHost
     if(result.kind===PROBABILITY_DISTRIBUTIONS){
       const source=resultSource(result);
       if(!probabilityHost.hidden&&probabilityKey!==result.id)dismissProbability(true);
-      chart.clear();groupPanels.clear();diagnostics.clear();raincloudResults.load(null);
-      sizing.load(null);axisEditor.load(null,[]);sizing.viewport.hidden=true;body.hidden=true;
-      clearQuantileDashboard();body.replaceChildren();displayedTable=displayedSummaryId=displayedData=displayedGraph=displayedGroupView=null;
-      inspector.hidden=true;summaryToggle.hidden=true;exportMenu.hidden=true;maximize.hidden=!main.requestFullscreen;
-      maximizeAction.hidden=maximize.hidden;resetSize.hidden=true;inspect.hidden=false;formatAction.hidden=false;
-      groupControls.show([],null,false);
+      clearCharts();
       heading.textContent=result.title;provenance.title='';provenance.textContent='Probability Distributions'+(source.datasetId?' · From '+(datasetNames.get(source.datasetId)??'the worksheet'):' · Theoretical distribution');
       panel.setAttribute('aria-labelledby','pp-result-tab-'+active);
       policyLabel.hidden=!source.datasetId;policy.value=result.policy;
@@ -2328,6 +2361,17 @@ export function createResultWorkspaceView({document,api,root,tabHost,removedHost
       if(stale(result))status.textContent='The worksheet changed after this result was made. To update it, choose More result actions, then Refresh from current data.';
       if(!probabilityHost.isConnected)main.append(probabilityHost);
       probabilityHost.hidden=false;openProbability(result);
+      return;
+    }
+    if(isAdded(result)){
+      const source=resultSource(result),name=datasetNames.get(source.datasetId)??'the worksheet';
+      dismissProbability(true);clearCharts();
+      copyResults.hidden=policyLabel.hidden=refresh.hidden=retry.hidden=true;
+      heading.textContent=result.title;provenance.title='Worksheet version '+source.version;provenance.textContent=added.label+' · From '+name;
+      panel.setAttribute('aria-labelledby','pp-result-tab-'+active);
+      status.textContent=stale(result)?'The worksheet changed after this result was made. The result is frozen and still describes version '+source.version+'.':'';
+      if(!addedHost.isConnected)main.append(addedHost);
+      added.show(result.id);
       return;
     }
     dismissProbability(true);sizing.viewport.hidden=false;policyLabel.hidden=result.kind===OPTIMIZER;refresh.hidden=result.kind===OPTIMIZER;
@@ -2431,7 +2475,7 @@ export function createResultWorkspaceView({document,api,root,tabHost,removedHost
       const nav=button(fullTitle(result),()=>select(result.id));nav.dataset.result=result.id;
       if(datasetId)linkWorksheetColor(datasetId,nav);
       if(active===result.id)nav.setAttribute('aria-current','true');
-      const analysis=isAnalysis(result);
+      const analysis=isAdded(result)||isAnalysis(result);
       const discard=button('×',()=>removeResult(result.id));
       discard.className='pp-result-remove';discard.dataset.remove=result.id;
       discard.setAttribute('aria-label','Remove '+fullTitle(result));
@@ -2509,6 +2553,7 @@ export function createResultWorkspaceView({document,api,root,tabHost,removedHost
     const {result,data,index,tab}=entry;
     if(!ready)return 'The project is not open.';
     if(documents.size>=MAX_RESULTS)return 'A project holds up to '+MAX_RESULTS+' results. Remove one before you restore another.';
+    if(isAdded(result)){const answer=added.restore(result.id);if(answer!==true)return answer;}
     const saved=[...documents];saved.splice(index,0,[result.id,result]);
     documents.clear();for(const [id,item] of saved)documents.set(id,item);
     if(data)cached.set(result.id,data);
@@ -2520,6 +2565,7 @@ export function createResultWorkspaceView({document,api,root,tabHost,removedHost
   function removeResult(key){
     const result=documents.get(key);
     if(!ready||!result)return;
+    if(isAdded(result)){const answer=added.remove(key);if(answer!==true){status.textContent=answer;return;}}
     const difference=repeats().get(key);
     const entry={title:result.title+(difference?' · '+difference.label:''),result,data:cached.get(key),index:[...documents.keys()].indexOf(key),tab:open.indexOf(key)};
     const names=()=>[...new Set([navigator,graphNavigator])].flatMap(host=>[...host.querySelectorAll('[data-result]')]);
@@ -2556,7 +2602,7 @@ export function createResultWorkspaceView({document,api,root,tabHost,removedHost
   }
   async function refreshResult(key,useLatest){
     const result=documents.get(key);
-    if(!ready||!result||pending.has(key)||active===key&&(graphEdit||analysisEditor?.plotSetup&&useLatest))return;
+    if(!ready||!result||isAdded(result)||pending.has(key)||active===key&&(graphEdit||analysisEditor?.plotSetup&&useLatest))return;
     const source=resultSource(result),version=useLatest?latest.get(source.datasetId):source.version;
     if(result.kind===PROBABILITY_DISTRIBUTIONS){
       if(active!==key)return;
@@ -2621,7 +2667,7 @@ export function createResultWorkspaceView({document,api,root,tabHost,removedHost
     hover.suspend();hover.load(false,null,undefined);
     clearExport();
     for(const key of pending.keys())cancel(key);
-    dismissProbability();removed.clear();documents.clear();cached.clear();latest.clear();datasetNames.clear();open=[];active=null;inspector.hidden=true;loadedGraph=null;themeTicket++;
+    dismissProbability();added?.open(null);removed.clear();documents.clear();cached.clear();latest.clear();datasetNames.clear();open=[];active=null;inspector.hidden=true;loadedGraph=null;themeTicket++;
     keepInspector.checked=false;restoreInspector=false;
     quantileTemplates=[];
     resize.value='272';layout.style.removeProperty('--pp-result-inspector-width');
@@ -2644,6 +2690,7 @@ export function createResultWorkspaceView({document,api,root,tabHost,removedHost
           changed();
         }
       }
+      if(workspace)added?.keep([...latest.keys()]);
       if(workspace)removed.keep(({result})=>!resultSource(result).datasetId||latest.has(resultSource(result).datasetId));
       if(active&&(!cached.has(active)||pendingGroupPanels(documents.get(active),cached.get(active)))&&
          latest.has(resultSource(documents.get(active)).datasetId))void refreshResult(active,false);
@@ -2789,8 +2836,9 @@ export function createResultWorkspaceView({document,api,root,tabHost,removedHost
       if(saved.some(item=>item.kind===TAGUCHI))schemaVersion=TAGUCHI_WORKSPACE_VERSION;
       if(saved.some(item=>item.kind===OPTIMAL))schemaVersion=OPTIMAL_WORKSPACE_VERSION;
       if(saved.some(item=>item.kind===OPTIMIZER))schemaVersion=OPTIMIZER_WORKSPACE_VERSION;
-      return structuredClone({schemaVersion,layout:{...layout,inspector:Number(resize.value),
+      const captured=structuredClone({schemaVersion,layout:{...layout,inspector:Number(resize.value),
         ...(keepInspector.checked?{openInspector:true}:{}),...(quantileTemplates.length?{quantileTemplates}:{})},documents:saved,open,active});
+      return added?added.addTo(captured):captured;
     },
     restore(saved){
       resetWorkspace();
@@ -2799,6 +2847,8 @@ export function createResultWorkspaceView({document,api,root,tabHost,removedHost
         documents.set(restored.id,restored);
         if(restored.kind===REFERENCE_HISTOGRAM)cached.set(restored.id,restored.snapshot);
       }
+      added?.open(saved);
+      for(const result of added?.documents()??[])documents.set(result.id,result);
       open=[...(saved?.open??[])];
       active=saved?.active??null;
       quantileTemplates=saved?.layout?.quantileTemplates??[];
