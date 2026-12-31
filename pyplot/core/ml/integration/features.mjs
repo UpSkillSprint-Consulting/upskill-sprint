@@ -4,7 +4,7 @@ import {contract,header,id,integer,list,nullable,oneOf,record,refuse,text} from 
 import {checkCapabilities,readMLCapabilities,settingProblem} from '../contracts/capabilities.mjs';
 import {LANES,readMLConfig,SPLIT_METHODS,stepsOf,TASKS} from '../contracts/config.mjs';
 import {MAX_CHARTS} from '../persistence/chart-view.mjs';
-import {readChartEntry} from './charts.mjs';
+import {listChart,readChartEntry} from './charts.mjs';
 
 /** In the browser, as a .py file, and as an .ipynb file. Each is proved by itself. */
 export const WAYS=Object.freeze(['browser','script','notebook']);
@@ -114,7 +114,7 @@ export function createFeatures(parts){
    return Object.freeze({mode,browser:browser.problems,local:local.problems,deferred:Object.freeze([...new Set([...browser.deferred,...local.deferred])]),
     run:Object.freeze(mode!=='browser-and-local'?{allowed:false,reason:(browser.problems[0]??local.problems[0]).message}:running?{allowed:true,reason:null}:{allowed:false,reason:'The ML worker is not available right now'})});
   },
-  charts:Object.freeze([...all.charts.values()].map(({entry,modes})=>Object.freeze({entry,modes,build:builders.get(entry.id)}))),
+  charts:Object.freeze([...all.charts.values()].map(({entry,modes})=>listChart(entry,modes,builders.get(entry.id)))),
   presets:Object.freeze([...all.presets.values()]),
   /**
    * The ordinary configuration that a preset stands for, to look at first. The given configuration is not changed, and nothing is trained.

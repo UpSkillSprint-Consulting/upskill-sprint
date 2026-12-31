@@ -175,8 +175,10 @@ test('a wrong chart choice in a project file is refused, and hidden settings can
  await save({...view,appearance:{presetId:'projector-dark'}});
 });
 test('a broken chart says so, stops no other, and an unknown value is a gap and never zero',async()=>{
- const {drawChart,readChart,chartFigure,GRAPH}=await all(),chart={kind:'ml-chart',schemaVersion:1,x:{title:'a',type:'number'},y:{title:'b',type:'number'},series:[{name:'s',type:'line',role:'data',x:[1,2,3],y:[1,null,3]}],notes:[]},experiment={config:{task:'regression',pipeline:{model:{method:'ridge'}}},result:{predictions:[],trials:[],state:'partial',finalTest:null}};
- assert.match(drawChart({build(){throw Error('no data');}},experiment).reason,/could not be made: no data/);assert.match(drawChart({build:()=>({...chart,layout:{}})},experiment).reason,/unknown field/);
+ const {drawChart,chartStates,createFeatures,PROBE,readChart,chartFigure,GRAPH}=await all(),chart={kind:'ml-chart',schemaVersion:1,x:{title:'a',type:'number'},y:{title:'b',type:'number'},series:[{name:'s',type:'line',role:'data',x:[1,2,3],y:[1,null,3]}],notes:[]},experiment={config:{task:'regression',pipeline:{model:{method:'ridge'}}},result:{predictions:[],trials:[],state:'partial',finalTest:null}};
+ // Through the feature list, because a chart can no longer be made without its proof (ML06-P3-02).
+ const reasonOf=make=>{const manifest=structuredClone(PROBE.manifest);manifest.charts=[{...manifest.charts[0],entry:{...manifest.charts[0].entry,needs:[]}}];const [state]=chartStates(createFeatures([{manifest,charts:{'probe-agreement':make}}]).charts,experiment);return drawChart(state,experiment).reason;};
+ assert.match(reasonOf(()=>{throw Error('no data');}),/could not be made: no data/);assert.match(reasonOf(()=>({...chart,layout:{}})),/unknown field/);
  const figure=chartFigure(readChart(chart),{title:'T',graph:GRAPH});assert.deepEqual(figure.traces[0].y,[1,null,3]);assert.equal(figure.traces[0].connectgaps,false);assert.match(figure.notes.join(),/1 value could not be worked out/);
  const text=chart.series[0];for(const series of [[],[{...text,x:['1','2','3']}],[{...text,y:[1,2]}],[text,text],[{...text,y:[1,NaN,3]}],[{...text,type:'pie'}]])assert.throws(()=>readChart({...chart,series}));
 });
@@ -217,4 +219,53 @@ test('without the added view PyPlot is unchanged, and nothing on the live page a
  for(const name of files)if(/addResultView|add-result-view/.test(await text('pyplot/'+name)))users.push(name);
  assert.deepEqual(users.sort(),['core/ml/integration/add-result-view.mjs','core/ml/integration/result-view.mjs','core/result-workspace-view.mjs']);
  for(const name of ['charts','chart-picker','chart-look','chart-plot','result-view','features'])assert.doesNotMatch(await text(CORE+`ml/integration/${name}.mjs`),/innerHTML|insertAdjacentHTML|eval\(|new Function|Worker\(|postMessage|runML/);
+});
+// ML06-P3-02 and ML06-P3-03, from the audit of PR #646, at commit 7d0c5194.
+const NO={evidence:null,reason:'Not measured here'},YES={evidence:'test only',reason:null},LOCAL_ONLY={browser:NO,script:YES,notebook:YES},NOWHERE={browser:NO,script:NO,notebook:NO};
+/** The test feature with other proofs for some charts, and a note of every chart that was really made. */
+const changedCharts=({createFeatures,PROBE},modes,charts={})=>{const manifest=structuredClone(PROBE.manifest),built=[];for(const item of manifest.charts)if(modes[item.entry.id])item.modes=modes[item.entry.id];
+ return {built,features:createFeatures([{manifest,charts:Object.fromEntries(Object.entries({...PROBE.charts,...charts}).map(([id,make])=>[id,input=>{built.push(id);return make(input);}]))}])};};
+test('ML06-P3-02: a chart without browser proof is not available, not drawn, and says why',async t=>{
+ const p=await page(t);p.record();const [{experiment}]=p.store.documents,{config,result}=experiment,{built,features}=changedCharts(p,{'probe-residuals':LOCAL_ONLY,'probe-alpha':NOWHERE,'probe-learning':LOCAL_ONLY});
+ const states=p.chartStates(features.charts,{config,result}),of=id=>states.find(item=>item.id===id);
+ assert.deepEqual([of('probe-agreement').status,of('probe-residuals').status,of('probe-alpha').status,of('probe-learning').status],['available','local-only','unavailable','local-only']);
+ // Drawing saved numbers and running a calculation are named apart.
+ assert.match(of('probe-residuals').reason,/Drawing these saved numbers is not proved in the browser: Not measured here/);assert.match(of('probe-learning').reason,/Its own calculation is not proved in the browser/);assert.deepEqual([of('probe-residuals').uses,of('probe-learning').uses],['saved-numbers','calculation']);
+ for(const id of ['probe-residuals','probe-alpha','probe-learning']){const {chart,reason}=p.drawChart(of(id),experiment);assert.equal(chart,null);assert.equal(reason,of(id).reason);}assert.deepEqual(built,[]);
+ for(const choice of ['recommended','all'])assert.ok(p.chosenCharts(states,{choice,charts:[]}).shown.every(item=>item.status==='available'));
+ const chosen=p.chosenCharts(states,{choice:'custom',charts:['probe-residuals','probe-agreement']});assert.deepEqual([chosen.shown.map(item=>item.id),chosen.missing.map(item=>item.id)],[['probe-agreement'],['probe-residuals']]);
+});
+test('ML06-P3-02: a chart cannot be made around the check',async t=>{
+ const p=await page(t);p.record();const [{experiment}]=p.store.documents,{config,result}=experiment,{built,features}=changedCharts(p,{'probe-residuals':LOCAL_ONLY}),states=p.chartStates(features.charts,{config,result}),of=id=>states.find(item=>item.id===id);
+ for(const item of [...features.charts,...states])assert.ok(!Object.values(item).some(value=>typeof value==='function'),'No way to the function that makes it');
+ const local=of('probe-residuals');for(const forged of [{...local,status:'available'},{...of('probe-agreement')},{id:'x',status:'available',build(){built.push('forged');}},features.charts[0],null])assert.equal(p.drawChart(forged,experiment).chart,null);
+ assert.throws(()=>p.chartStates([{entry:features.charts[0].entry,build(){}}],{config,result}),/feature list/);
+ // A state from one result cannot be used for another: the final test chart is refused again for a result without one.
+ const done={...experiment,result:{...result,state:'evaluated',finalTest:{scores:[],reuse:'unused'},predictions:[...result.predictions,{from:'final-test',total:1,rows:[1],actual:[1],predicted:[1]}]}},final=p.chartStates(features.charts,{config,result:done.result}).find(item=>item.id==='probe-final-agreement');
+ assert.equal(final.status,'available');assert.match(p.drawChart(final,experiment).reason,/not shown before it/);assert.deepEqual(built,[]);assert.ok(p.drawChart(final,done).chart);assert.deepEqual(built,['probe-final-agreement']);
+});
+test('ML06-P3-02: a Local only chart stays in the plan and the saved choice, with the reason',async t=>{
+ const p=await page(t),{addChartPicker}=await load(CORE+'ml/integration/chart-picker.mjs'),{features}=changedCharts(p,{'probe-residuals':LOCAL_ONLY,'probe-alpha':NOWHERE}),{config}=p.prepared,plan=p.chartStates(features.charts,{config}),of=id=>plan.find(item=>item.id===id);
+ assert.deepEqual([of('probe-agreement').status,of('probe-residuals').status,of('probe-alpha').status],['planned','planned','unavailable']);assert.match(of('probe-residuals').reason,/Local only.*Not measured here/);assert.equal(of('probe-residuals').mode,'local-only');
+ p.record();const [{experiment}]=p.store.documents;for(const states of [plan,p.chartStates(features.charts,{config,result:experiment.result})]){
+  const host=p.document.body.appendChild(p.document.createElement('div')),given=[],picker=addChartPicker(p.document,host,states,choice=>given.push(choice));picker.show({choice:'recommended',charts:[]});const box=name=>[...host.querySelectorAll('label')].find(node=>node.textContent.trim()===name).querySelector('input');
+  assert.equal(box('Residuals and predictions').disabled,false);assert.match(box('Residuals and predictions').closest('div').textContent,/not proved in the browser: Not measured here/);assert.equal(box('Penalty and score').disabled,true);assert.match(host.textContent,/Not measured here/);
+  if(!box('Residuals and predictions').checked)box('Residuals and predictions').click();else{box('Actual and predicted (folds)').click();}assert.ok(given.at(-1).charts.includes('probe-residuals'));
+ }
+});
+test('ML06-P3-03: a chart that changes what it gets cannot change another chart or the evaluation',async t=>{
+ const p=await page(t),run=p.record();p.controls.connect({session:p.session,save:p.save});await p.controls.finalTest('ml-1',{context:run.context,confirmed:'unused',runId:'final-1',limits});await tick();const [{experiment}]=p.store.documents,before=JSON.stringify(experiment),{config,result}=experiment,tried=[];
+ const attack=input=>{
+  'use strict';
+  for(const [name,change] of Object.entries({predicted:()=>{input.foldPredictions.predicted[0]=-999;},actual:()=>{input.foldPredictions.actual.length=0;},rows:()=>input.foldPredictions.rows.reverse(),trial:()=>{input.trials[0].folds[0].value=0;},setting:()=>{input.trials[0].settings.model.alpha=9;},measure:()=>{input.measure.better='higher';},features:()=>input.features.push('x'),score:()=>{input.finalTest.scores[0].score.value=0;},held:()=>{input.finalTest.predictions.predicted[0]=0;},whole:()=>{input.finalTest=null;}}))try{change();tried.push(name+' changed');}catch(error){tried.push(name+' '+error.name);}
+  return p.PROBE.charts['probe-agreement'](input);};
+ const draw=charts=>{const {features}=changedCharts(p,{},charts),states=p.chartStates(features.charts,{config,result});return Object.fromEntries(states.filter(item=>item.status==='available').map(item=>[item.id,p.drawChart(item,experiment)]));};
+ const honest=draw({});assert.deepEqual(draw({'probe-agreement':attack}),honest);assert.equal(tried.length,10);assert.ok(tried.every(item=>item.endsWith('TypeError')),tried.join());assert.equal(JSON.stringify(experiment),before);
+ assert.deepEqual(p.evaluationOf(experiment),p.evaluationOf(JSON.parse(before)));
+ // What a chart keeps and changes later reaches nothing either.
+ let kept;draw({'probe-agreement':input=>(kept=p.PROBE.charts['probe-agreement'](input))});kept.series[0].y=[];assert.deepEqual(draw({}),honest);
+});
+test('ML06-P3-03: the protected copy is made once for each result, however many charts there are',async t=>{
+ const p=await page(t);p.record();const [{experiment}]=p.store.documents;assert.equal(p.chartInput(experiment),p.chartInput(experiment));assert.notEqual(p.chartInput(experiment),p.chartInput(structuredClone(experiment)));
+ const walk=value=>value===null||typeof value!=='object'||Object.isFrozen(value)&&Object.values(value).every(walk);assert.ok(walk(p.chartInput(experiment)));assert.equal(Object.isFrozen(experiment.result.trials),false);
 });

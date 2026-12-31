@@ -65,6 +65,8 @@ How a worksheet becomes the typed columns and the split that the ML worker takes
 - **The record of final tests outlives its results.** It stays when a result or its worksheet is deleted. A save cannot shorten it. Opening an older revision goes on with the newest record. An older ML copy that is opened in the same visit goes on with what the visit knows; an ordinary project stays as it is.
 - **An incomplete record is never treated as a clean one.** If the newest revision is damaged, the revisions before it are searched. The project opens for viewing, is marked `ledgerIncomplete` for good, reports "unknown" in place of "unused", and runs no final test. An older ML copy of such a project, opened in the same visit by name, from a file or from the cloud, is marked too, even if no entry of the record is left. The same happens if this visit knows another history of the worksheet that cannot be joined.
 
+- **An ordinary project that becomes an ML project gets the record that the visit knows** (`ML06-ORDINARY-HISTORY`). Until ML results are added, it stays exactly as it was. Then the page asks the worksheet worker (`finalTestRecord`), and the status is "unknown" until it answers. The worker does not rely on the page: it refuses a save that leaves out what it knows, or that opens a new final test while a part of the record is lost. That save comes before the scoring, so nothing is scored.
+
 ### What the record cannot do
 
 - **An old exported file.** Opened in a new visit, it starts with the record it was saved with. In the same visit, the longer record is used. An older copy that was saved as its own project before the test, and is opened only in a later visit, is the same case.
@@ -105,6 +107,8 @@ The live page does not show ML results and does not carry them when it saves. Pa
 - **Held-back rows are not shown before the final test.** What a chart gets does not contain them, nor which rows they are.
 - **The evaluation always stays:** the state, the scores, the rows, the split, both identities and every warning, whatever charts are hidden.
 - **Looks are only looks.** The choice, order and theme are saved beside the experiment. They change no recipe, score, hash or record of final tests, and start nothing.
+- **A chart is drawn here only with proof for the browser.** One that is proved only as Python files is "Local only": it stays in the plan and in the saved choice, says why, and is not drawn. The reason tells the drawing of saved numbers from a calculation of the chart's own. The function that makes a chart cannot be reached around this check, and the check is repeated for the exact result that is drawn.
+- **A chart cannot change what it gets.** Each result gives one copy that is frozen all the way down, shared by its charts.
 - **A chart that needs its own calculation is never made by choosing it.** It is listed with its cost. The slice that owns it adds the button.
 - **Themes are PyPlot's own:** the whole theme list and the person's saved themes, for all charts or one. A saved theme is stored whole, so it survives its deletion. Guide lines keep the text colour and a dashed line.
 

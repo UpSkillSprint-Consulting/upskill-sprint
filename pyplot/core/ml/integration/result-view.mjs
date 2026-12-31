@@ -32,13 +32,13 @@ export function evaluationOf({config,data,result},{incomplete=false}={}){
 }
 /**
  * Makes the view that `addResultView` takes. `features` is the one list of charts. `onReady` gets the controls for the rest of ML Studio:
- * {store, connect({session, save}), record(run), finalTest(id, input)}. Until `connect` is called nothing can be trained or scored.
+ * {store, connect({session, save, history}), record(run), finalTest(id, input)}. `history` asks the worksheet worker for `finalTestRecord`. Until `connect` is called nothing can be trained or scored.
  */
 export function createMLResultView({features,onReady=()=>{}}){
  return({document,host,authorize,getOwner,themeStore,changed,sync,others})=>{
   let live=null,worksheets=null,current=null;
   const need=()=>live??refuse('state','ML Studio is not running');
-  const store=createExperimentStore({session:{holdsML:id=>need().session.holdsML(id),finalTestML:input=>need().session.finalTestML(input)},save:()=>need().save()});
+  const store=createExperimentStore({session:{holdsML:id=>need().session.holdsML(id),finalTestML:input=>need().session.finalTestML(input)},save:()=>need().save(),history:record=>need().history?.(record)??{ledger:record.ledger,incomplete:record.ledgerIncomplete}});
   const {add,table,row}=builder(document),documentOf=id=>store.documents.find(item=>item.id===id);
   const attempt=action=>{try{action();return true;}catch(error){return error.message;}};
   function clear(){for(const chart of current?.charts.values()??[])chart.clear();current=null;host.replaceChildren();}
@@ -94,7 +94,11 @@ export function createMLResultView({features,onReady=()=>{}}){
   onReady(Object.freeze({store,
    connect(next){live=next;},
    /** Adds one finished or stopped run and opens it. It takes one of the places for results, however many combinations it tried. */
-   record(run){store.add(run,others());changed();sync(run.id);},
+   record(run){
+    store.add(run,others());changed();sync(run.id);
+    // An ordinary project may hold a worksheet whose held-back rows were used before. If nobody can answer, the status stays "unknown".
+    return store.consult().then(()=>sync(),()=>{});
+   },
    async finalTest(id,input){
     try{return await store.finalTest(id,input);}
     finally{drop();sync();}

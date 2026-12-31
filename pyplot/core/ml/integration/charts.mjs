@@ -44,31 +44,54 @@ export const readChart=contract('ml-chart',{1:(value,at)=>{
  if(chart.series.reduce((sum,item)=>sum+item.x.length,0)>MAX_POINTS*2)refuse('limit','This chart has too many points');
  return chart;
 }});
-/**
- * All that a chart may see: a frozen part of the saved result. The held-back rows are not in it, nor which rows they are, until the final test
- * is done. `rows` in the predictions are positions among the used rows, never worksheet labels.
- */
-export function chartInput({config,result}){
- const folds=result.predictions.find(item=>item.from==='folds')??null,tested=result.predictions.find(item=>item.from==='final-test')??null;
- return Object.freeze({state:result.state,task:config.task,model:config.pipeline.model.method,measure:result.measure,trials:result.trials,trialsPlanned:result.trialsPlanned,selected:result.selected,
-  // Only a finished final test has this part, and the held-back rows are nowhere else.
-  features:result.features,featuresTotal:result.featuresTotal,foldPredictions:folds,finalTest:result.finalTest&&Object.freeze({scores:result.finalTest.scores,reuse:result.finalTest.reuse,predictions:tested})});
+const inputs=new WeakMap();
+/** A copy that nobody can change. Lists of numbers are the bulk of it, and they are only copied and closed. */
+function sealed(value){
+ if(value===null||typeof value!=='object')return value;
+ return Object.freeze(Array.isArray(value)?value.map(sealed):Object.fromEntries(Object.entries(value).map(([key,item])=>[key,sealed(item)])));
 }
 /**
- * What can be said about every chart for one result: available, needs-extra or unavailable with a reason. Charts for another task or model are left out.
- * Without a result (`config` alone) every chart that fits is "planned", and nothing is drawn.
+ * All that a chart may see: a part of the saved result, copied and frozen all the way down, so no chart can change what another one or the
+ * evaluation reads. It is made once for each result. The held-back rows are not in it, nor which rows they are, until the final test is done.
+ * `rows` in the predictions are positions among the used rows, never worksheet labels.
  */
-export function chartStates(entries,{config,result=null}){
- const input=result&&chartInput({config,result}),groups=Object.keys(CHART_GROUPS);
- return entries.filter(({entry})=>entry.tasks.includes(config.task)&&(entry.models===null||entry.models.includes(config.pipeline.model.method)))
+export function chartInput({config,result}){
+ const made=inputs.get(result);if(made)return made;
+ const folds=result.predictions.find(item=>item.from==='folds')??null,tested=result.predictions.find(item=>item.from==='final-test')??null;
+ const input=sealed({state:result.state,task:config.task,model:config.pipeline.model.method,measure:result.measure,trials:result.trials,trialsPlanned:result.trialsPlanned,selected:result.selected,
+  // Only a finished final test has this part, and the held-back rows are nowhere else.
+  features:result.features,featuresTotal:result.featuresTotal,foldPredictions:folds,finalTest:result.finalTest&&{scores:result.finalTest.scores,reuse:result.finalTest.reuse,predictions:tested}});
+ inputs.set(result,input);return input;
+}
+/** The function that makes each listed chart. It is kept here, so that `drawChart` is the only way to it. */
+const makers=new WeakMap(),origins=new WeakMap();
+/** Called by the feature list for each chart that passed its checks. */
+export function listChart(entry,modes,make){const chart=Object.freeze({entry,modes});makers.set(chart,make);return chart;}
+/**
+ * What can be said about one chart for one result, or without a result in a plan. Drawing here needs proof for the browser: for the drawing of
+ * saved numbers, or for the chart's own calculation (`uses` says which). A chart that is proved only as a Python file is "local-only": it can be
+ * chosen for the export, and is not drawn here.
+ */
+function stateOf({entry,modes},{config,result}){
+ const {id,title,group,recommended,extra}=entry,uses=extra?'calculation':'saved-numbers',local=modes.script.evidence!==null&&modes.notebook.evidence!==null,browser=modes.browser.evidence!==null;
+ const item=(status,reason=null)=>({id,title,group,recommended,status,reason,extra,uses,mode:browser&&local?'browser-and-local':local?'local-only':'not-qualified'});
+ const unproved=`${extra?'Its own calculation is':'Drawing these saved numbers is'} not proved in the browser: ${modes.browser.reason}`;
+ if(!browser&&!local)return item('unavailable',unproved);
+ if(!result)return item('planned',browser?'Drawn once there is a result':`Local only, so it can be in the Python files and is not drawn here. ${unproved}`);
+ const input=chartInput({config,result}),missing=entry.needs.map(name=>CHART_NEEDS[name]).find(need=>!need.met(input));
+ if(missing)return item('unavailable',missing.reason);
+ if(!browser)return item('local-only',unproved);
+ return extra?item('needs-extra',`${extra.what}. This is a separate calculation: ${extra.cost}`):item('available');
+}
+/**
+ * Every chart that fits the task and model, in order: available, needs-extra, local-only or unavailable, with the reason. Without a result
+ * (`config` alone) a chart is "planned", and nothing is drawn. `charts` comes from the feature list.
+ */
+export function chartStates(charts,{config,result=null}){
+ const groups=Object.keys(CHART_GROUPS);if(charts.some(chart=>!makers.has(chart)))refuse('invalid','A chart must come from the feature list');
+ return charts.filter(({entry})=>entry.tasks.includes(config.task)&&(entry.models===null||entry.models.includes(config.pipeline.model.method)))
   .sort((a,b)=>groups.indexOf(a.entry.group)-groups.indexOf(b.entry.group)||a.entry.order-b.entry.order||(a.entry.id<b.entry.id?-1:1))
-  .map(({entry,build})=>{
-   const {id,title,group,recommended,extra}=entry,item=(status,reason=null)=>Object.freeze({id,title,group,recommended,status,reason,extra,build});
-   if(!input)return item('planned','Drawn once there is a result');
-   const missing=entry.needs.map(name=>CHART_NEEDS[name]).find(need=>!need.met(input));
-   if(missing)return item('unavailable',missing.reason);
-   return extra?item('needs-extra',`${extra.what}. This is a separate calculation: ${extra.cost}`):item('available');
-  });
+  .map(chart=>{const state=Object.freeze(stateOf(chart,{config,result}));origins.set(state,chart);return state;});
 }
 /** The charts to draw now, in order, and the chosen ones that cannot be drawn. */
 export function chosenCharts(states,view){
@@ -82,8 +105,13 @@ export function chosenCharts(states,view){
  }
  return {shown,missing};
 }
-/** Makes the numbers of one chart. A chart that fails says so; it never stops the others and is never replaced by a guess. */
-export function drawChart(item,experiment){
- try{return {chart:readChart(item.build(chartInput(experiment))),reason:null};}
+/**
+ * Makes the numbers of one chart, for a state that `chartStates` returned. Whether it may be drawn is worked out again for exactly this result, so
+ * neither an altered state nor one of another result gets past the check. A chart that fails says so, and is never replaced by a guess.
+ */
+export function drawChart(state,experiment){
+ const chart=origins.get(state);if(!chart)return {chart:null,reason:'This chart does not come from the feature list'};
+ const {status,reason}=stateOf(chart,experiment);if(status!=='available')return {chart:null,reason};
+ try{return {chart:readChart(makers.get(chart)(chartInput(experiment))),reason:null};}
  catch(error){return {chart:null,reason:`This chart could not be made: ${error.message}`};}
 }

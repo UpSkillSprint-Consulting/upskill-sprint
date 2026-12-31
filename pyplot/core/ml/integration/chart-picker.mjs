@@ -5,12 +5,13 @@ import {builder} from './dom.mjs';
 
 let made=0;
 /**
+ * A chart that is Local only can be chosen for the Python files, and says why it is not drawn here.
  * `states` comes from chartStates. `onChange` gets {choice, charts}. Before training, planned charts can be chosen too.
  * Returns {show(view)}.
  */
 export function addChartPicker(document,parent,states,onChange){
  const {add,button,field,disclosure,row}=builder(document),name='pp-ml-charts-'+ ++made,{body}=disclosure(parent,'Charts');
- const planned=states.length>0&&states.every(item=>item.status==='planned'),choosable=item=>item.status==='available'||item.status==='planned';
+ const planned=states.some(item=>item.status==='planned'),choosable=item=>['available','planned','local-only'].includes(item.status);
  const choices=add(body,'fieldset');add(choices,'legend','Show');
  const radios=[['recommended','Recommended'],['all',planned?'All that fit':'All available'],['custom','My own choice']].map(([value,text])=>{
   const label=add(choices,'label'),input=add(label,'input');input.type='radio';input.name=name;input.value=value;label.append(' '+text);
@@ -19,7 +20,7 @@ export function addChartPicker(document,parent,states,onChange){
  const search=field(body,'Find a chart',{type:'search'}),lists=row(body),order=add(body,'div'),status=add(body,'p');status.setAttribute('role','status');
  let view=null;const boxes=new Map(),groups=[];
  // In a plan nothing can be drawn yet, so "shown" means "chosen".
- const ready=planned?states.map(item=>({...item,status:'available'})):states;
+ const ready=states.map(item=>item.status==='planned'?{...item,status:'available'}:item);
  const shownIds=()=>view.choice==='custom'?[...view.charts]:chosenCharts(ready,view).shown.map(item=>item.id);
  function commit(choice,charts,message=''){status.textContent=message;onChange({choice,charts:choice==='custom'?charts:[]});}
  for(const [id,title] of Object.entries(CHART_GROUPS)){
@@ -27,7 +28,7 @@ export function addChartPicker(document,parent,states,onChange){
   const set=add(lists,'fieldset');add(set,'legend',title);
   for(const item of items){
    const line=add(set,'div'),label=add(line,'label'),input=add(label,'input');input.type='checkbox';label.append(' '+item.title);
-   if(!choosable(item)){const why=add(line,'span',' '+item.reason+'.');why.id=`${name}-${item.id}`;input.setAttribute('aria-describedby',why.id);}
+   if(!choosable(item)||item.mode==='local-only'){const why=add(line,'span',' '+item.reason+'.');why.id=`${name}-${item.id}`;input.setAttribute('aria-describedby',why.id);}
    input.addEventListener('change',()=>commit('custom',input.checked?[...shownIds(),item.id]:shownIds().filter(key=>key!==item.id)));
    boxes.set(item.id,{input,line,item});
   }

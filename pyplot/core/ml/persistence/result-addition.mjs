@@ -70,8 +70,21 @@ export const ML_RESULTS=Object.freeze({
   const results=configuration?.results;
   return {ledger:results?.ledger?readMLLedger(results.ledger):emptyLedger(),incomplete:results?.ledgerIncomplete===true,ml:results?.schemaVersion===ML_RESULTS_WORKSPACE_VERSION};
  },
+ /** The record of a page that is about to add ML results. */
+ recordFrom:({ledger,ledgerIncomplete})=>({ledger:readMLLedger(ledger),incomplete:ledgerIncomplete===true,ml:true}),
  /** Whether saving `next` loses nothing that `earlier` knew. */
  covers:(next,earlier)=>continues(next.ledger,earlier.ledger)&&(next.incomplete||!earlier.incomplete),
+ /**
+  * Whether `next` may be saved. `open` is the record that the open project had, `whole` is `next` with everything that the visit knows about
+  * its worksheets, and `seen` holds the records of the visit. While a part of the record is lost, no new final test may be opened.
+  */
+ allows(next,{open,seen,whole}){
+  if(open&&!ML_RESULTS.covers(next,open))return false;
+  if(whole.ledger.entries.length!==next.ledger.entries.length||whole.incomplete!==next.incomplete)return false;
+  if(!next.incomplete)return true;
+  const known=new Set([...(open?[open]:[]),...seen].flatMap(item=>item.ledger.entries.map(entry=>entry.hash)));
+  return next.ledger.entries.every(entry=>entry.event!=='opened'||known.has(entry.hash));
+ },
  /** Two records of the same history as one, or null if they are not of the same history. */
  merge(a,b){
   const longer=continues(a.ledger,b.ledger)?a:continues(b.ledger,a.ledger)?b:null;

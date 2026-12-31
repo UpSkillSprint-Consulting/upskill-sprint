@@ -89,6 +89,24 @@ const scenarios={
   return {tested:tested.status,saved:tested.saved,saves,newest,older,damage,live:{refused,listed}};
  },
  /**
+  * ML06-P3-01: a project is copied without its ML results, and then its final test is run with the real model. The ordinary copy becomes an ML
+  * project in the same visit, with the same trained model still in memory. Nothing may be scored a second time.
+  */
+ async ordinary(){
+  const {session,ask}=await open(),ws=(action,args={})=>ask('workspacePersistence',{action,...args}),graph={title:'',horizontalLabel:'',verticalLabel:'',grid:true,legend:false,presetId:'ocean-analytics',overrides:{}},plain={schemaVersion:1,documents:[],open:[],active:null,layout:{navigator:20,results:60,navigatorCollapsed:false,worksheetCollapsed:false}};
+  await ws('localEnable',{consent:true});const sheet=await enterWorksheet(ask,buildWorksheet(fixture).input),config=configFor(fixture,sheet),rules=rulesFor(sheet.id),{confirm}=await ask('mlData',{action:'check',config,rules}),made=await ask('mlData',{action:'prepare',config,rules,confirm});
+  const saver=(place,results)=>async()=>{const answer=await ws('localSave',{...(place.id?{id:place.id}:{}),name:place.name,expectedRevision:place.revision??null,requestId:crypto.randomUUID(),configuration:{results:results()}});place.id=answer.workspace.id;place.revision=answer.revision.id;};
+  const places=['Ordinary A','Ordinary B','ML'].map(name=>({name}));for(const place of places.slice(0,2))await saver(place,()=>plain)();
+  const job=session.runML({runId:'ordinary-run',config,projection:made.projection,split:made.split,limits}),outcome=await job.done;if(outcome.status!=='completed')return {status:outcome.status,message:outcome.message};
+  let scored=0;const counted={holdsML:id=>session.holdsML(id),finalTestML:input=>{scored++;return session.finalTestML(input);}},experiment=makeSavedExperiment({config,projection:made.projection,split:made.split,rowReasons:made.report.rowReasons,result:outcome.result});
+  const start=(place,history,results=plain)=>{const store=createExperimentStore({session:counted,history,save:saver(place,()=>store.addTo(results))});store.open(results);store.add({id:'ml-1',title:'Ridge',graph,experiment});return store;},test=(store,confirmed)=>store.finalTest('ml-1',{context:job.context,confirmed,runId:'final-'+crypto.randomUUID().slice(0,8),limits}),history=record=>ws('finalTestRecord',record);
+  const first=(await test(start(places[2],history),'unused')).status,after=scored,opened=async place=>{const answer=await ws('localRestore',{id:place.id,confirmed:true});place.revision=answer.workspace.revision;return answer.configuration.results;};
+  // A page that never asks: the worker refuses the save, so the model is not reached.
+  const blind=await test(start(places[0],null,await opened(places[0])),'unused'),version=(await opened(places[1])).schemaVersion,asking=start(places[1],history,plain),before=asking.status('ml-1',job.context);await asking.consult();
+  const value={first,after,held:session.holdsML(outcome.result.modelId),blind:[blind.status,blind.code],version,before,status:asking.status('ml-1',job.context),again:await code(test(asking,'unused')),scored};
+  for(const {id} of places){const {workspace}=await ws('localRestore',{id,confirmed:true});await ws('localRemove',{id,expectedRevision:workspace.revision,confirmed:true});}session.dispose();return value;
+ },
+ /**
   * The ML04 model through everything that a person will use: worksheet, split, the capabilities from the feature list, training, PyPlot's results
   * area, the final test, saving, and a new session that shows it all again without a model. What is drawn is compared with ordinary Python.
   */
@@ -105,11 +123,13 @@ const scenarios={
   };
   const first=await visit(),{ask,ws,view}=first;await ws('localEnable',{consent:true});
   const sheet=await enterWorksheet(ask,buildWorksheet(fixture).input),config=configFor(fixture,sheet),rules=rulesFor(sheet.id),{confirm}=await ask('mlData',{action:'check',config,rules}),made=await ask('mlData',{action:'prepare',config,rules,confirm});view.datasets({datasets:[{id:sheet.source.datasetId,version:sheet.source.version,name:'Strength tests'}]});
-  let project=null;first.controls.connect({session:first.session,save:async()=>{const answer=await ws('localSave',{...(project?{id:project.id}:{}),name:'Shown',expectedRevision:project?.revision??null,requestId:crypto.randomUUID(),configuration:{results:view.capture(layout)}});project={id:answer.workspace.id,revision:answer.revision.id};}});
+  let project=null;first.controls.connect({session:first.session,history:record=>ws('finalTestRecord',record),save:async()=>{const answer=await ws('localSave',{...(project?{id:project.id}:{}),name:'Shown',expectedRevision:project?.revision??null,requestId:crypto.randomUUID(),configuration:{results:view.capture(layout)}});project={id:answer.workspace.id,revision:answer.revision.id};}});
   const mode=features.recipeMode(config,{rows:made.projection.rowCount,blanks:{numeric:true,category:true},encodedColumns:null},{runtime:RUNTIME}).mode;
   const job=first.session.runML({runId:'shown-run',config,projection:made.projection,split:made.split,limits}),outcome=await job.done;if(outcome.status!=='completed')return {status:outcome.status,message:outcome.message};
   first.controls.record({id:'ml-1',title:'Ridge',graph:{title:'',horizontalLabel:'',verticalLabel:'',grid:true,legend:false,presetId:'ocean-analytics',overrides:{}},experiment:makeSavedExperiment({config,projection:made.projection,split:made.split,rowReasons:made.report.rowReasons,result:outcome.result})});await first.drawn();
   const heldValues=new Set(Array.from(made.split.holdout.test,row=>made.projection.rowIds[row])),before={cards:first.cards(),text:first.root.textContent.includes('The final test has not been run'),points:first.plot('probe-agreement').data[0].x.length,named:[...heldValues].some(id=>first.root.textContent.includes(id))};
+  // The status is "unknown" until the worksheet worker has answered.
+  await first.controls.store.consult();
   const tested=await first.controls.finalTest('ml-1',{context:job.context,confirmed:first.controls.store.status('ml-1',job.context),runId:'shown-final',limits});await first.drawn();
   const known=JSON.stringify(first.controls.store.documents[0].experiment),drawnNumbers=()=>({folds:difference(planned.foldPredictions,[...first.plot('probe-agreement').data[0].y]),final:difference(planned.finalTest.predicted,[...first.plot('probe-final-agreement').data[0].y])}),numbers=drawnNumbers();
   // Every theme on every chart: the background is the theme's, and the drawn numbers stay.

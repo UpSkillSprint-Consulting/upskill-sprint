@@ -28,6 +28,7 @@ export const CHECKS={
   // The newest revision was damaged in the real database. The older one opens, and still nobody can use those rows again.
   const {newestCode,...damage}=value.damage;assert.ok(newestCode);assert.deepEqual(damage,{spoiled:true,flag:true,reopened:{experiments:1,interrupted:true,incomplete:true},status:'used',refused:'ML_CONTRACT_STATE'});
  },
+ ordinary(value){assert.deepEqual(value,{first:'evaluated',after:1,held:true,blind:['not-saved','FINAL_TEST_RECORD_LOST'],version:1,before:'unknown',status:'used',again:'ML_CONTRACT_STATE',scored:1});},
  shown(value){
   const {numbers,again,before,themes,...rest}=value;assert.ok(numbers.folds<=TOLERANCE&&numbers.final<=TOLERANCE&&again.final<=TOLERANCE,JSON.stringify(value));assert.ok(themes>=10);
   // Before the final test only the training rows are drawn, and no label of a held-back row is on the page.
