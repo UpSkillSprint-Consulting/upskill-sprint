@@ -1,16 +1,16 @@
 {
  "schemaVersion": 1,
  "assets": "f6ac1fb009efe3a5adc35b8ba6c089d7023c958e516a1886d3b17028f0a12a67",
- "code": "85d619a85060e2a18c80693db8fba2d7dfc3cbb4177949899c445536cfd3a4a3",
+ "code": "56aba03e0f915fbccc51973760be99361b729e12d0e2a746835647d093537932",
  "commit": null,
- "finishedAt": "2026-12-31T01:38:29.748Z",
+ "finishedAt": "2026-12-31T06:25:30.231Z",
  "platform": "linux x64, Node v22.24.0",
  "results": [
   {
    "engine": "chromium",
    "build": "159.0.8154.112",
    "driver": "playwright",
-   "peakPageBytes": 1520181248,
+   "peakPageBytes": 1515380736,
    "failures": [],
    "checks": {
     "product": {
@@ -39,8 +39,8 @@
     },
     "parity": {
      "status": "completed",
-     "readyMs": 6987,
-     "totalMs": 7859,
+     "readyMs": 7148,
+     "totalMs": 8064,
      "heapBytes": 113115136,
      "foldScores": 2.6658024758061867e-15,
      "alphas": 0,
@@ -75,18 +75,18 @@
     "repeat": {
      "workers": 1,
      "times": [
-      7667,
-      372,
-      344,
-      361,
-      344,
-      359,
-      341,
+      7539,
+      388,
+      380,
+      408,
+      443,
+      426,
+      374,
       369,
-      326,
-      336,
-      337,
-      334
+      383,
+      365,
+      353,
+      336
      ],
      "heap": [
       113115136,
@@ -109,9 +109,9 @@
      "message": null,
      "trials": 2,
      "state": "selected",
-     "sentMs": 93,
-     "totalMs": 601,
-     "longestPageStallMs": 85
+     "sentMs": 85,
+     "totalMs": 621,
+     "longestPageStallMs": 76
     },
     "worksheet": {
      "during": 5000,
@@ -130,10 +130,10 @@
      "message": null,
      "trials": 1,
      "state": "partial",
-     "stoppedMs": 2,
+     "stoppedMs": 425,
      "estimate": {
-      "low": 3.095399999999829,
-      "high": 6.964649999999615,
+      "low": 3.093566666666496,
+      "high": 6.960524999999616,
       "brief": false
      },
      "next": {
@@ -201,7 +201,7 @@
       "trials": 4,
       "state": "selected"
      },
-     "nextMs": 7333,
+     "nextMs": 7232,
      "workers": 2
     },
     "endless-fit": {
@@ -213,7 +213,7 @@
      "stateAfterStop": "stopping",
      "acceptedMs": 0,
      "overMs": 1501,
-     "workerGoneMs": 3502,
+     "workerGoneMs": 3503,
      "next": {
       "status": "completed",
       "code": null,
@@ -221,7 +221,7 @@
       "trials": 4,
       "state": "selected"
      },
-     "nextMs": 7622,
+     "nextMs": 7490,
      "workers": 2
     },
     "new-sign-in": {
@@ -232,8 +232,8 @@
       "trials": 4,
       "state": "selected"
      },
-     "workerGoneMs": 2001,
-     "runtimeStartedMs": 2068
+     "workerGoneMs": 2004,
+     "runtimeStartedMs": 2051
     },
     "new-account": {
      "next": {
@@ -243,8 +243,8 @@
       "trials": 4,
       "state": "selected"
      },
-     "workerGoneMs": 2002,
-     "runtimeStartedMs": 2058
+     "workerGoneMs": 2001,
+     "runtimeStartedMs": 2036
     },
     "new-session": {
      "next": {
@@ -255,7 +255,7 @@
       "state": "selected"
      },
      "workerGoneMs": 2001,
-     "runtimeStartedMs": 2058
+     "runtimeStartedMs": 2057
     },
     "new-project": {
      "next": {
@@ -266,7 +266,7 @@
       "state": "selected"
      },
      "workerGoneMs": 2001,
-     "runtimeStartedMs": 2025
+     "runtimeStartedMs": 2054
     },
     "endless-new-sign-in": {
      "next": {
@@ -277,7 +277,7 @@
       "state": "selected"
      },
      "workerGoneMs": 2001,
-     "runtimeStartedMs": 2058
+     "runtimeStartedMs": 2032
     },
     "time-limit": {
      "slow": {
@@ -286,7 +286,7 @@
       "message": "The time limit was reached",
       "trials": 1,
       "state": "partial",
-      "ms": 3367
+      "ms": 3376
      },
      "workersAfterSlow": 1,
      "early": {
@@ -295,7 +295,7 @@
       "message": "The time limit was reached",
       "trials": null,
       "state": null,
-      "ms": 3508
+      "ms": 3505
      },
      "workers": 1
     },
@@ -305,7 +305,7 @@
      "message": "The time limit was reached",
      "trials": 1,
      "state": "partial",
-     "ms": 3511,
+     "ms": 3515,
      "next": {
       "status": "completed",
       "code": null,
@@ -321,7 +321,7 @@
      "trials": 1,
      "state": "partial",
      "megabytes": 896,
-     "tookMs": 7776,
+     "tookMs": 7966,
      "next": {
       "status": "completed",
       "code": null,
@@ -618,7 +618,7 @@
       "message": null,
       "trials": 4,
       "state": "selected",
-      "ms": 8438
+      "ms": 8944
      },
      "processesBeforeQuit": 2,
      "processesAfterQuit": 0
@@ -673,7 +673,7 @@
       "blobImport": {
        "ran": false,
        "error": "TypeError",
-       "message": "Failed to fetch dynamically imported module: blob:http://127.0.0.1:35027/4f17ac28-f798-4dad-a6d9-005edb55d84d",
+       "message": "Failed to fetch dynamically imported module: blob:http://127.0.0.1:41887/45928a9d-6a46-4a4e-8a21-6c978037722e",
        "violations": [
         {
          "rule": "script-src-elem",
@@ -688,7 +688,7 @@
        "violations": [
         {
          "rule": "connect-src",
-         "blocked": "http://127.0.0.1:46575/"
+         "blocked": "http://127.0.0.1:39763/"
         }
        ]
       },
@@ -753,7 +753,7 @@
       "blobImport": {
        "ran": false,
        "error": "TypeError",
-       "message": "Failed to fetch dynamically imported module: blob:http://127.0.0.1:35027/9d62111d-7d70-4a1c-b1a3-7ee5a19bdf07",
+       "message": "Failed to fetch dynamically imported module: blob:http://127.0.0.1:41887/edf8698a-ffd3-4a9f-9ea8-dcaf55e73007",
        "violations": [
         {
          "rule": "script-src-elem",
@@ -768,7 +768,7 @@
        "violations": [
         {
          "rule": "connect-src",
-         "blocked": "http://127.0.0.1:46575/"
+         "blocked": "http://127.0.0.1:39763/"
         }
        ]
       },
@@ -835,7 +835,7 @@
    "engine": "webkit",
    "build": "2.52.6",
    "driver": "webkitgtk",
-   "peakPageBytes": 1712521216,
+   "peakPageBytes": 1712717824,
    "failures": [],
    "checks": {
     "product": {
@@ -864,8 +864,8 @@
     },
     "parity": {
      "status": "completed",
-     "readyMs": 7857,
-     "totalMs": 8852,
+     "readyMs": 8021,
+     "totalMs": 8946,
      "heapBytes": 113115136,
      "foldScores": 2.6658024758061867e-15,
      "alphas": 0,
@@ -900,18 +900,18 @@
     "repeat": {
      "workers": 1,
      "times": [
-      8823,
-      463,
-      407,
-      387,
+      8674,
+      443,
+      454,
+      400,
+      411,
       386,
-      405,
-      364,
-      378,
-      374,
-      334,
-      352,
-      371
+      403,
+      386,
+      375,
+      381,
+      360,
+      379
      ],
      "heap": [
       113115136,
@@ -934,13 +934,13 @@
      "message": null,
      "trials": 2,
      "state": "selected",
-     "sentMs": 156,
-     "totalMs": 800,
-     "longestPageStallMs": 147
+     "sentMs": 153,
+     "totalMs": 779,
+     "longestPageStallMs": 145
     },
     "worksheet": {
      "during": 5000,
-     "duringMs": 26,
+     "duringMs": 30,
      "status": "cancelled",
      "code": null,
      "message": "Stopped. The browser may need some time to end the last fit",
@@ -955,10 +955,10 @@
      "message": null,
      "trials": 1,
      "state": "partial",
-     "stoppedMs": 418,
+     "stoppedMs": 416,
      "estimate": {
-      "low": 3.182666666666673,
-      "high": 7.161000000000015,
+      "low": 3.1899999999999937,
+      "high": 7.177499999999986,
       "brief": false
      },
      "next": {
@@ -1016,9 +1016,9 @@
      "trials": 1,
      "state": "partial",
      "stateAfterStop": "stopping",
-     "acceptedMs": 0,
-     "overMs": 1504,
-     "workerGoneMs": 10135,
+     "acceptedMs": 1,
+     "overMs": 1505,
+     "workerGoneMs": 9622,
      "next": {
       "status": "completed",
       "code": null,
@@ -1026,7 +1026,7 @@
       "trials": 4,
       "state": "selected"
      },
-     "nextMs": 9269,
+     "nextMs": 8978,
      "workers": 2
     },
     "endless-fit": {
@@ -1046,7 +1046,7 @@
       "trials": null,
       "state": null
      },
-     "nextMs": 60142,
+     "nextMs": 60149,
      "workers": 2
     },
     "new-sign-in": {
@@ -1057,8 +1057,8 @@
       "trials": 4,
       "state": "selected"
      },
-     "workerGoneMs": 10363,
-     "runtimeStartedMs": 10468
+     "workerGoneMs": 10333,
+     "runtimeStartedMs": 10426
     },
     "new-account": {
      "next": {
@@ -1068,8 +1068,8 @@
       "trials": 4,
       "state": "selected"
      },
-     "workerGoneMs": 10161,
-     "runtimeStartedMs": 10310
+     "workerGoneMs": 9872,
+     "runtimeStartedMs": 9989
     },
     "new-session": {
      "next": {
@@ -1079,8 +1079,8 @@
       "trials": 4,
       "state": "selected"
      },
-     "workerGoneMs": 9967,
-     "runtimeStartedMs": 10103
+     "workerGoneMs": 10428,
+     "runtimeStartedMs": 10544
     },
     "new-project": {
      "next": {
@@ -1090,8 +1090,8 @@
       "trials": 4,
       "state": "selected"
      },
-     "workerGoneMs": 10126,
-     "runtimeStartedMs": 10262
+     "workerGoneMs": 9636,
+     "runtimeStartedMs": 9757
     },
     "endless-new-sign-in": {
      "next": {
@@ -1111,7 +1111,7 @@
       "message": "The time limit was reached",
       "trials": 1,
       "state": "partial",
-      "ms": 3401
+      "ms": 3433
      },
      "workersAfterSlow": 1,
      "early": {
@@ -1120,7 +1120,7 @@
       "message": "The time limit was reached",
       "trials": null,
       "state": null,
-      "ms": 3513
+      "ms": 3517
      },
      "workers": 1
     },
@@ -1130,7 +1130,7 @@
      "message": "The time limit was reached",
      "trials": 1,
      "state": "partial",
-     "ms": 3525,
+     "ms": 3533,
      "next": {
       "status": "failed",
       "code": "RUNTIME_UNAVAILABLE",
@@ -1146,7 +1146,7 @@
      "trials": 1,
      "state": "partial",
      "megabytes": 896,
-     "tookMs": 8979,
+     "tookMs": 9338,
      "next": {
       "status": "completed",
       "code": null,
@@ -1209,7 +1209,7 @@
       "trials": null,
       "state": null
      },
-     "endedMs": 5,
+     "endedMs": 2,
      "laneClosed": true,
      "state": "signed-out",
      "after": {
@@ -1253,7 +1253,7 @@
       "trials": null,
       "state": null
      },
-     "endedMs": 2,
+     "endedMs": 4,
      "laneClosed": false,
      "state": "ready",
      "after": {
@@ -1443,7 +1443,7 @@
       "message": "Another ML job is still running in this browser. It may be an earlier job that the browser could not end, or one in another PyPlot tab. Wait a little. If that does not help, save your work, quit the browser completely and open PyPlot again",
       "trials": null,
       "state": null,
-      "ms": 60285
+      "ms": 60246
      },
      "processesBeforeQuit": 1,
      "processesAfterQuit": 0
@@ -1513,7 +1513,7 @@
        "violations": [
         {
          "rule": "connect-src",
-         "blocked": "http://127.0.0.1:36601/"
+         "blocked": "http://127.0.0.1:33563/"
         }
        ]
       },
