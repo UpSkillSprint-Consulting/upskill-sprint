@@ -13,6 +13,15 @@ import {createAnalysisDataProvider} from './analysis-data-provider.mjs';
 import {createWorkspacePersistence} from './workspace-persistence.mjs';
 // A worker owns its registry. Responses contain metadata or explicitly requested bounded pages.
 const summary=d=>({id:d.id,name:d.name,version:d.version,rowCount:d.rowCount,columnCount:d.columnCount,columns:d.columns,source:d.source,schemaVersion:d.schemaVersion,...(d.validationPolicy?{validationPolicy:d.validationPolicy}:{}),...(d.rowFilter?{rowFilter:d.rowFilter,shownRows:datasetReader(d).shownCount()}:{})});
+const added=new Map();
+/**
+ * Adds one operation to every worker service made in this worker. It is for a worker entry file that needs more than the live one, and
+ * nothing in the live worker calls it. The name must also be in workspace-operations.mjs. `create` gets the registry and the analysis provider.
+ */
+export function addWorkerOperation(operation,create){
+ if(added.has(operation))throw new DataError('INVALID_OPERATION','This operation was already added');
+ added.set(operation,create);
+}
 export function createWorkerService(options={}) {
  const {persistenceOwner=()=>null,portableImportsEnabled=false,cloudPersistenceEnabled=false,localStorageFactory,...registryOptions}=options;
  const stage=()=>new DatasetRegistry(registryOptions);
@@ -35,6 +44,7 @@ function registryDispatch(registry){
  const transformations=createTransformationService(registry);
  const variableSelection=createVariableSelection(registry);
  const analysisData=createAnalysisDataProvider(registry);
+ const extra=new Map([...added].map(([operation,create])=>[operation,create({registry,analysisData})]));
  const invalidateProfile=id=>{profiles.invalidate(id);transformations.invalidate(id);variableSelection.invalidate(id);};
  const revised=({dataset,validation:evidence})=>({...summary(dataset),validation:evidence});
  const registrations=new Map();
@@ -217,7 +227,9 @@ function registryDispatch(registry){
      throw new DataError('OUTPUT_LIMIT','Analysis projection exceeds current worker response budget');
     return selectAnalysisData(registry,args);
    }
-   default: throw new DataError('UNKNOWN_OPERATION','Unsupported worker operation');
+   default:
+    if(extra.has(operation))return extra.get(operation)(args,signal,onProgress);
+    throw new DataError('UNKNOWN_OPERATION','Unsupported worker operation');
   }
  };
 }
