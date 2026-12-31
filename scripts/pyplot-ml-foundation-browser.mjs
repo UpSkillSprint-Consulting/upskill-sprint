@@ -24,6 +24,8 @@ export const CHECKS={
   const {scores,...newest}=value.newest;assert.ok(scores<=TOLERANCE);assert.deepEqual(newest,{opened:{experiments:1,interrupted:false},status:'used',trained:false,same:true,state:'evaluated',events:['opened','scored']});
   // The older revision was saved before the score. Its rows still count as used.
   assert.deepEqual(value.older,{opened:{experiments:1,interrupted:false},status:'used',trained:false,same:false,state:'selected',events:['opened','scored'],scores:null});
+  // The newest revision was damaged in the real database. The older one opens, and still nobody can use those rows again.
+  const {newestCode,...damage}=value.damage;assert.ok(newestCode);assert.deepEqual(damage,{spoiled:true,flag:true,reopened:{experiments:1,interrupted:true,incomplete:true},status:'used',refused:'ML_CONTRACT_STATE'});
  },
  large(value){assert.deepEqual([value.rows,value.test,value.stopped,value.next],[10000,2000,'ABORTED',1]);assert.ok(value.ms<30000&&value.stoppedMs<5000&&value.longestPageStallMs<1500,JSON.stringify(value));},
  live(value){assert.deepEqual(value,{answer:'UNKNOWN_OPERATION',datasets:0});}

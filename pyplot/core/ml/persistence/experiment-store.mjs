@@ -12,7 +12,7 @@ import {ML_EXPERIMENT,ML_RESULTS} from './result-addition.mjs';
  * `session` is the PyPlot session that trained the models.
  */
 export function createExperimentStore({session,save,now=()=>new Date().toISOString()}){
- let documents=new Map(),ledger=emptyLedger(),generation=0,testing=false;
+ let documents=new Map(),ledger=emptyLedger(),incomplete=false,generation=0,testing=false;
  /** The hash of an entry that was opened here and has certainly not been scored yet, because its save failed. */
  let unscored=null;
  const find=id=>documents.get(id)??refuse('state','This ML result is no longer in the project');
@@ -23,6 +23,8 @@ export function createExperimentStore({session,save,now=()=>new Date().toISOStri
  const kept=async()=>{try{await save();return null;}catch(error){return error;}};
  return Object.freeze({
   get documents(){return structuredClone([...documents.values()]);},get ledger(){return ledger;},
+  /** Whether a part of the record is known to be lost. It stays with the project, and no final test is run in it any more. */
+  get incomplete(){return incomplete;},
   /** Adds one finished or stopped run. `others` counts the other results in the project, which share the same slots. */
   add({id,title,graph,experiment},others=0){
    if(!documents.has(id)&&documents.size+others>=MAX_RESULTS)refuse('limit',`This project already has ${MAX_RESULTS} saved results. Remove one first`);
@@ -46,10 +48,10 @@ export function createExperimentStore({session,save,now=()=>new Date().toISOStri
   },
   /** Adds the experiments to what the project view captured. A project without any stays exactly as it was. */
   addTo(results){
-   if(!documents.size&&!ledger.entries.length)return results;
+   if(!documents.size&&!ledger.entries.length&&!incomplete)return results;
    const held=results.documents.filter(document=>document.kind!==ML_EXPERIMENT);
    if(held.length+documents.size>MAX_RESULTS)refuse('limit',`A project holds up to ${MAX_RESULTS} saved results. Remove one first`);
-   return {...results,schemaVersion:ML_RESULTS_WORKSPACE_VERSION,documents:[...held,...structuredClone([...documents.values()])],ledger};
+   return {...results,schemaVersion:ML_RESULTS_WORKSPACE_VERSION,documents:[...held,...structuredClone([...documents.values()])],ledger,...(incomplete?{ledgerIncomplete:true}:{})};
   },
   /**
    * Takes over an opened project, whose results the worker has checked. A final test that was still open is closed as abandoned: nobody can
@@ -58,12 +60,15 @@ export function createExperimentStore({session,save,now=()=>new Date().toISOStri
   open(results){
    generation++;testing=false;unscored=null;
    documents=new Map((results?.ledger?results.documents:[]).filter(document=>document.kind===ML_EXPERIMENT).map(document=>[document.id,structuredClone(document)]));
-   ledger=ML_RESULTS.ledgerOf({results});
+   ({ledger,incomplete}=ML_RESULTS.recordOf({results}));
    const interrupted=openEntry(ledger)!==null;if(interrupted)abandon();
-   return {experiments:documents.size,interrupted};
+   return {experiments:documents.size,interrupted,...(incomplete?{incomplete}:{})};
   },
-  /** What a person must be told before a final test: unused, same-rows, maybe-seen or used. */
-  status(id,context){return finalTestStatus(ledger,experimentOf(find(id),context.testRows)).status;},
+  /**
+   * What a person must be told before a final test: unused, same-rows, maybe-seen or used. "unknown" means that a part of the record is lost,
+   * so nobody can say whether the rows were used. Only "used" is still certain then.
+   */
+  status(id,context){const {status}=finalTestStatus(ledger,experimentOf(find(id),context.testRows));return incomplete&&status!=='used'?'unknown':status;},
   /**
    * Runs the final test once. `confirmed` is the status that the person saw and agreed to.
    * Returns {status:'evaluated'|'not-saved'|'abandoned', saved, code, message}. "not-saved" means that nothing was scored and the test can be tried again.
@@ -73,6 +78,7 @@ export function createExperimentStore({session,save,now=()=>new Date().toISOStri
    const document=find(id),{result}=document.experiment,mine=experimentOf(document,context.testRows),mark=generation,open=openEntry(ledger);
    if(result.state!=='selected')refuse('state','Only a chosen model can take the final test');
    if(['config','split'].some(key=>result[key]!==context.hashes[key]))refuse('mismatch','This is the data of another result');
+   if(incomplete&&finalTestStatus(ledger,mine).status!=='used')refuse('state','A part of the record of final tests in this project is lost, so these held-back rows may have been used already. The results stay readable, but a final test needs new data in a new project');
    // Look before opening: once opened, the rows count as used even if the model turns out to be gone.
    if(!session.holdsML(result.modelId))refuse('state','This trained model is no longer in memory. Train it again before the final test');
    const again=open!==null&&open.hash===unscored&&open.config===mine.config&&open.split===mine.split&&open.modelId===result.modelId;

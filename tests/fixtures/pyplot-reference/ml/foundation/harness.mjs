@@ -74,8 +74,14 @@ const scenarios={
   };
   const newest=await visit(),older=await visit(revisions[0]);
   // The live worker, as PyPlot runs it today.
-  const live=await open(null),refused=await code(ws(live.ask,'localRestore',{id:project.id,confirmed:true})),listed=(await ws(live.ask,'localList')).length;await ws(live.ask,'localRemove',{id:project.id,expectedRevision:project.revision,confirmed:true});live.session.dispose();
-  return {tested:tested.status,saved:tested.saved,saves,newest,older,live:{refused,listed}};
+  const live=await open(null),refused=await code(ws(live.ask,'localRestore',{id:project.id,confirmed:true})),listed=(await ws(live.ask,'localList')).length;live.session.dispose();
+  // The newest revision is damaged in the browser's own database. The one before it holds the opened test.
+  const database=await new Promise((resolve,reject)=>{const ask=indexedDB.open('upskillsprint-pyplot-workspaces');ask.onsuccess=()=>resolve(ask.result);ask.onerror=()=>reject(ask.error);});
+  const spoiled=await new Promise((resolve,reject)=>{let count=0;const work=database.transaction('chunks','readwrite'),cursor=work.objectStore('chunks').openCursor();
+   cursor.onsuccess=()=>{const at=cursor.result;if(!at)return;if(at.value.revisionId===project.revision){const {data}=at.value,size=data.size??data.byteLength,zeros=new Uint8Array(size);at.update({...at.value,data:data instanceof Blob?new Blob([zeros],{type:data.type}):zeros.buffer});count++;}at.continue();};work.oncomplete=()=>resolve(count);work.onerror=()=>reject(work.error);});database.close();
+  const damaged=await open(),newestCode=await code(ws(damaged.ask,'localRestore',{id:project.id,confirmed:true})),rescued=await ws(damaged.ask,'localRestore',{id:project.id,revision:revisions[0],confirmed:true}),guarded=createExperimentStore({session:{...damaged.session,holdsML:()=>true},save:async()=>{}}),reopened=guarded.open(rescued.configuration.results);
+  const damage={spoiled:spoiled>0,newestCode,flag:rescued.finalTestRecordIncomplete,reopened,status:guarded.status('ml-1',job.context),refused:await code(guarded.finalTest('ml-1',{context:job.context,confirmed:'unused',runId:'again',limits}))};await ws(damaged.ask,'localRemove',{id:project.id,expectedRevision:project.revision,confirmed:true});damaged.session.dispose();
+  return {tested:tested.status,saved:tested.saved,saves,newest,older,damage,live:{refused,listed}};
  },
  /** The largest job, how long the page is held up, and a stop in the middle. */
  async large(){

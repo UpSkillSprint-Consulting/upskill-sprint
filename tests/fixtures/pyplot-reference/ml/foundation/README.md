@@ -58,17 +58,25 @@ How a worksheet becomes the typed columns and the split that the ML worker takes
 - **One experiment is one of the 12 results**, however many combinations it tried. All ML results in a project together may use 12 MB.
 - **Opening a project never trains or scores.** A trained model is never saved.
 - **A final test is written down and saved before anything is scored.** If that save fails, nothing is scored. If the page closes after it, the rows count as used.
+- **A saved experiment stays tied to its run.** When it is made, its rows, filter, left-out rows, repeat rules and split are compared with the whole projection, and one hash keeps them together from then on. The worksheet confirms the labels of the used rows and the filter at every save and every opening. No value is read for that.
+- **A final test score must follow its own opening** in the record: the same model, recipe, split, worksheet version, reuse state and time.
 - **A saved experiment is checked as strictly as new data:** its recipe, rows, split, repeat rules and counts must fit together, and the held-back rows must be the ones in the record.
-- **The record of final tests outlives its results.** It stays when a result or its worksheet is deleted. A save cannot shorten it. Opening an older revision goes on with the newest record.
+- **The record of final tests outlives its results.** It stays when a result or its worksheet is deleted. A save cannot shorten it. Opening an older revision goes on with the newest record. An older ML copy that is opened in the same visit goes on with what the visit knows; an ordinary project stays as it is.
+- **An incomplete record is never treated as a clean one.** If the newest revision is damaged, the revisions before it are searched. The project opens for viewing, is marked `ledgerIncomplete` for good, reports "unknown" in place of "unused", and runs no final test. The same happens if this visit knows another history of the worksheet that cannot be joined.
 
 ### What the record cannot do
 
-- **An old exported file.** Opened in a new visit, it starts with the record it was saved with. In the same visit, the longer record is used.
-- **An older cloud revision.** The same applies, because the worker gets the file without the newest one. This must be solved before ML Studio can be used with cloud projects.
-- **A damaged newest revision.** An older one still opens, and the answer says that the record may be incomplete.
+- **An old exported file.** Opened in a new visit, it starts with the record it was saved with. In the same visit, the longer record is used. An older copy that was saved as its own project before the test, and is opened only in a later visit, is the same case.
+- **An older cloud revision.** See the open blocker below.
+- **A damaged newest revision marks the project even if it never had a final test,** because nobody can tell any more. A final test then needs the data in a new project.
+- **A file that was rebuilt on purpose, with every hash renewed.** The worksheet still refuses other rows and another filter. Changed repeat rules or left-out counts cannot be noticed then without reading the values again.
 - **A compatible copy for older versions of PyPlot** leaves out all results, and so the record too.
 - It protects final test scores by their hash. Fold scores of a result without a final test are protected only by the checksum of the project file.
 - It cannot stop someone who builds a new project from the same data.
+
+### Open blocker: ML06-CLOUD-HISTORY
+
+An older cloud revision that is opened in a new visit does not know about later final tests, because the worker gets that one file and nothing about newer revisions. **ML Studio may not be used with cloud projects until this is solved.** A test named after this blocker records the gap and fails as soon as it is closed. Until then the cloud publish function refuses every project with ML results.
 
 ### Still to do
 

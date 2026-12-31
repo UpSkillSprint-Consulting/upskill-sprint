@@ -191,35 +191,42 @@ export function createWorkspacePersistence({registry,stage,replace,owner,portabl
  function known(){const ownerId=owner();if(records.ownerId!==ownerId)records={ownerId,open:null,seen:[]};return records;}
  function remember(configuration){
   const addition=resultAddition();if(!addition)return;
-  const ledger=addition.ledgerOf(configuration),held=known();
-  held.open=ledger;
-  if(ledger.entries.length)held.seen=[...held.seen.filter(item=>!addition.continues(ledger,item)&&!addition.continues(item,ledger)),
-   held.seen.find(item=>addition.continues(item,ledger))??ledger];
+  const held=known();let record=addition.recordOf(configuration);
+  held.open=record;
+  if(!record.ledger.entries.length)return;
+  // One entry for each history, with everything that is known about it.
+  held.seen=held.seen.filter(item=>{const joined=addition.merge(record,item);if(joined)record=joined;return !joined;});
+  held.seen.push(record);
  }
  function checkRecord(configuration){
   const addition=resultAddition(),open=addition&&known().open;
-  if(open&&!addition.continues(addition.ledgerOf(configuration),open))
+  if(open&&!addition.covers(addition.recordOf(configuration),open))
    fail('FINAL_TEST_RECORD_LOST','This save would lose the record that held-back rows were already used. Open the project again before saving.');
  }
- /** `latest` is the record in the newest revision of the same project, if there is one. */
- function continued(configuration,staged,latest=null){
+ /** `later` holds the records in newer revisions of the same project, or null for a file. `damaged`: a newer revision could not be read. */
+ function continued(configuration,staged,{later=null,damaged=false}={}){
   const addition=resultAddition();if(!addition)return configuration;
-  const own=addition.ledgerOf(configuration);
-  const ledger=addition.continueLedger(own,{latest,seen:known().seen,datasetIds:new Set(staged.list().map(({id})=>id))});
-  return ledger.entries.length===own.entries.length?configuration:{...configuration,results:addition.withLedger(configuration.results,ledger)};
+  const own=addition.recordOf(configuration),record=addition.continueRecord(own,{later,damaged,seen:known().seen,datasetIds:new Set(staged.list().map(({id})=>id))});
+  return record.ledger.entries.length===own.ledger.entries.length&&record.incomplete===own.incomplete?configuration:{...configuration,results:addition.withRecord(configuration.results??undefined,record)};
  }
- /** Reads the newest revision only when an older one is being opened. */
- async function latestRecord(storage,{workspace,revision},configuration,signal){
-  const addition=resultAddition();if(!addition)return {};
-  if(workspace.revision===revision.id)return {latest:addition.ledgerOf(configuration)};
-  try{
-   const newest=await storage.get({id:workspace.id,signal});
-   return {latest:addition.ledgerOf((await deserializeWorkspace(newest.payload,{signal})).configuration)};
-  }catch(error){
-   if(signal?.aborted||error.code==='ACCESS_DENIED')throw error;
-   // An older revision is how a person gets past a damaged one, so it still opens. The missing record is reported.
-   return {incomplete:true};
-  }
+ /** Reads the newest revision only when an older one is being opened, and the ones in between only when the newest is damaged. */
+ async function laterRecords(storage,{workspace,revision},signal){
+  const addition=resultAddition();
+  if(!addition||workspace.revision===revision.id)return {later:[]};
+  const read=async id=>{
+   try{
+    const {payload}=await storage.get({id:workspace.id,revision:id,signal});
+    return addition.recordOf((await deserializeWorkspace(payload,{signal})).configuration);
+   }catch(error){if(signal?.aborted||error.code==='ACCESS_DENIED')throw error;return null;}
+  };
+  const newest=await read(workspace.revision);
+  if(newest)return {later:[newest]};
+  // An older revision is how a person gets past a damaged one, so it still opens. What the others know is kept, and the gap is recorded.
+  let ids=[];
+  try{ids=(await storage.history({id:workspace.id,signal})).map(item=>item.id);}catch(error){if(signal?.aborted||error.code==='ACCESS_DENIED')throw error;}
+  const later=[];
+  for(const id of ids.slice(0,Math.max(0,ids.indexOf(revision.id))).reverse())if(id!==workspace.revision){const record=await read(id);if(record)later.push(record);}
+  return {later,damaged:true};
  }
  async function snapshot(args,signal,onProgress,onSerialize){
   const live=registry(),mode=args.mode??'complete';
@@ -250,7 +257,7 @@ export function createWorkspacePersistence({registry,stage,replace,owner,portabl
  }
  function report(staged,configuration){
   return {status:'restored',configuration,datasets:metadata(staged),activePin:staged.activeId?
-   {datasetId:staged.activeId,version:staged.activeVersion}:null};
+   {datasetId:staged.activeId,version:staged.activeVersion}:null,...(configuration.results?.ledgerIncomplete?{finalTestRecordIncomplete:true}:{})};
  }
  function replaced(action,result){
   lastReplacement={action,...result,generation:++replacementGeneration};
@@ -326,9 +333,9 @@ export function createWorkspacePersistence({registry,stage,replace,owner,portabl
     confirm(args);
     const storage=adapter(),stored=await storage.get({id:args.id,revision:args.revision,signal});
     const {staged,configuration:saved}=await validateWorkspaceSnapshot(stored.payload,{stage,registry,signal,onProgress,requiredMode:'complete'});
-    const {latest,incomplete}=await latestRecord(storage,stored,saved,signal),configuration=continued(saved,staged,latest);
+    const configuration=continued(saved,staged,await laterRecords(storage,stored,signal));
     replace(staged);remember(configuration);
-    return replaced('localRestore',{...report(staged,configuration),workspace:stored.workspace,revision:stored.revision,...(incomplete?{finalTestRecordIncomplete:true}:{})});
+    return replaced('localRestore',{...report(staged,configuration),workspace:stored.workspace,revision:stored.revision});
    }
    case 'localRead':{
     const assertCurrent=beginCloudTransition(args,signal);
@@ -341,10 +348,13 @@ export function createWorkspacePersistence({registry,stage,replace,owner,portabl
     const storage=adapter();
     if(!(await storage.estimate()).consent)
      fail('LOCAL_WORKSPACE_CONSENT_REQUIRED','Explicit consent is required for local workspace storage');
-    const {prepared}=await validateWorkspaceSnapshot(args.blob,{stage,registry,signal,onProgress,requiredMode:'complete'});
+    const {staged,configuration,prepared}=await validateWorkspaceSnapshot(args.blob,{stage,registry,signal,onProgress,requiredMode:'complete'});
+    // An older ML copy gets what this visit knows now, because a later visit would not know it any more. Any other copy keeps its exact bytes.
+    const current=continued(configuration,staged,{later:[]});
+    const payload=current===configuration?args.blob:(await serializeWorkspace({mode:prepared.mode,datasetGraph:prepared.datasetGraph,configuration:current,dependencies:prepared.dependencies},{signal})).blob;
     assertCurrent();
     return storage.save({name:args.name,requestId:args.requestId,expectedRevision:null,
-     datasetCount:prepared.datasetGraph.datasets.length,payload:args.blob,signal});
+     datasetCount:prepared.datasetGraph.datasets.length,payload,signal});
    }
    case 'cloudRestore':{
     const assertCurrent=beginCloudTransition(args,signal);

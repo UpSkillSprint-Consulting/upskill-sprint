@@ -30,7 +30,7 @@ export const testPredictions=({config,projection,split})=>{const target=projecti
 /** Local storage in memory, with the same revision rules as the real one: five revisions, and a save must name the newest. */
 export function memoryStorage(){
  const projects=new Map();let next=1,broken=null;
- return {projects,break(error){broken=error;},damage(id){projects.get(id).at(-1).payload=new Blob(['damaged']);},factory:()=>({
+ return {projects,break(error){broken=error;},damage(id,place=-1){projects.get(id).at(place).payload=new Blob(['damaged']);},factory:()=>({
   estimate:async()=>({consent:true}),close(){},
   async save({id,name,expectedRevision,payload}){
    if(broken){const error=broken;broken=null;throw error;}
@@ -39,6 +39,7 @@ export function memoryStorage(){
    list.push({id:'revision-'+next++,name,payload});projects.set(key,list.slice(-5));
    return {workspace:{id:key,name,revision:list.at(-1).id},revision:{id:list.at(-1).id}};
   },
+  async history({id}){return projects.get(id).map(item=>({id:item.id})).reverse();},
   async get({id,revision}){
    const list=projects.get(id),found=revision?list?.find(item=>item.id===revision):list?.at(-1);if(!found)throw Object.assign(Error('unknown'),{code:'UNKNOWN_WORKSPACE_REVISION'});
    return {workspace:{id,name:found.name,revision:list.at(-1).id},revision:{id:found.id},payload:found.payload};
