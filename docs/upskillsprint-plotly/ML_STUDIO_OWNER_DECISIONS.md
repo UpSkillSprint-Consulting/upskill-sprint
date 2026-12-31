@@ -13,8 +13,9 @@ What the owner decided, where it was said, and what is still owed. The decisions
 | OD-5 | approved | First release: Firefox is left out. Phones may view and edit a pipeline but not train a model. | 2026-12-29 18:12 Regina time, in the project conversation with Claude | When pull request #628 is merged |
 | OD-6 | approved | The remaining risk in ML04-08 is accepted for the disabled ML04 foundation only, on five conditions: it is documented, ML Studio stays disabled, it stays tracked and is not marked as fixed, it is reviewed again before production activation, and no security policy is weakened. | 2026-12-30 20:45 Regina time, in the project conversation with Claude | When pull request #641 is merged |
 | OD-7 | approved | ML jobs stay refused in Safari, and in every browser on iPhone and iPad, until real Safari has been tested with many repeated stops and the owner lifts this. | 2026-12-30 20:45 Regina time, in the project conversation with Claude | When pull request #641 is merged |
+| OD-8 | approved | Entry to ML-GATE-P9: ML06 may connect ML Studio to the real worksheets, saved projects and results, switched off for users. On one condition: ML06 is built as four pull requests, one after another, each with its own independent audit before it is merged. | 2026-12-30 22:53 Regina time, in the project conversation with Claude | When pull request #642 is merged |
 
-**Where the approval comes from.** The owner gave these approvals in a private conversation, which has no public link. Pull request [#628](https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/628) records them; it is not proof of them. **Merging #628 is the owner's formal acceptance of OD-2 to OD-5.** Until then they authorize nothing. OD-1 was recorded in [#626](https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/626) and #627, and both are merged. OD-6 and OD-7 are recorded in [#641](https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/641), and merging it is their formal acceptance.
+**Where the approval comes from.** The owner gave these approvals in a private conversation, which has no public link. Pull request [#628](https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/628) records them; it is not proof of them. **Merging #628 is the owner's formal acceptance of OD-2 to OD-5.** Until then they authorize nothing. OD-1 was recorded in [#626](https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/626) and #627, and both are merged. OD-6 and OD-7 are recorded in [#641](https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/641), and merging it is their formal acceptance. OD-8 is recorded in [#642](https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/642), in the same way.
 
 ## What each decision covers
 
@@ -29,6 +30,7 @@ Each record has a `type` and exact `authorizes` lists. The checker uses only tho
 | OD-5 | `release-scope` | Nothing is authorized. It only narrows the first release | Activation |
 | OD-6 | `risk-acceptance` | ML04-08, while ML Studio is disabled. Building on ML04 needs it for as long as ML04-08 is open | Any gate, `ML-GATE-P9` included, and activation. It does not settle ML04-08 there |
 | OD-7 | `release-scope` | Nothing is authorized. It only narrows where ML jobs run | Activation |
+| OD-8 | `gate-approval` | `ML-GATE-P9` | Any other gate, activation, Safari, the ML04-08 risk |
 
 - **Right decision, right use.** A decision is refused if its type, package, phase, record, gate or end point does not match the use.
 - **The matrix cannot widen a decision.** It may use less than the owner approved, never more.
@@ -40,7 +42,7 @@ Each record has a `type` and exact `authorizes` lists. The checker uses only tho
 | | Meaning | Today |
 | --- | --- | --- |
 | Proposed decision | Recommended, not approved | Any decision without an approved record |
-| Owner approval | The owner said yes, for the stated scope | OD-1 to OD-7 |
+| Owner approval | The owner said yes, for the stated scope | OD-1 to OD-8 |
 | Verified evidence | An independent reviewer confirmed an exact commit. Status `verified` | None of the 22 accepted records |
 | Activation approval | The owner turns a feature on for users | **None. ML Studio is not authorized for users** |
 
@@ -48,9 +50,8 @@ Each record has a `type` and exact `authorizes` lists. The checker uses only tho
 
 | Package or gate | Now | What it still needs |
 | --- | --- | --- |
-| ML00, ML01, ML02, ML03, ML04 | Done | |
-| `ML-GATE-P9` | Blocked | Its own owner decision |
-| ML06 | Blocked | `ML-GATE-P9` |
+| ML00, ML01, ML02, ML03, ML04, `ML-GATE-P9` | Done | |
+| ML06 | **May start,** in four pull requests | |
 | ML05, ML07, ML08, ML09, ML10 | Blocked | The steps before them, including independent review at `ML-GATE-R3` |
 | ML11 and later | Blocked, even once ML10 is done | `ML-GATE-R6-DEVELOPMENT`, and accepted phase exits or a new exception |
 | `ML-GATE-R5-ACTIVATION` | Blocked | ML10, every item under "Still owed", the open phase exits, and its own owner decision |
@@ -114,6 +115,24 @@ The owner accepted ML04-08 on five conditions:
 5. No security policy is weakened.
 
 If one of them no longer holds, OD-6 must be withdrawn. **The checker then blocks every package that builds on ML04.** The same happens if OD-6 is missing, replaced, incomplete, covers something else, or is not merged yet. ML00 records and repairs to ML04 itself stay possible. Once ML04-08 is independently verified as solved, OD-6 is no longer needed.
+
+## ML06 in four pull requests (OD-8)
+
+ML06 changes files that people use today, among them the ones that save projects. So it is built in four parts, one after another:
+
+| | Pull request | What it holds |
+| --- | --- | --- |
+| 1 | Data and splits | Typed column projection from the real worksheet, row identity, duplicate handling before the split, split planner reuse, and the split-scoped read for the data profiler. |
+| 2 | Saved results | Immutable evaluation ledger, result snapshots and one new outer schema version, tested against old projects. Restoring never trains or scores. |
+| 3 | Charts and results | Feature manifest, result hooks, capability and execution-mode manifest, pipeline presets, chart selection and themes, the fixture dispatcher, and the ML04 Ridge probe through the real path. |
+| 4 | Python export | The shared descriptor and assembler for .py and .ipynb files, also for a draft without results. Nothing is fitted or scored on download. |
+
+- Each one is independently audited before it is merged. The next one starts only after that.
+- ML06 stays `proposed` until the fourth is merged. No package that needs ML06 may start before then.
+- ML Studio stays disabled throughout.
+- If ML04 is reopened, the approval of `ML-GATE-P9` waits until ML04 is finished again.
+
+The checker does not count the four parts. Whoever claims the next one names it in the pull request.
 
 ## One package at a time, for now
 

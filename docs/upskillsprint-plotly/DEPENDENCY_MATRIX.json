@@ -802,7 +802,8 @@
         "phase-7",
         "phase-8"
       ],
-      "status": "proposed",
+      "status": "implemented",
+      "authorization": "OD-8",
       "phaseExitException": {
         "record": "OD-4",
         "exempts": [
@@ -831,6 +832,7 @@
         ],
         "endsAt": "ML-GATE-R5-ACTIVATION"
       },
+      "ownerDisposition": "Approved by the owner on 2026-12-30, with ML06 built as four separately audited pull requests, one after another. It does not activate ML Studio, allow Safari, or settle ML04-08.",
       "acceptance": "Owner records existing Phase 9 entry prerequisites and any consumer/external/activation blockers; no phase-9-exit dependency; no implicit exception. Require ML00/revalidated phase blocker ledger and explicit evidence/owner decisions; no unsigned exception or blanket approval.",
       "writeGlobs": [],
       "sharedWriteReservations": [],
@@ -920,6 +922,28 @@
       ],
       "newSharedPaths": [
         "scripts/pyplot-fixtures/ml-manifest.mjs"
+      ],
+      "deliveredIn": [
+        {
+          "id": "data-and-splits",
+          "title": "Data and splits",
+          "scope": "Typed column projection from the real worksheet, row identity, duplicate handling before the split, split planner reuse, and the split-scoped read for the data profiler."
+        },
+        {
+          "id": "saved-results",
+          "title": "Saved results",
+          "scope": "Immutable evaluation ledger, result snapshots and one new outer schema version, tested against old projects. Restoring never trains or scores."
+        },
+        {
+          "id": "charts-and-results",
+          "title": "Charts and results",
+          "scope": "Feature manifest, result hooks, capability and execution-mode manifest, pipeline presets, chart selection and themes, the fixture dispatcher, and the ML04 Ridge probe through the real path."
+        },
+        {
+          "id": "python-export",
+          "title": "Python export",
+          "scope": "The shared descriptor and assembler for .py and .ipynb files, also for a draft without results. Nothing is fitted or scored on download."
+        }
       ]
     },
     {

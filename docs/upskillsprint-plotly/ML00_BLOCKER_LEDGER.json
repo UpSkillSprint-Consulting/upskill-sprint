@@ -180,6 +180,24 @@
       "date": "2026-12-30",
       "source": "Owner's message in the project conversation with Claude, 2026-12-30 20:45 America/Regina, keeping Safari blocked",
       "reference": "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/641"
+    },
+    "OD-8": {
+      "state": "approved",
+      "type": "gate-approval",
+      "authorizes": {
+        "gates": [
+          "ML-GATE-P9"
+        ]
+      },
+      "effective": {
+        "condition": "pull-request-merged",
+        "pullRequest": 642
+      },
+      "scope": "Entry to ML-GATE-P9: ML06 may connect ML Studio to the real worksheets, saved projects and results, switched off for users. On one condition: ML06 is built as four pull requests, one after another, each with its own independent audit before it is merged.",
+      "by": "Repository owner (BigErnie)",
+      "date": "2026-12-30",
+      "source": "Owner's message in the project conversation with Claude, 2026-12-30 22:53 America/Regina, approving ML-GATE-P9 with ML06 as four separately audited pull requests",
+      "reference": "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/642"
     }
   },
   "rows": [
