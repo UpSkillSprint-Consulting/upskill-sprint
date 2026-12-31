@@ -1,0 +1,43 @@
+name: ML04-08 isolated verified Blob proof of concept
+
+on:
+  push:
+    branches: [experiment/ml04-08-verified-blob-poc-20261231]
+    paths:
+      - '.github/workflows/ml04-08-verified-blob-poc.yml'
+      - '.github/experiments/ml04-08-blob/**'
+
+permissions:
+  contents: read
+
+jobs:
+  proof:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    container:
+      image: mcr.microsoft.com/playwright:v1.58.2-noble@sha256:6446946a1d9fd62d9ae501312a2d76a43ee688542b21622056a372959b65d63d
+      options: --ipc=host
+    defaults:
+      run:
+        working-directory: .github/experiments/ml04-08-blob
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/experiments/ml04-08-blob
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - name: Local integrity controls
+        run: node ML04-08_Blob_POC.mjs --self-test
+      - name: Install pinned browser driver only
+        run: npm install --ignore-scripts --no-audit --no-fund --package-lock=false
+      - name: Three real browser engines (CSP enforced)
+        run: node run.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ml04-08-blob-poc-browser-results
+          path: .github/experiments/ml04-08-blob/results.json
+          if-no-files-found: warn
+          retention-days: 7
