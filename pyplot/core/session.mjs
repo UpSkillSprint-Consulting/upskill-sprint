@@ -21,15 +21,21 @@ export class WorkspaceSession {
  #role=null;
  get role(){return this.#state==='ready'?this.#role:null;}
  #worker=null; #identity=null; #observedUser=null; #verification=0; #epoch=0; #closed=false;
+ #mlLane=null; #mlFactory; #waiters=[];
  #cancelCheck=null; #checking=null; #verify; #factory; #notify; #timeout; #state='idle'; #grace; #deadline=null; #expiryTimer=null;
- constructor({verify,workerFactory=options=>new DatasetWorkerClient(options),onState=()=>{},timeoutMs=8000,suspensionMs=120000}={}) {
+ constructor({verify,workerFactory=options=>new DatasetWorkerClient(options),onState=()=>{},mlFactory=null,timeoutMs=8000,suspensionMs=120000}={}) {
   if(typeof verify!=='function'||!Number.isSafeInteger(timeoutMs)||timeoutMs<1||!Number.isSafeInteger(suspensionMs)||suspensionMs<1||suspensionMs>120000)throw new DataError('INVALID_SESSION','Invalid session configuration');
-  this.#verify=verify;this.#factory=workerFactory;this.#notify=onState;this.#timeout=timeoutMs;this.#grace=suspensionMs;
+  this.#verify=verify;this.#factory=workerFactory;this.#mlFactory=mlFactory;this.#notify=onState;this.#timeout=timeoutMs;this.#grace=suspensionMs;
  }
  get state(){return this.#state;}
  get ownerId(){return this.#state==='ready'?this.#identity:null;}
  get epoch(){return this.#epoch;}
- #publish(state){if(this.#state===state)return;this.#state=state;this.#notify(state);}
+ #publish(state){
+  if(this.#state===state)return;
+  this.#state=state;for(const wake of this.#waiters.splice(0))wake();
+  this.#notify(state);
+ }
+ #closeML(){const lane=this.#mlLane;this.#mlLane=null;lane?.close();}
  #cancelVerification(){const cancel=this.#cancelCheck;this.#cancelCheck=null;cancel?.();}
  #clearSuspension(){
   clearTimeout(this.#expiryTimer);this.#expiryTimer=null;this.#deadline=null;
@@ -38,7 +44,7 @@ export class WorkspaceSession {
   if(this.#deadline===null||Date.now()<this.#deadline)return;
   const worker=this.#worker;
   this.#clearSuspension();
-  this.#worker=null;++this.#epoch;
+  this.#worker=null;++this.#epoch;this.#closeML();
   worker?.close();
   // The same identity cannot silently get a new empty workspace.
   this.#publish('worker-lost');
@@ -63,12 +69,12 @@ export class WorkspaceSession {
  #revoke(){
   this.#clearSuspension();
   const worker=this.#worker;
-  this.#worker=null;this.#identity=null;++this.#epoch;
+  this.#worker=null;this.#identity=null;++this.#epoch;this.#closeML();
   worker?.close();
  }
  #lost(worker){
   if(this.#worker!==worker||this.#closed)return;
-  this.#clearSuspension();this.#worker=null;++this.#epoch;
+  this.#clearSuspension();this.#worker=null;++this.#epoch;this.#closeML();
   // Keep the identity and the explicit loss state; never silently recreate
   // an empty workspace on a routine authorization refresh.
   this.#publish('worker-lost');
@@ -171,6 +177,43 @@ export class WorkspaceSession {
   if(failed)throw failure;
   return result;
  }
+ /** Whether this session can run ML jobs. No factory means that ML Studio is switched off. */
+ get mlAvailable(){return typeof this.#mlFactory==='function'&&this.#state==='ready';}
+ /**
+  * What the ML lane may do, for this sign-in and workspace only. The lane asks before it takes a job, starts one or gives out an answer.
+  * It lives as long as the workspace epoch, so a lane kept from an earlier sign-in stays closed.
+  */
+ #mlGate(){
+  const epoch=this.#epoch,over=()=>this.#closed||this.#epoch!==epoch;
+  return Object.freeze({
+   state:()=>{
+    this.#expire();
+    if(over())return 'closed';
+    if(this.#checking||this.#state==='suspended')return 'wait';
+    return this.#state==='ready'?'open':'closed';
+   },
+   check:()=>{
+    this.#expire();
+    if(over())throw new DataError('STALE_SESSION','Workspace authorization changed');
+    if(this.#state==='suspended')throw new DataError('AUTH_SUSPENDED','Workspace temporarily locked; verify access before retrying');
+    if(this.#checking)throw new DataError('REVALIDATING','PyPlot access is being checked');
+    if(this.#state!=='ready')throw new DataError('ACCESS_DENIED','PyPlot workspace is not available');
+   },
+   changed:()=>this.#checking?.catch(()=>{})??new Promise(wake=>this.#waiters.push(wake))
+  });
+ }
+ #ml(){
+  if(typeof this.#mlFactory!=='function')throw new DataError('ML_UNAVAILABLE','ML Studio is not available');
+  this.#mlGate().check();
+  return this.#mlLane??=this.#mlFactory({gate:this.#mlGate()});
+ }
+ /** Trains and compares models. Returns a job. Signing out, losing access or losing the workspace drops it. */
+ runML(input){return this.#ml().run(input);}
+ finalTestML(input){return this.#ml().finalTest(input);}
+ holdsML(modelId){return this.#mlLane?.holds(modelId)??false;}
+ releaseML(modelId){this.#mlLane?.release(modelId);}
+ /** Drops every ML job, answer and model. Call it when another project opens. */
+ clearML(){this.#mlLane?.clear();}
  dispose(){
   if(this.#closed)return;
   this.#closed=true;++this.#verification;this.#cancelVerification();this.#checking=null;

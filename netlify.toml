@@ -55,6 +55,31 @@
   [headers.values]
     Cache-Control = "public, max-age=3600, must-revalidate"
 
+# PyPlot page: this policy is only reported in the browser console. It blocks nothing yet.
+# It must be enforced before ML Studio is switched on. Known blocker: vendor/plotly-gl2d builds code from text,
+# which needs a strict Plotly build first. See tests/fixtures/pyplot-reference/ml/runtime/README.md.
+[[headers]]
+  for = "/pyplot/"
+  [headers.values]
+    Content-Security-Policy-Report-Only = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' data: blob: https://xueafdbavcbnkwcfwinp.supabase.co https://prerurzpikodzbnezvgz.supabase.co wss://xueafdbavcbnkwcfwinp.supabase.co wss://prerurzpikodzbnezvgz.supabase.co; worker-src 'self'; manifest-src 'self'; frame-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'"
+
+# ML worker files: enforced. A worker follows the policy sent with its own file, not the page's.
+# Every ML worker entry file must stay in this folder.
+# Keep worker-src 'self': WebKit applies it to the worker's own file, so 'none' stops the worker from loading.
+[[headers]]
+  for = "/pyplot/core/ml/runtime/*"
+  [headers.values]
+    Content-Security-Policy = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; worker-src 'self'"
+    X-Content-Type-Options = "nosniff"
+
+# ML runtime files, only present when PYPLOT_ML_RUNTIME_BUILD_ENABLED is "true". The folder name holds the hash of its contents.
+[[headers]]
+  for = "/pyplot/ml-runtime/*"
+  [headers.values]
+    Cache-Control = "public, max-age=31536000, immutable"
+    X-Content-Type-Options = "nosniff"
+    X-Robots-Tag = "noindex"
+
 [[edge_functions]]
   path = "/test-bank"
   function = "test-bank-mobile-picker"

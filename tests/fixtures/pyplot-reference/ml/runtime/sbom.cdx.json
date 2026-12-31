@@ -1,0 +1,688 @@
+{
+ "bomFormat": "CycloneDX",
+ "specVersion": "1.6",
+ "version": 1,
+ "metadata": {
+  "component": {
+   "type": "application",
+   "bom-ref": "pyplot-ml-runtime",
+   "name": "pyplot-ml-runtime",
+   "version": "314.0.8-f6ac1fb009efe3a5"
+  }
+ },
+ "components": [
+  {
+   "type": "framework",
+   "bom-ref": "pyodide",
+   "name": "Pyodide",
+   "version": "314.0.8",
+   "purl": "pkg:npm/pyodide@314.0.8",
+   "licenses": [
+    {
+     "license": {
+      "id": "MPL-2.0"
+     }
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "source-distribution",
+     "url": "https://github.com/pyodide/pyodide"
+    }
+   ],
+   "properties": [
+    {
+     "name": "file",
+     "value": "pyodide.mjs sha256:1bb8cc14f9405aaa7cd4e00c12edd0a8539de9cc026618d6ee5a9663f367dc70"
+    },
+    {
+     "name": "file",
+     "value": "pyodide.asm.mjs sha256:22514b8be6980e28a02c8b1d6387ce8dfe666fc4edf8d547cff5dce29ff4d972"
+    },
+    {
+     "name": "file",
+     "value": "pyodide.asm.wasm sha256:e14d49ceca9b4a0e274ea918f3a898de2d3880b6e5573a6cfe1a2267ecc70329"
+    },
+    {
+     "name": "file",
+     "value": "python_stdlib.zip sha256:2bd3394a145bfbbe5bbc9d9d6ab9136abbb986c6fef6c142b3a2962227aa5c28"
+    },
+    {
+     "name": "file",
+     "value": "pyodide-lock.json sha256:5dc2fc119108bc148c7457dc86e7675b5c87e1cafd420b9c34c1eaef7b36c010"
+    }
+   ],
+   "components": [
+    {
+     "type": "platform",
+     "bom-ref": "pyodide/cpython",
+     "name": "CPython",
+     "version": "3.14.2",
+     "licenses": [
+      {
+       "license": {
+        "id": "PSF-2.0"
+       }
+      }
+     ]
+    },
+    {
+     "type": "library",
+     "bom-ref": "pyodide/zlib",
+     "name": "zlib",
+     "licenses": [
+      {
+       "license": {
+        "id": "Zlib"
+       }
+      }
+     ],
+     "evidence": {
+      "occurrences": [
+       {
+        "location": "pyodide.asm.wasm"
+       }
+      ]
+     }
+    },
+    {
+     "type": "library",
+     "bom-ref": "pyodide/SQLite",
+     "name": "SQLite",
+     "licenses": [
+      {
+       "license": {
+        "id": "blessing"
+       }
+      }
+     ],
+     "evidence": {
+      "occurrences": [
+       {
+        "location": "pyodide.asm.wasm"
+       }
+      ]
+     }
+    },
+    {
+     "type": "library",
+     "bom-ref": "pyodide/bzip2",
+     "name": "bzip2",
+     "licenses": [
+      {
+       "license": {
+        "id": "bzip2-1.0.6"
+       }
+      }
+     ],
+     "evidence": {
+      "occurrences": [
+       {
+        "location": "pyodide.asm.wasm"
+       }
+      ]
+     }
+    },
+    {
+     "type": "library",
+     "bom-ref": "pyodide/HACL*",
+     "name": "HACL*",
+     "licenses": [
+      {
+       "expression": "Apache-2.0 OR MIT"
+      }
+     ],
+     "evidence": {
+      "occurrences": [
+       {
+        "location": "pyodide.asm.wasm"
+       }
+      ]
+     }
+    },
+    {
+     "type": "library",
+     "bom-ref": "pyodide/compiler-rt",
+     "name": "compiler-rt",
+     "licenses": [
+      {
+       "expression": "Apache-2.0 WITH LLVM-exception OR MIT"
+      }
+     ],
+     "evidence": {
+      "occurrences": [
+       {
+        "location": "pyodide.asm.wasm"
+       }
+      ]
+     }
+    },
+    {
+     "type": "library",
+     "bom-ref": "pyodide/libc++abi",
+     "name": "libc++abi",
+     "licenses": [
+      {
+       "expression": "Apache-2.0 WITH LLVM-exception OR MIT"
+      }
+     ],
+     "evidence": {
+      "occurrences": [
+       {
+        "location": "pyodide.asm.wasm"
+       }
+      ]
+     }
+    },
+    {
+     "type": "library",
+     "bom-ref": "pyodide/Expat",
+     "name": "Expat",
+     "licenses": [
+      {
+       "license": {
+        "id": "MIT"
+       }
+      }
+     ],
+     "evidence": {
+      "occurrences": [
+       {
+        "location": "pyodide.asm.wasm"
+       }
+      ]
+     }
+    },
+    {
+     "type": "library",
+     "bom-ref": "pyodide/liblzma",
+     "name": "liblzma",
+     "licenses": [
+      {
+       "license": {
+        "id": "0BSD"
+       }
+      }
+     ],
+     "evidence": {
+      "occurrences": [
+       {
+        "location": "pyodide.asm.wasm"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "numpy",
+   "name": "numpy",
+   "version": "2.4.6",
+   "purl": "pkg:pypi/numpy@2.4.6",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "a292c1f5d7d8a2208cd5e94fc467604c131cabcd2fc14fed6eefde121e7fabdf"
+    }
+   ],
+   "licenses": [
+    {
+     "expression": "BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://cdn.jsdelivr.net/pyodide/v314.0.8/full/numpy-2.4.6-cp314-cp314-pyemscripten_2026_0_wasm32.whl"
+    }
+   ],
+   "properties": [
+    {
+     "name": "licence-file",
+     "value": "numpy-2.4.6.dist-info/licenses/LICENSE.txt sha256:1be1df33863f97a7bc1c4d67980bd6c69c9a6fef0a5ee76e6ad6cb91e56e8491"
+    },
+    {
+     "name": "licence-file",
+     "value": "numpy-2.4.6.dist-info/licenses/numpy/_core/include/numpy/libdivide/LICENSE.txt sha256:fbc539f47d0cf83bc61378080fb873d5c14630126cacbfe754035c3926daa5ec"
+    },
+    {
+     "name": "licence-file",
+     "value": "numpy-2.4.6.dist-info/licenses/numpy/_core/src/common/pythoncapi-compat/COPYING sha256:3f2c1ffa76383a55ae0aac01c9737cd70050dff63e1f026694fbe9d662573c98"
+    },
+    {
+     "name": "licence-file",
+     "value": "numpy-2.4.6.dist-info/licenses/numpy/_core/src/highway/LICENSE sha256:e340270d4f64384569a91d546acb5b094d69ce47f0c015db77abb74dc6f815af"
+    },
+    {
+     "name": "licence-file",
+     "value": "numpy-2.4.6.dist-info/licenses/numpy/_core/src/multiarray/dragon4_LICENSE.txt sha256:f7b14309e5f54e5022b26448eefd419988ada2aec01d3c1162d84a0ea8f21f2c"
+    },
+    {
+     "name": "licence-file",
+     "value": "numpy-2.4.6.dist-info/licenses/numpy/_core/src/npysort/x86-simd-sort/LICENSE.md sha256:211e7d737d6179a08f791ebb0a99897ce7cd2457410c542876d125576edfe910"
+    },
+    {
+     "name": "licence-file",
+     "value": "numpy-2.4.6.dist-info/licenses/numpy/_core/src/umath/svml/LICENSE sha256:c17011467b4fe6e20fbfbeda4df09e58c2bca5480a063e55735a4000a379aad9"
+    },
+    {
+     "name": "licence-file",
+     "value": "numpy-2.4.6.dist-info/licenses/numpy/fft/pocketfft/LICENSE.md sha256:a85ca13fdf90160b64a0698215868c13b74d835ad0a4e2ba44713b8c5058a056"
+    },
+    {
+     "name": "licence-file",
+     "value": "numpy-2.4.6.dist-info/licenses/numpy/linalg/lapack_lite/LICENSE.txt sha256:a14cc25e10d40a3aa705b7de2fb764a6535d8ee9b2db4e1724900585457dfd55"
+    },
+    {
+     "name": "licence-file",
+     "value": "numpy-2.4.6.dist-info/licenses/numpy/ma/LICENSE sha256:05f3b88351988ecfad10abe92c0c50e5875c6452d5009a0084cc291551ffcca6"
+    },
+    {
+     "name": "licence-file",
+     "value": "numpy-2.4.6.dist-info/licenses/numpy/random/LICENSE.md sha256:103166b62b80443afb9eb3488e052ea06be0cff566b908f199e561fde49af19f"
+    },
+    {
+     "name": "licence-file",
+     "value": "numpy-2.4.6.dist-info/licenses/numpy/random/src/distributions/LICENSE.md sha256:469778be8f33d54e1bcaab28c281cc472916d2d273f835e55bc487d30503face"
+    },
+    {
+     "name": "licence-file",
+     "value": "numpy-2.4.6.dist-info/licenses/numpy/random/src/mt19937/LICENSE.md sha256:0e111337b25494a773106695f0e799f642b8567aaacca4f116a74a8177179156"
+    },
+    {
+     "name": "licence-file",
+     "value": "numpy-2.4.6.dist-info/licenses/numpy/random/src/pcg64/LICENSE.md sha256:e7d4f4fb20358f314210a892ae17351e04993813646f697ec387385ca2a36918"
+    },
+    {
+     "name": "licence-file",
+     "value": "numpy-2.4.6.dist-info/licenses/numpy/random/src/philox/LICENSE.md sha256:6f5828a57223d4cc7f8ea505a2623e7b978b242752c1515e355f46ba2cec1800"
+    },
+    {
+     "name": "licence-file",
+     "value": "numpy-2.4.6.dist-info/licenses/numpy/random/src/sfc64/LICENSE.md sha256:9d4098846018319cd68e228ee6220361787f73bccbf00237a85e4fc9621b998f"
+    },
+    {
+     "name": "licence-file",
+     "value": "numpy-2.4.6.dist-info/licenses/numpy/random/src/splitmix64/LICENSE.md sha256:268b0ca06759d31ea3ca68dd35f20e877916e927b1c2a835e4592a3c4354b1f9"
+    }
+   ],
+   "components": []
+  },
+  {
+   "type": "library",
+   "bom-ref": "scipy",
+   "name": "scipy",
+   "version": "1.18.0",
+   "purl": "pkg:pypi/scipy@1.18.0",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "17ee329a957863516d1bb6a6aaa0c60576fac027e9cd3d43de27f58b5b599b50"
+    }
+   ],
+   "licenses": [
+    {
+     "license": {
+      "id": "BSD-3-Clause"
+     }
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://cdn.jsdelivr.net/pyodide/v314.0.8/full/scipy-1.18.0-cp314-cp314-pyemscripten_2026_0_wasm32.whl"
+    }
+   ],
+   "properties": [
+    {
+     "name": "licence-file",
+     "value": "scipy-1.18.0.dist-info/LICENSE.txt sha256:221e59f5e910fd7f94e44f0dac77436a11338c285c6346232e4a850a50da0e94"
+    }
+   ],
+   "components": [
+    {
+     "type": "library",
+     "bom-ref": "scipy/OpenBLAS",
+     "name": "OpenBLAS",
+     "licenses": [
+      {
+       "license": {
+        "id": "BSD-3-Clause"
+       }
+      }
+     ],
+     "evidence": {
+      "occurrences": [
+       {
+        "location": "scipy.libs/libopenblas.so"
+       }
+      ]
+     }
+    },
+    {
+     "type": "library",
+     "bom-ref": "scipy/LAPACK",
+     "name": "LAPACK",
+     "licenses": [
+      {
+       "license": {
+        "id": "BSD-3-Clause"
+       }
+      }
+     ],
+     "evidence": {
+      "occurrences": [
+       {
+        "location": "scipy.libs/libopenblas.so"
+       }
+      ]
+     }
+    },
+    {
+     "type": "library",
+     "bom-ref": "scipy/ARPACK-NG",
+     "name": "ARPACK-NG",
+     "licenses": [
+      {
+       "license": {
+        "id": "BSD-3-Clause"
+       }
+      }
+     ],
+     "evidence": {
+      "occurrences": [
+       {
+        "location": "scipy/sparse/linalg/_eigen/arpack/_arpacklib.cpython-314-wasm32-emscripten.so"
+       }
+      ]
+     }
+    },
+    {
+     "type": "library",
+     "bom-ref": "scipy/SuperLU",
+     "name": "SuperLU",
+     "licenses": [
+      {
+       "license": {
+        "id": "BSD-3-Clause"
+       }
+      }
+     ],
+     "evidence": {
+      "occurrences": [
+       {
+        "location": "scipy/sparse/linalg/_dsolve/_superlu.cpython-314-wasm32-emscripten.so"
+       }
+      ]
+     }
+    },
+    {
+     "type": "library",
+     "bom-ref": "scipy/HiGHS",
+     "name": "HiGHS",
+     "licenses": [
+      {
+       "license": {
+        "id": "MIT"
+       }
+      }
+     ],
+     "evidence": {
+      "occurrences": [
+       {
+        "location": "scipy/optimize/_highspy/_core.cpython-314-wasm32-emscripten.so"
+       }
+      ]
+     }
+    },
+    {
+     "type": "library",
+     "bom-ref": "scipy/Qhull",
+     "name": "Qhull",
+     "licenses": [
+      {
+       "license": {
+        "name": "Qhull"
+       }
+      }
+     ],
+     "evidence": {
+      "occurrences": [
+       {
+        "location": "scipy/interpolate/_interpnd.cpython-314-wasm32-emscripten.so"
+       }
+      ]
+     }
+    },
+    {
+     "type": "library",
+     "bom-ref": "scipy/Boost.Math",
+     "name": "Boost.Math",
+     "licenses": [
+      {
+       "license": {
+        "id": "BSL-1.0"
+       }
+      }
+     ],
+     "evidence": {
+      "occurrences": [
+       {
+        "location": "scipy/special/_ufuncs_cxx.cpython-314-wasm32-emscripten.so"
+       }
+      ]
+     }
+    },
+    {
+     "type": "library",
+     "bom-ref": "scipy/PROPACK",
+     "name": "PROPACK",
+     "licenses": [
+      {
+       "license": {
+        "id": "BSD-3-Clause"
+       }
+      }
+     ],
+     "evidence": {
+      "occurrences": [
+       {
+        "location": "scipy/sparse/linalg/_propack.cpython-314-wasm32-emscripten.so"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "scikit-learn",
+   "name": "scikit-learn",
+   "version": "1.8.0",
+   "purl": "pkg:pypi/scikit-learn@1.8.0",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "432f560f54c5283d13e9d7c11dddc8bdf2f15aec326cc1d7314f600786154181"
+    }
+   ],
+   "licenses": [
+    {
+     "license": {
+      "id": "BSD-3-Clause"
+     }
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://cdn.jsdelivr.net/pyodide/v314.0.8/full/scikit_learn-1.8.0-cp314-cp314-pyemscripten_2026_0_wasm32.whl"
+    }
+   ],
+   "properties": [
+    {
+     "name": "licence-file",
+     "value": "scikit_learn-1.8.0.dist-info/licenses/COPYING sha256:75684d16f4662ab842ed5af9482ac01939aee83c8243d89993616d959d3053f8"
+    }
+   ],
+   "components": [
+    {
+     "type": "library",
+     "bom-ref": "scikit-learn/LIBSVM",
+     "name": "LIBSVM",
+     "licenses": [
+      {
+       "license": {
+        "id": "BSD-3-Clause"
+       }
+      }
+     ],
+     "evidence": {
+      "occurrences": [
+       {
+        "location": "sklearn/svm/_liblinear.cpython-314-wasm32-emscripten.so"
+       }
+      ]
+     }
+    },
+    {
+     "type": "library",
+     "bom-ref": "scikit-learn/LIBLINEAR",
+     "name": "LIBLINEAR",
+     "licenses": [
+      {
+       "license": {
+        "id": "BSD-3-Clause"
+       }
+      }
+     ],
+     "evidence": {
+      "occurrences": [
+       {
+        "location": "sklearn/svm/_liblinear.cpython-314-wasm32-emscripten.so"
+       }
+      ]
+     }
+    },
+    {
+     "type": "library",
+     "bom-ref": "scikit-learn/copied/array_api_compat",
+     "name": "array_api_compat",
+     "description": "Copied source code. Its licence is in the parent package or in its own files."
+    },
+    {
+     "type": "library",
+     "bom-ref": "scikit-learn/copied/array_api_extra",
+     "name": "array_api_extra",
+     "description": "Copied source code. Its licence is in the parent package or in its own files."
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "joblib",
+   "name": "joblib",
+   "version": "1.5.3",
+   "purl": "pkg:pypi/joblib@1.5.3",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "fb2860ff70d0b6b43a3df5e3ce52d3a938ad2fcacd80a3f2f3f37e930843e607"
+    }
+   ],
+   "licenses": [
+    {
+     "license": {
+      "id": "BSD-3-Clause"
+     }
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://cdn.jsdelivr.net/pyodide/v314.0.8/full/joblib-1.5.3-py3-none-any.whl"
+    }
+   ],
+   "properties": [
+    {
+     "name": "licence-file",
+     "value": "joblib-1.5.3.dist-info/licenses/LICENSE.txt sha256:42612911c1872c5e4b43f6ae0e8ee59467cd350332241cf72ce90640264fae6a"
+    }
+   ],
+   "components": [
+    {
+     "type": "library",
+     "bom-ref": "joblib/copied/cloudpickle",
+     "name": "cloudpickle",
+     "description": "Copied source code. Its licence is in the parent package or in its own files."
+    },
+    {
+     "type": "library",
+     "bom-ref": "joblib/copied/loky",
+     "name": "loky",
+     "description": "Copied source code. Its licence is in the parent package or in its own files."
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "threadpoolctl",
+   "name": "threadpoolctl",
+   "version": "3.6.0",
+   "purl": "pkg:pypi/threadpoolctl@3.6.0",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "3521783ffb6bf212e03fb67ec1955af206d6ba7ea09ac21f200875077bbbe7c2"
+    }
+   ],
+   "licenses": [
+    {
+     "license": {
+      "id": "BSD-3-Clause"
+     }
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://cdn.jsdelivr.net/pyodide/v314.0.8/full/threadpoolctl-3.6.0-py3-none-any.whl"
+    }
+   ],
+   "properties": [
+    {
+     "name": "licence-file",
+     "value": "threadpoolctl-3.6.0.dist-info/licenses/LICENSE sha256:81ac619075248b06e53660b652d10e485f4675f5d0ae0f97ea22370da1f7e23b"
+    }
+   ],
+   "components": []
+  }
+ ],
+ "dependencies": [
+  {
+   "ref": "pyplot-ml-runtime",
+   "dependsOn": [
+    "pyodide",
+    "numpy",
+    "scipy",
+    "scikit-learn",
+    "joblib",
+    "threadpoolctl"
+   ]
+  }
+ ],
+ "compositions": [
+  {
+   "aggregate": "incomplete",
+   "assemblies": [
+    "pyodide",
+    "numpy",
+    "scipy",
+    "scikit-learn",
+    "joblib",
+    "threadpoolctl"
+   ]
+  }
+ ]
+}
