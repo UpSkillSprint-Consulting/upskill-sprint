@@ -83,13 +83,14 @@ export function createAnalysisDataProvider(registry){
   const item=handles.get(handleKey(key));
   if(!item)fail('STALE_PROVIDER_HANDLE','The prepared result expired or was released. Prepare it again.');
   registry.get(item.summary.datasetPin.datasetId,item.summary.datasetPin.version);
+  item.guard?.();
   return item;
  }
  function admit(plan){
   if(handles.size>=MAX_HANDLES||usage()+plan.estimatedIndexBytes>MAX_RETAINED_BYTES)
    fail('PROVIDER_RESOURCE_LIMIT','Release an existing preparation before creating this result');
  }
- async function prepare(plan,description,signal,onProgress){
+ async function prepare(plan,description,signal,onProgress,guard){
   if(plan.errors.length)return {...description,status:'invalid',exactness:'unevaluated'};
   admit(plan);
   const checkpoint=executionCheckpoint(signal);
@@ -159,9 +160,10 @@ export function createAnalysisDataProvider(registry){
    fail('PROVIDER_RESOURCE_LIMIT','Prepared result exceeds the workspace resource budget');
   if(signal?.aborted)fail('ABORTED','Analysis preparation cancelled before publication');
   registry.get(plan.dataset.id,plan.dataset.version);
+  guard?.();
   const handle='adp-'+crypto.randomUUID();
   summary.handle=handle;
-  handles.set(handle,{summary,retainedBytes,expires:performance.now()+MAX_AGE,outputs,get,rowId:plan.reader.rowId});
+  handles.set(handle,{summary,retainedBytes,expires:performance.now()+MAX_AGE,outputs,get,rowId:plan.reader.rowId,...(guard?{guard}:{})});
   return structuredClone(summary);
  }
  async function page(item,args,signal){
@@ -199,6 +201,8 @@ export function createAnalysisDataProvider(registry){
   }
   const next=offset+response.rows.length;
   if(signal?.aborted)fail('ABORTED','Analysis page cancelled');
+  // The owner may have withdrawn these rows while the page was being read.
+  item.guard?.();
   return structuredClone({...response,nextOffset:next<rows.length?next:null});
  }
  function readText(item,args){
@@ -218,7 +222,11 @@ export function createAnalysisDataProvider(registry){
   invalidate(datasetId){
    for(const [key,item] of handles)if(item.summary.datasetPin.datasetId===datasetId)handles.delete(key);
   },
-  async dispatch(args,signal,onProgress){
+  /**
+   * `guard` is for code in this worker that lends rows for a limited time. It throws once they are withdrawn, and is asked before a result is
+   * published and at every later use of its handle. A message to the worker cannot set it, and a preparation without one works as before.
+   */
+  async dispatch(args,signal,onProgress,guard){
    if(signal?.aborted)fail('ABORTED','Analysis request cancelled');
    if(typeof args?.action!=='string'||!Object.hasOwn(ACTIONS,args.action))fail('INVALID_PROVIDER_REQUEST','Choose a supported analysis action');
    fields(args,ACTIONS[args.action]);prune();
@@ -232,7 +240,7 @@ export function createAnalysisDataProvider(registry){
      const plan=compileAnalysisPlan(registry,args.request),description=publicDescription(plan);
      if(args.action==='plan')return {...description,status:plan.errors.length?'invalid':'planned',exactness:'unevaluated',
       estimatedIndexBytes:plan.estimatedIndexBytes,maximumSelectedRows:plan.scope.upper};
-     return prepare(plan,description,signal,onProgress);
+     return prepare(plan,description,signal,onProgress,guard);
     }
    }
   }

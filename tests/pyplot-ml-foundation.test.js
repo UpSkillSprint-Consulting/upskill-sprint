@@ -14,13 +14,13 @@ async function openStored(options){
  return {...lib,ask,ml:(action,args,signal)=>ask('mlData',{action,...args},signal),sheet,built,config:lib.configFor(lib.fixture,sheet)};
 }
 /** A small worksheet of its own. `roles` and the rest use column names. */
-async function openSmall(columns,rows,{task='regression',target='y',predictors,group=null,time=null,weight=null,split={},policies={},rules=NO,columnPatch}={}){
+async function openSmall(columns,rows,{task='regression',target='y',predictors,group=null,time=null,weight=null,identifiers=[],excluded=[],split={},policies={},rules=NO,columnPatch}={}){
  const lib=await all(),dispatch=lib.createWorkerService(),ask=async(...args)=>dispatch(...args);
  let sheet=await ask('register',{input:{name:'Small',source:{kind:'manual'},columns,rows}});
  if(columnPatch)sheet=await columnPatch(ask,sheet);
  const id=Object.fromEntries(sheet.columns.map(column=>[column.name,column.id])),step=(name,method)=>({id:name,method,methodVersion:1,settings:{},tune:{}}),one=name=>name===null?null:id[name];
  const config={kind:'ml-config',schemaVersion:1,analysisId:'small',revision:1,source:{datasetId:sheet.id,version:sheet.version},task,
-  roles:{target:one(target),predictors:(predictors??['x']).map(item=>typeof item==='string'?{columnId:one(item),as:'numeric'}:{columnId:one(item[0]),as:item[1]}),group:one(group),time:one(time),weight:one(weight),identifiers:[],excluded:[]},
+  roles:{target:one(target),predictors:(predictors??['x']).map(item=>typeof item==='string'?{columnId:one(item),as:'numeric'}:{columnId:one(item[0]),as:item[1]}),group:one(group),time:one(time),weight:one(weight),identifiers:identifiers.map(one),excluded:excluded.map(one)},
   policies:{missingTarget:'exclude',missingRole:'exclude',invalidPredictor:'reject',censored:'reject',...policies},
   split:{method:group&&time?'grouped-ordered':group?'grouped':time?'ordered':'random',testPercent:20,folds:2,seed:1,gapDays:0,rowsAreIndependent:!group&&!time,...split},
   pipeline:{numeric:[],category:[],features:[],model:step('model','ridge'),targetTransform:null},measure:'rmse',search:{mode:'fixed',candidates:1},budget:{seconds:60}};
@@ -99,16 +99,16 @@ test('repeats are only counted unless a person confirms exactly these rows',asyn
 });
 test('repeated tests on one heat are not repeats, and equal readings alone do not make one',async()=>{
  const rows=Array.from({length:40},(_,index)=>['H'+Math.floor(index/4),5,index,'T'+index]),columns=[{name:'heat',type:'text'},...XY,{name:'test',type:'text'}];
- const small=await openSmall(columns,rows,{group:'heat',rules:duplicates('report',['heat','test'])});assert.deepEqual((await small.ml('check')).repeats,{sets:0,rows:0,removed:0,examples:[]});
+ const small=await openSmall(columns,rows,{group:'heat',identifiers:['test'],rules:duplicates('report',['heat','test'])});assert.deepEqual((await small.ml('check')).repeats,{sets:0,rows:0,removed:0,examples:[]});
  // The same predictors with different targets: found when a person picks only these keys, and reported as different.
  const loose=await openSmall(columns,rows,{group:'heat',rules:duplicates('report',['heat','x'])}),made=await loose.ml('prepare');assert.equal(made.report.repeats.sets,10);assert.equal(made.report.repeats.differentTargets,8,'Only the training heats are compared');assert.equal(made.report.repeats.crossing,0);
 });
 test('repeats can be kept on one side, even across groups, and a split with equal shares says that it cannot',async()=>{
  const rows=Array.from({length:60},(_,index)=>['H'+Math.floor(index/3),index%7,index,'T'+(index<30?index%15:index)]),columns=[{name:'heat',type:'text'},...XY,{name:'test',type:'text'}];
- const together=await openSmall(columns,rows,{group:'heat',rules:duplicates('keep-together',['test'])}),made=await together.ml('prepare'),{projection,split}=made,side=new Set(split.holdout.test);
+ const together=await openSmall(columns,rows,{group:'heat',identifiers:['test'],rules:duplicates('keep-together',['test'])}),made=await together.ml('prepare'),{projection,split}=made,side=new Set(split.holdout.test);
  assert.equal(projection.repeats.sets,15);for(let index=0;index<15;index++){assert.equal(projection.links[index],projection.links[index+15]);assert.equal(side.has(index),side.has(index+15));}
  assert.equal(made.report.repeats.crossing,0);
- const separate=await openSmall(columns,rows,{split:{seed:3},rules:duplicates('report',['test'])});assert.ok((await separate.ml('prepare')).report.repeats.crossing>0,'A repeat on both sides is counted');
+ const separate=await openSmall(columns,rows,{split:{seed:3},identifiers:['test'],rules:duplicates('report',['test'])});assert.ok((await separate.ml('prepare')).report.repeats.crossing>0,'A repeat on both sides is counted');
  const classes=await openSmall([{name:'x',type:'number'},{name:'y',type:'text'}],Array.from({length:60},(_,index)=>[index%20,index%2?'a':'b']),{task:'classification',split:{method:'stratified'},rules:duplicates('keep-together',['x'])});
  await assert.rejects(classes.ml('prepare'),/Remove them, or choose a grouped or random split/);
  // A forged plan that divides a linked pair is refused by the contract itself.
@@ -119,10 +119,10 @@ test('repeats can be kept on one side, even across groups, and a split with equa
 test('the row that is kept is chosen by place or time, ties are stable, and blank keys never match unless asked',async()=>{
  const day=n=>'2026-01-'+String(n).padStart(2,'0'),columns=[{name:'key',type:'text'},{name:'when',type:'date'},...XY],base=Array.from({length:20},(_,index)=>['k'+index,day(index+1),index,index]);
  const rows=[...base,['same',day(9),1,100],['same',day(5),2,101],['same',day(5),3,102],['same',day(9),4,103],[null,day(3),5,104],[null,day(3),6,105]];
- const kept=async(keep,more={})=>{const small=await openSmall(columns,rows,{time:'when',rules:duplicates('remove',['key'],{keep,...more})}),{confirm}=await small.ml('check'),made=await small.ml('prepare',{confirm});return [...by(made,small.id.y).values].filter(value=>value>=100);};
+ const kept=async(keep,more={})=>{const small=await openSmall(columns,rows,{time:'when',identifiers:['key'],rules:duplicates('remove',['key'],{keep,...more})}),{confirm}=await small.ml('check'),made=await small.ml('prepare',{confirm});return [...by(made,small.id.y).values].filter(value=>value>=100);};
  assert.deepEqual(await kept('first'),[100,104,105]);assert.deepEqual(await kept('last'),[103,104,105]);assert.deepEqual(await kept('earliest'),[101,104,105]);assert.deepEqual(await kept('latest'),[103,104,105]);
  assert.deepEqual(await kept('first',{blanks:'match'}),[100,104]);
- const noTime=await openSmall(columns,rows,{rules:duplicates('remove',['key'],{keep:'latest'})});await assert.rejects(noTime.ml('check'),/needs a time column/);
+ const noTime=await openSmall(columns,rows,{identifiers:['key'],rules:duplicates('remove',['key'],{keep:'latest'})});await assert.rejects(noTime.ml('check'),/needs a time column/);
 });
 test('blanks, limits and unreadable values follow the chosen policy, and are never repaired',async()=>{
  const rows=[...plain(30),['<0.5',1],[null,2],[3,null],[4,'<2'],[5,5]],open=(policies,more={})=>openSmall(XY,rows,{policies,...more});
@@ -202,4 +202,156 @@ test('the live PyPlot cannot reach any of this',async()=>{
  const {execFileSync}=require('node:child_process'),code="import {attachWorker} from './pyplot/core/worker-entry.mjs';let say;attachWorker({listen:fn=>say=fn,send:reply=>console.log(JSON.stringify(reply))});say({protocol:1,id:1,operation:'mlData',args:{action:'check'},cancellable:true});";
  assert.deepEqual(JSON.parse(execFileSync(process.execPath,['--input-type=module','-e',code],{cwd:root,encoding:'utf8'})),{protocol:1,id:1,ok:false,error:{code:'UNKNOWN_OPERATION',message:'Unsupported worker operation'}});
  assert.deepEqual([...(await read(CORE+'ml/integration/worksheet-entry.mjs')).matchAll(/^import '(.*)';$/gm)].map(match=>match[1]),['./add-data-service.mjs','../../dataset.worker.mjs']);
+});
+
+// The six findings of the audit of PR #644 at commit c22d2cc1. Eleven of these tests fail on that commit. The other three (every target changed,
+// predictors of their own, ordinary analyses) hold on both and guard what must stay true.
+const profileOf=(world,columnId,more={})=>({providerSchemaVersion:1,selection:{schemaVersion:1,analysisSchemaVersion:1,analysisId:'histogram',datasetPin:world.config?.source??world.sheet.source,roles:{measurement:[columnId]},...more}});
+const pageOf=(world,handle)=>world.ask('analysisData',{action:'page',handle,offset:0,limit:80}),heldIn=(prepared,rows)=>{const held=new Set(Array.from(prepared.split.holdout.test,row=>prepared.projection.rowIds[row]));return rows.filter(id=>held.has(id)).length;};
+const reseed=(config,seed)=>({...config,split:{...config.split,seed}});
+
+test('ML06-P1-01: only a predictor, an identifier, the group or the time can find repeats, never the target',async()=>{
+ const columns=[...XY,{name:'sample',type:'text'},{name:'note',type:'text'},{name:'w',type:'number'}],rows=Array.from({length:40},(_,index)=>[index,index%5,'S'+index,'n',1]);
+ for(const mode of ['report','keep-together','remove']){
+  const open=keys=>openSmall(columns,rows,{identifiers:['sample'],excluded:['note'],weight:'w',rules:duplicates(mode,keys)});
+  for(const keys of [['y'],['x','y'],['sample','y']])for(const action of ['check','prepare'])await assert.rejects((await open(keys)).ml(action),{code:'ML_CONTRACT_MISMATCH',message:/target cannot be used to find repeated rows/});
+  for(const keys of [['note'],['w'],['x','note']])await assert.rejects((await open(keys)).ml('check'),{code:'ML_CONTRACT_MISMATCH',message:/only by predictors, identifiers, the group or the time/});
+  // The contract refuses it too, so data that was built elsewhere cannot reach the ML worker with such a rule.
+  const good=await open(['x','sample']),{projection}=await good.ml('prepare'),{matchProjection,config,id}=good;matchProjection(projection,config);
+  for(const key of [id.y,id.note,id.w,'missing'])assert.throws(()=>matchProjection({...projection,rules:{...projection.rules,duplicates:{...projection.rules.duplicates,keys:[key]}}},config),{code:'ML_CONTRACT_MISMATCH'});
+ }
+ const bad=await openSmall([{name:'x',type:'number'},{name:'y',type:'number'}],[['not read',1]],{rules:duplicates('report',['y'])});await assert.rejects(bad.ml('check'),/target cannot be used/,'It is refused before any row is read');
+});
+test('ML06-P1-01: changing every target changes neither the repeats, the kept rows nor the split',async()=>{
+ const columns=[{name:'when',type:'date'},...XY,{name:'sample',type:'text'}],day=index=>new Date(Date.UTC(2026,0,1+index%23)).toISOString().slice(0,10);
+ for(const mode of ['report','keep-together','remove'])for(const keep of mode==='remove'?['first','last','earliest','latest']:[null]){
+  const result=async target=>{const small=await openSmall(columns,Array.from({length:80},(_,index)=>[day(index),index%50,target(index),'S'+index%50]),{time:mode==='remove'?'when':null,identifiers:['sample'],excluded:mode==='remove'?[]:['when'],rules:duplicates(mode,['x','sample'],{keep})}),seen=await small.ml('check'),made=await small.ml('prepare',{confirm:seen.confirm});
+   return JSON.stringify([seen.repeats,seen.excluded,made.projection.repeats,made.projection.links&&[...made.projection.links],made.projection.rowIds.map(id=>id.split(':').at(-1)),[...made.split.holdout.test],made.split.folds.map(fold=>[...fold.check]),[...made.report.rowReasons]]);};
+  const base=await result(index=>index);assert.match(base,/"sets":30/);for(const target of [index=>-index,()=>7,index=>(index*7919)%101])assert.equal(await result(target),base,mode+' '+keep);
+ }
+});
+test('ML06-P1-01: rows with their own predictors are not repeats, however equal their targets are',async()=>{
+ const small=await openSmall(XY,Array.from({length:40},(_,index)=>[index,1]),{rules:duplicates('remove',['x'])}),seen=await small.ml('check');assert.deepEqual([seen.repeats,seen.confirm],[{sets:0,rows:0,removed:0,examples:[]},null]);assert.equal((await small.ml('prepare')).projection.rowCount,40);
+});
+test('ML06-P1-02: a profile of an earlier split cannot show the rows that a later split holds back',async()=>{
+ const world=await openSmall(XY,plain(60));let last=await world.ml('prepare'),old=[],control=0;
+ for(let seed=2;seed<8;seed++){
+  const profile=await world.ask('mlData',{action:'profile',handle:last.handle,request:profileOf(world,world.id.y)}),page=await pageOf(world,profile.handle);assert.equal(page.rows.length,48);assert.equal(heldIn(last,page.rows.map(row=>row.rowId)),0);old.push(profile.handle);
+  last=await world.ml('prepare',{config:reseed(world.config,seed)});
+  // The control: without the fix, these rows would be shown.
+  control+=heldIn(last,page.rows.map(row=>row.rowId));
+  for(const handle of old)for(const action of [{action:'page',offset:0,limit:80},{action:'describe'},{action:'text',rowOffset:0,columnId:world.id.y}])await assert.rejects(world.ask('analysisData',{...action,handle}),{code:'STALE_PROVIDER_HANDLE'});
+  assert.equal((await world.ask('analysisData',{action:'resources'})).handles,0,'The old profile is also freed');
+ }
+ assert.ok(control>20,String(control));
+});
+test('ML06-P1-02: profiles end with their split when it is released, pushed out, or loses its worksheet',async()=>{
+ const world=await openSmall(XY,plain(60)),{ask}=world,resources=async()=>(await ask('analysisData',{action:'resources'})).handles;
+ const enter=async()=>{const sheet=await ask('register',{input:{name:'More',source:{kind:'manual'},columns:XY,rows:plain(60)}}),[x,y]=sheet.columns.map(column=>column.id),config={...world.config,source:{datasetId:sheet.id,version:1},roles:{...world.config.roles,target:y,predictors:[{columnId:x,as:'numeric'}]}};
+  const made=await ask('mlData',{action:'prepare',config}),profile=await ask('mlData',{action:'profile',handle:made.handle,request:profileOf({config},y)});return {sheet,config,made,profile};};
+ const one=await enter(),two=await enter();assert.equal(await resources(),2);
+ assert.deepEqual(await ask('mlData',{action:'release',handle:one.made.handle}),{released:true});await assert.rejects(pageOf(world,one.profile.handle),{code:'STALE_PROVIDER_HANDLE'});assert.equal((await pageOf(world,two.profile.handle)).rows.length,48,'Another worksheet keeps its own');
+ for(let index=0;index<world.MAX_PREPARED;index++)await enter();
+ await assert.rejects(pageOf(world,two.profile.handle),{code:'STALE_PROVIDER_HANDLE'});await assert.rejects(ask('mlData',{action:'profile',handle:two.made.handle,request:profileOf(two,two.config.roles.target)}),{code:'ML_DATA_EXPIRED'});
+ const gone=await enter();await ask('delete',{id:gone.sheet.id,version:1});await assert.rejects(pageOf(world,gone.profile.handle),error=>['UNKNOWN_DATASET','STALE_PROVIDER_HANDLE'].includes(error.code));assert.deepEqual(await ask('mlData',{action:'release',handle:gone.made.handle}),{released:false},'The split went with its worksheet');
+});
+test('ML06-P1-02: rows that are withdrawn during a read or just before publication are not given out',async()=>{
+ const {DatasetRegistry}=await load(CORE+'dataset.mjs'),{createAnalysisDataProvider}=await load(CORE+'analysis-data-provider.mjs'),registry=new DatasetRegistry(),sheet=registry.register({name:'s',source:{kind:'manual'},columns:XY,rows:plain(60)}),provider=createAnalysisDataProvider(registry),request=profileOf({config:{source:{datasetId:sheet.id,version:1}}},sheet.columns[1].id);
+ let turns=Infinity;const guard=()=>{if(turns--<=0)throw Object.assign(Error('withdrawn'),{code:'STALE_PROVIDER_HANDLE'});},count=async()=>(await provider.dispatch({action:'resources'})).handles;
+ turns=0;await assert.rejects(provider.dispatch({action:'prepare',request},undefined,undefined,guard),/withdrawn/);assert.equal(await count(),0);
+ turns=Infinity;const {handle}=await provider.dispatch({action:'prepare',request},undefined,undefined,guard),page=()=>provider.dispatch({action:'page',handle,offset:0,limit:80});assert.equal((await page()).rows.length,60);
+ turns=1;await assert.rejects(page(),/withdrawn/,'Allowed when the page began, withdrawn when it was ready');turns=0;await assert.rejects(page(),/withdrawn/);
+ // The real thing: a page and a newer split at the same moment. The page may come only from before the change.
+ const world=await openSmall(XY,plain(60));let first=await world.ml('prepare');
+ for(let seed=2;seed<30;seed++){const profile=await world.ask('mlData',{action:'profile',handle:first.handle,request:profileOf(world,world.id.y)});let replaced=false;
+  const [next,read]=await Promise.all([world.ml('prepare',{config:reseed(world.config,seed)}).then(value=>{replaced=true;return value;}),(async()=>{for(let turn=0;turn<seed%9;turn++)await new Promise(setImmediate);try{const value=await pageOf(world,profile.handle);assert.equal(replaced,false);return value;}catch(error){return error;}})()]);
+  assert.ok(read.rows||read.code==='STALE_PROVIDER_HANDLE',String(read));first=next;}
+});
+test('ML06-P1-02: a stopped or overtaken preparation leaves nothing behind',async()=>{
+ const wide=Array.from({length:12},(_,index)=>({name:'c'+index,type:'number'})),world=await openSmall([...XY,...wide],plain(60).map(row=>[...row,...wide.map((_,index)=>row[0]*index)])),{ask,id,config}=world;
+ // The first one has more columns to read, so the second one, started later, is ready before it.
+ const slow={...config,roles:{...config.roles,predictors:['x',...wide.map(item=>item.name)].map(name=>({columnId:id[name],as:'numeric'}))}},[late,early]=await Promise.allSettled([ask('mlData',{action:'prepare',config:slow}),ask('mlData',{action:'prepare',config:reseed(config,5)})]);
+ assert.equal(early.status,'fulfilled');assert.equal(late.reason?.code,'ML_DATA_REPLACED');const {handle}=early.value;
+ const profile=await ask('mlData',{action:'profile',handle,request:profileOf(world,id.y)});assert.equal((await pageOf(world,profile.handle)).rows.length,48);
+ for(const turns of [0,1,2,3,5,8]){const stop=new AbortController(),run=ask('mlData',{action:'profile',handle,request:profileOf(world,id.y)},stop.signal).then(value=>value,error=>error);for(let turn=0;turn<turns;turn++)await Promise.resolve();stop.abort();const answer=await run;if(answer.handle)await ask('analysisData',{action:'release',handle:answer.handle});else assert.equal(answer.code,'ABORTED');}
+ assert.equal((await ask('analysisData',{action:'resources'})).handles,1);
+ // A cancel that arrives after the answer was sent releases it, for a profile and for a split.
+ const {attachWorker}=await load(CORE+'worker-entry.mjs'),replies=new Map();let say,number=0;attachWorker({listen:fn=>say=fn,send:reply=>{if(reply.kind!=='progress')replies.get(reply.id)(reply);}});
+ const send=(operation,args,cancellable=true)=>new Promise(resolve=>{const key=++number;replies.set(key,reply=>setImmediate(()=>resolve({...reply,key})));say({protocol:1,id:key,operation,args,...(cancellable?{cancellable:true}:{})});});
+ const sheet=(await send('register',{input:{name:'s',source:{kind:'manual'},columns:XY,rows:plain(60)}})).value,own={...config,source:{datasetId:sheet.id,version:1},roles:{...config.roles,target:sheet.columns[1].id,predictors:[{columnId:sheet.columns[0].id,as:'numeric'}]}};
+ const made=(await send('mlData',{action:'prepare',config:own})).value,shown=await send('mlData',{action:'profile',handle:made.handle,request:profileOf({config:own},sheet.columns[1].id)});assert.equal(shown.ok,true);
+ say({protocol:1,kind:'cancel',id:shown.key});assert.equal((await send('analysisData',{action:'page',handle:shown.value.handle,offset:0,limit:5})).error.code,'STALE_PROVIDER_HANDLE');
+ const again=await send('mlData',{action:'prepare',config:reseed(own,2)});say({protocol:1,kind:'cancel',id:again.key});assert.deepEqual((await send('mlData',{action:'release',handle:again.value.handle})).value,{released:false});
+});
+test('ML06-P1-02: ordinary analyses keep their prepared data, and a message cannot set a guard',async()=>{
+ const world=await openSmall(XY,plain(60)),request=profileOf(world,world.id.y),mine=await world.ask('analysisData',{action:'prepare',request}),before=await pageOf(world,mine.handle);
+ const first=await world.ml('prepare');await world.ask('mlData',{action:'profile',handle:first.handle,request});await world.ml('prepare',{config:reseed(world.config,4)});await world.ask('mlData',{action:'release',handle:first.handle});
+ assert.deepEqual(await pageOf(world,mine.handle),before);assert.equal(before.rows.length,60);assert.deepEqual(await world.ask('analysisData',{action:'describe',handle:mine.handle}),mine);
+ await assert.rejects(world.ask('analysisData',{action:'prepare',request,guard:true}));
+});
+/** A class worksheet with these class sizes, mixed. */
+const classed=(sizes,split,more={})=>{const names=sizes.flatMap((size,index)=>Array(size).fill('class '+index)),rows=names.map((_,row)=>[row,names[(row*7+3)%names.length]]);if(new Set(names.map((_,row)=>(row*7+3)%names.length)).size!==names.length)rows.forEach((row,index)=>{row[1]=names[index];});return openSmall([{name:'x',type:'number'},{name:'y',type:'text'}],rows,{task:'classification',split:{method:'stratified',...split},...more});};
+test('ML06-P1-03: 97 and 3 rows with a 10% final test and two folds give every part a rare row',async()=>{
+ const small=await classed([97,3],{testPercent:10,folds:2}),made=await small.ml('prepare'),{codes,levels}=by(made,small.id.y),rare=levels.indexOf('class 1')+1,count=rows=>rows.reduce((sum,row)=>sum+(codes[row]===rare),0),{holdout,folds}=made.split;
+ assert.deepEqual([holdout.test.length,count(holdout.test),count(holdout.train)],[10,1,2]);for(const fold of folds)assert.deepEqual([count(fold.check),count(fold.train)],[1,1]);
+ assert.deepEqual((await small.ml('prepare')).split,made.split,'The same seed gives the same plan');
+ await assert.rejects((await classed([98,2],{testPercent:10,folds:2})).ml('prepare'),/Class "class 1" has 2 rows, which is too few for a final test and 2 folds/);await assert.rejects((await classed([97,3],{testPercent:10,folds:3})).ml('prepare'),/too few for a final test and 3 folds. Use fewer folds or more rows/);
+ // Twelve rare classes cannot each have a row in a test of ten.
+ await assert.rejects((await classed([64,...Array(12).fill(3)],{testPercent:10,folds:2})).ml('prepare'),/about 10 rows cannot have an equal share of all 13 classes/);
+});
+test('ML06-P1-03: a split with equal shares is made exactly when one exists',async()=>{
+ const {planSplit}=await load(CORE+'ml/splits/split-planner.mjs'),{readMLProjection,readMLConfig}=await load(CORE+'ml/contracts/projection.mjs').then(async one=>({...one,...await load(CORE+'ml/contracts/config.mjs')})),base=await classed([10,10],{});
+ /** Tries every number of held-back rows for every class, straight from the rules of the contract. */
+ const possible=(sizes,percent,folds)=>{const total=sizes.reduce((a,b)=>a+b),asked=total*percent/100;return [Math.floor(asked),Math.ceil(asked)].some(test=>{if(test<1||test>=total)return false;const go=(index,left)=>index===sizes.length?left===0:Array.from({length:sizes[index]+1},(_,take)=>take).some(take=>take>=1&&sizes[index]-take>=folds&&Math.abs(take-sizes[index]*test/total)<1-1e-9&&take<=left&&go(index+1,left-take));return go(0,test);});};
+ let made=0,refused=0;const kinds=[];for(let a=2;a<=16;a++)for(let b=2;b<=a;b++){kinds.push([a,b]);for(let c=2;c<=b;c+=2)kinds.push([a,b,c]);}for(const extra of [[97,3],[95,5],[60,3,3,3],[200,3,4],[30,3,3,3,3]])kinds.push(extra);
+ for(const sizes of kinds)for(const percent of [10,15,20,33,50])for(const folds of [2,3]){
+  const total=sizes.reduce((a,b)=>a+b),codes=Uint32Array.from(sizes.flatMap((size,index)=>Array(size).fill(index+1))),flags=new Uint8Array(total),{id}=base,config=readMLConfig({...base.config,split:{...base.config.split,testPercent:percent,folds,seed:total}});
+  const projection=readMLProjection({kind:'ml-projection',schemaVersion:1,source:config.source,rowCount:total,sourceRowCount:total,rowIds:Array.from({length:total},(_,row)=>'r'+row),filter:null,excluded:[],columns:[{columnId:id.y,type:'category',codes,flags,levels:sizes.map((_,index)=>'c'+index)},{columnId:id.x,type:'number',values:Float64Array.from({length:total},(_,row)=>row),flags}]});
+  let plan=null;try{plan=planSplit(config,projection);}catch(error){assert.equal(error.code,'ML_CONTRACT_INVALID');}
+  assert.equal(plan!==null,possible(sizes,percent,folds),`${sizes} at ${percent}% with ${folds} folds`);plan?made++:refused++;
+ }
+ assert.ok(made>300&&refused>300,`${made} made, ${refused} refused`);
+});
+test('ML06-P1-04: keeping repeats together allows equal class shares when nothing repeats, and only then',async()=>{
+ const none=await classed([40,20],{},{rules:duplicates('keep-together',['x'])}),free=await classed([40,20],{}),made=await none.ml('prepare');assert.equal(made.projection.links.length,60);assert.ok(made.projection.links.every(set=>set===0));assert.deepEqual(made.report.repeats,{sets:0,rows:0,removed:0,crossing:0,differentTargets:0});
+ assert.deepEqual([made.split.holdout,made.split.folds],[(await free.ml('prepare')).split.holdout,(await free.ml('prepare')).split.folds],'It is the split without the rule');
+ // One real pair: refused by the planner, and by the contract for a plan that was made without looking.
+ const {matchSplitPlan,projectionFingerprint,readMLProjection,config}=none,links=new Uint32Array(60);links[0]=links[1]=1;const linked=readMLProjection({...made.projection,repeats:{sets:1,rows:2,removed:0},links}),hash=projectionFingerprint(linked);
+ assert.throws(()=>matchSplitPlan({...made.split,projection:hash},config,linked,hash),/Repeats cannot be kept together in a split with equal class shares/);assert.throws(()=>none.planSplit(config,linked),/Repeats cannot be kept together/);
+ // Random splits are the same as without the rule too, and still protect a real pair.
+ const random=async rules=>(await (await openSmall(XY,plain(50),{rules})).ml('prepare')).split;assert.deepEqual((await random(duplicates('keep-together',['x']))).holdout,(await random(NO)).holdout);
+});
+test('ML06-P1-05: a limit in a category column is refused at the first check, or its row is left out, and never becomes a category',async()=>{
+ for(const [type,value] of [['number',index=>index%4],['integer',index=>index%4],['text',index=>'k'+index%4],['boolean',index=>index%2===0]]){
+  const rows=Array.from({length:40},(_,index)=>[index===3?'<5':index===7?'>=9':value(index),index]),open=(censored,more={})=>openSmall([{name:'x',type},{name:'y',type:'number'}],rows,{predictors:[['x','category']],policies:{censored},...more});
+  for(const policy of ['reject','use-limit','use-half-limit'])for(const action of ['check','prepare'])await assert.rejects((await open(policy)).ml(action),error=>error.code==='ML_DATA_REJECTED'&&/"x" is used as a category and has 2 values below or above a detection limit.*Leave those rows out.*row 4/.test(error.message)||assert.fail(type+' '+policy+' '+action+': '+error.message));
+  const left=await open('exclude-row'),seen=await left.ml('check'),made=await left.ml('prepare');assert.deepEqual([counts(seen.excluded),made.projection.rowCount],[{censored:2},38]);assert.ok(by(made,left.id.x).levels.every(level=>!/[<>]|^[59]$/.test(level)),type);
+ }
+ // Names that only look like limits can be listed as levels. The worksheet then says that they are names.
+ const ages=await openSmall([{name:'x',type:'text',levels:['<40','40-60','>60']},{name:'y',type:'number'}],Array.from({length:40},(_,index)=>[['<40','40-60','>60'][index%3],index]),{predictors:[['x','category']]});assert.deepEqual(by(await ages.ml('prepare'),ages.id.x).levels,['<40','40-60','>60']);
+ // As a number, the same column still follows the policy, and as a key "<5" is not "<=5" or 5.
+ const limits=await openSmall(XY,[...plain(30),['<5',1],['<=5',2],['<5',3],[5,4]],{policies:{censored:'use-limit'},rules:duplicates('report',['x'])}),made=await limits.ml('prepare');assert.deepEqual([...by(made,limits.id.x).flags].slice(30),[3,3,3,0]);assert.deepEqual(made.report.repeats,{sets:2,rows:4,removed:0,crossing:made.report.repeats.crossing,differentTargets:made.report.repeats.differentTargets});
+ const classTarget=await openSmall([{name:'x',type:'number'},{name:'y',type:'text'}],Array.from({length:40},(_,index)=>[index,index===5?'<5':index%2?'a':'b']),{task:'classification',policies:{censored:'exclude-row'}});assert.deepEqual(by(await classTarget.ml('prepare'),classTarget.id.y).levels,['a','b']);
+});
+test('ML06-P1-05: whatever passes the check can be prepared',async()=>{
+ const values=[1,2,3,null,'<5','>9','<=1','text',true,'0.5'];let passed=0,refused=0;
+ for(const type of ['number','integer','text','boolean'])for(const as of ['numeric','category'])for(const censored of ['reject','exclude-row','use-limit','use-half-limit'])for(const invalidPredictor of ['reject','treat-as-blank'])for(const odd of values){
+  const world=await openSmall([{name:'x',type},{name:'y',type:'number'}],Array.from({length:30},(_,index)=>[index===4?odd:type==='text'?'k'+index%3:type==='boolean'?index%2===0:index%3,index]),{predictors:[['x',as]],policies:{censored,invalidPredictor}}).catch(error=>{if(error.code?.startsWith('ML_'))throw error;return null;});
+  if(!world)continue;let check=null;try{check=await world.ml('check');}catch(error){assert.match(error.code,/^ML_DATA_/);refused++;await assert.rejects(world.ml('prepare'),{message:error.message});continue;}
+  const made=await world.ml('prepare');assert.equal(made.projection.rowCount,check.usable);passed++;
+ }
+ assert.ok(passed>150&&refused>100,`${passed} passed, ${refused} refused`);
+});
+test('ML06-P1-06: impossible counts of repeated rows are refused, and real ones always add up',async()=>{
+ const rows=[...plain(30),[0,0],[0,0],[1,1]],prepare=async mode=>{const world=await openSmall(XY,rows,{rules:duplicates(mode,['x'])});return {...world,made:await world.ml('prepare',{confirm:(await world.ml('check')).confirm})};};
+ const expected={report:{sets:2,rows:5,removed:0},'keep-together':{sets:2,rows:5,removed:0},remove:{sets:2,rows:5,removed:3}};
+ for(const mode of Object.keys(expected)){
+  const {made:{projection},readMLProjection}=await prepare(mode),{repeats,rowCount}=projection;assert.deepEqual(repeats,expected[mode]);assert.equal(rowCount,mode==='remove'?30:33);assert.ok(repeats.rows<=rowCount+repeats.removed);
+  const bad=[{sets:2,rows:rowCount+repeats.removed+1,removed:repeats.removed},{sets:500,rows:99999,removed:0},{sets:3,rows:5,removed:repeats.removed},{sets:0,rows:5,removed:repeats.removed},{sets:2,rows:3,removed:repeats.removed},{sets:2,rows:5,removed:repeats.removed+1},{sets:2,rows:5,removed:-1},{sets:2.5,rows:5,removed:repeats.removed},{sets:2,rows:Number.MAX_SAFE_INTEGER,removed:repeats.removed}];
+  for(const item of bad)assert.throws(()=>readMLProjection({...projection,repeats:item}),{code:'ML_CONTRACT_INVALID'},mode+' '+JSON.stringify(item));
+ }
+ // Removing: more sets than rows that stayed, with every other sum made to fit. Only the eligible rows can say that this is impossible.
+ const {made:{projection},readMLProjection}=await prepare('remove'),forged={...projection,sourceRowCount:30+31,excluded:[{reason:'duplicate',count:31}],repeats:{sets:31,rows:62,removed:31}};assert.throws(()=>readMLProjection(forged),/more repeated rows than rows that could be used/);
+ // Rows that were left out for another reason were never looked at, so they cannot be repeats.
+ const {made:{projection:report}}=await prepare('report');assert.throws(()=>readMLProjection({...report,sourceRowCount:60,excluded:[{reason:'missing-target',count:27}],repeats:{sets:2,rows:40,removed:0}}),/more repeated rows than rows/);
 });

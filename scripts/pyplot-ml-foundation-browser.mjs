@@ -18,7 +18,7 @@ export const CHECKS={
   assert.deepEqual([value.usable,value.excluded,value.unconfirmed,value.uniqueRows],[480,{filtered:8,'missing-target':8,duplicate:4},'ML_DATA_CONFIRM',480]);
   assert.deepEqual(value.rows,{worksheet:500,used:480,train:384,test:96,leftOut:0});assert.equal(value.versionAfter,value.versionBefore);matches(value.stored);matches(value.own);
  },
- profile(value){assert.equal(value.read,value.training);assert.deepEqual([value.leaked,value.widened],[0,'ML_DATA_REQUEST']);},
+ profile(value){assert.equal(value.read,value.training);assert.deepEqual([value.leaked,value.widened,value.wouldLeak,value.old,value.left],[0,'ML_DATA_REQUEST',true,'STALE_PROVIDER_HANDLE',0]);},
  large(value){assert.deepEqual([value.rows,value.test,value.stopped,value.next],[10000,2000,'ABORTED',1]);assert.ok(value.ms<30000&&value.stoppedMs<5000&&value.longestPageStallMs<1500,JSON.stringify(value));},
  live(value){assert.deepEqual(value,{answer:'UNKNOWN_OPERATION',datasets:0});}
 };

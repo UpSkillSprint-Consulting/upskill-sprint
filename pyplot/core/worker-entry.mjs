@@ -51,9 +51,9 @@ export function attachWorker({listen,send,ingestionWorkerFactory,importsEnabled=
   if(message?.protocol===1&&message.kind==='cancel'){
    if(active?.id===message.id){active.controller?.abort();settleCommit(active,false);}
    if(lastPreparation?.id===message.id){
-    const {handle}=lastPreparation;
+    const {handle,operation='analysisData'}=lastPreparation;
     lastPreparation=null;
-    void dispatch('analysisData',{action:'release',handle}).catch(()=>{});
+    void dispatch(operation,{action:'release',handle}).catch(()=>{});
    }
    return;
   }
@@ -85,6 +85,9 @@ export function attachWorker({listen,send,ingestionWorkerFactory,importsEnabled=
      if(disposed)return;
      if(message.operation==='analysisData'&&message.args?.action==='prepare'&&value.handle)
       lastPreparation={id:task.id,handle:value.handle};
+     // An ML preparation, or a profile of its training rows, whose answer nobody will receive.
+     if(message.operation==='mlData'&&value?.handle)
+      lastPreparation={id:task.id,handle:value.handle,operation:message.args.action==='prepare'?'mlData':'analysisData'};
      const {alignment,categories,errors,secondary,frames,groupPanels}=message.operation==='statisticalComputation'?value.result:{};
      const transfer=alignment?[...new Set([
       alignment.sourceIndices.buffer,alignment.x.buffer,alignment.y.buffer,

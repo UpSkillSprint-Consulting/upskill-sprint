@@ -27,12 +27,12 @@ export function columnReader({dataset,reader,columnId,as}){
   if(raw===null||blank(raw))return give(CELL.missing,null);
   const result=validate(raw);
   if(result.state==='missing')return give(CELL.missing,null);
-  if(result.state==='censored'&&(numeric||as==='number')){
-   const below=result.censoring.kind==='left';
-   return give(below?CELL.below:CELL.above,below?result.censoring.upperBound:result.censoring.lowerBound);
+  // A limit stays a limit in every kind of column. It never becomes an amount or the name of a category.
+  if(result.state==='censored'&&!temporal){
+   const {kind,upperBound,lowerBound,upperInclusive,lowerInclusive}=result.censoring,below=kind==='left',limit=below?upperBound:lowerBound;
+   // As a key, "<5" and "<=5" are different answers.
+   return give(below?CELL.below:CELL.above,as==='key'?`${limit+0}${(below?upperInclusive:lowerInclusive)?' inclusive':''}`:limit);
   }
-  // A sign such as "<" is ordinary text in a text column.
-  if(result.state==='censored'&&!temporal)return give(CELL.value,String(raw));
   if(result.state!=='valid')return give(CELL.invalid,null);
   if(temporal)return give(CELL.value,column.type==='date'&&as==='time'?result.interpreted*DAY:result.interpreted);
   // Text that only looks like a number has not been converted. Other PyPlot analyses refuse it too.

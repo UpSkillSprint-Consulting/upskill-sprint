@@ -28,7 +28,7 @@ export async function enterWorksheet(ask,input){
 /** The ML04 test job, for the columns of this worksheet. */
 export function configFor(fixture,{source,id},change=config=>config){
  const {config}=makeSetup(fixture),plain=structuredClone(config);
- plain.source=source;plain.roles={...plain.roles,target:id.strength,group:id.heat,predictors:plain.roles.predictors.map(item=>({...item,columnId:id[item.columnId]}))};
+ plain.source=source;plain.roles={...plain.roles,target:id.strength,group:id.heat,identifiers:id.sample?[id.sample]:[],predictors:plain.roles.predictors.map(item=>({...item,columnId:id[item.columnId]}))};
  return readMLConfig(change(plain)??plain);
 }
 export const rulesFor=(id,mode='remove',more={})=>({kind:'ml-row-rules',schemaVersion:1,duplicates:{mode,keys:[id.heat,id.sample],blanks:'differ',keep:mode==='remove'?'first':null,...more}});

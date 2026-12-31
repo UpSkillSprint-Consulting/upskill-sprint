@@ -13,15 +13,19 @@ How a worksheet becomes the typed columns and the split that the ML worker takes
 
 ## Rules
 
-- **Repeats** are only counted unless a person chooses otherwise. Removing them needs a confirmation that names the exact rows, and happens before the split. The kept row is chosen by place or time, never by its target. Several tests on one heat are not repeats unless the chosen keys say so.
+- **Repeats** are only counted unless a person chooses otherwise. Removing them needs a confirmation that names the exact rows, and happens before the split. Only a predictor, an identifier, the group or the time can be a key. The target is refused as a key by the service and by the contract. The kept row is chosen by place or time. Several tests on one heat are not repeats unless the chosen keys say so.
 - **Groups and linked repeats** stay on one side of every split. If the data cannot support the request, it is refused with a reason. A weaker split is never used instead.
+- **Equal class shares** are found whenever they exist, also for rare classes. Keeping repeats together works with them only when nothing repeats.
+- **Detection limits** stay limits. A category cannot hold one, so the first check refuses it, or the row is left out. Names such as "<40" must be listed as levels of the column.
 - **Too much data** is refused with the counts. Rows are never sampled.
-- **Held-back rows** are not described before the final test. The report counts blanks in training rows only, and the Data Profiler gets the training rows only.
+- **Held-back rows** are not described before the final test. The report counts blanks in training rows only, and the Data Profiler gets the training rows only. A profile lives as long as its split: a new split of the same worksheet, a release, a deleted worksheet or too many open splits end it, also while a page is being read. So a worksheet has one open split at a time.
 
 ## What the held-back rule does not cover
 
 - `check` runs before a split exists, so its counts cover every row. They are counts of usable rows, reasons and repeats, never values.
 - A blank, group, time or repeat key decides which rows are used or how they are divided. Changing one of those can change the split itself.
+- Rows with a blank, invalid or limited target are left out before repeats are looked for, because they cannot train or test anything. So a blank target can change which row of a set is kept. The value of a target cannot.
+- A person who looked at one split and then makes another has already seen rows that are now held back. A copy of a worksheet is another worksheet, with its own split.
 - `prepare` hands the page the held-back values too, because the ML worker needs them for the final test. Part 3 must not show them.
 - The worksheet itself stays open to its owner. This keeps ML Studio from showing the rows; it does not hide a person's own data from them.
 

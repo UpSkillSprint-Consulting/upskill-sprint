@@ -44,6 +44,8 @@ export function joinUnits(groups,links){
  }
  return Uint32Array.from(parent,(_,row)=>root(row));
 }
+/** The links, or null when no two rows are really linked. A person may ask to keep repeats together and have none. */
+export const linksOf=projection=>projection.links?.some(set=>set>0)?projection.links:null;
 const count=(rows,keep)=>rows.reduce((sum,row)=>sum+(keep(row)?1:0),0);
 const largest=units=>Math.max(...units.map(unit=>unit.rows.length));
 
@@ -143,7 +145,7 @@ export function matchSplitPlan(plan,config,projection,projectionHash){
  const {split,roles}=config,rule=SPLIT_METHODS[plan.method],rows=projection.rowCount,column=name=>projection.columns.find(item=>item.columnId===roles[name]);
  if(plan.projection!==projectionHash||plan.source.datasetId!==config.source.datasetId||plan.source.version!==config.source.version)refuse('mismatch','This split was made for other data');
  if(plan.method!==split.method||plan.seed!==split.seed||plan.gapDays!==split.gapDays||plan.folds.length!==split.folds)refuse('mismatch','This split does not follow the configuration');
- const group=rule.group?column('group'):null,links=projection.links??null,groups=joinUnits(group&&(group.codes??group.values),links),time=rule.time?column('time').values:null;
+ const group=rule.group?column('group'):null,links=linksOf(projection),groups=joinUnits(group&&(group.codes??group.values),links),time=rule.time?column('time').values:null;
  if(links&&plan.method==='stratified')refuse('invalid','Repeats cannot be kept together in a split with equal class shares. Remove them, or choose a grouped or random split');
  const sets=[['The final test',plan.holdout.train,plan.holdout.test],...plan.folds.map((fold,index)=>[`Fold ${index+1}`,fold.train,fold.check])];
  const training=new Set(plan.holdout.train);

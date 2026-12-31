@@ -6,7 +6,7 @@ import {refuse} from '../contracts/base.mjs';
 import {SPLIT_METHODS} from '../contracts/config.mjs';
 import {LIMITS} from '../contracts/limits.mjs';
 import {projectionFingerprint} from '../contracts/projection.mjs';
-import {joinUnits,matchSplitPlan,readMLSplitPlan} from '../contracts/split-plan.mjs';
+import {joinUnits,linksOf,matchSplitPlan,readMLSplitPlan} from '../contracts/split-plan.mjs';
 
 const DAY=86400000,size=units=>units.reduce((sum,unit)=>sum+unit.rows.length,0),positions=units=>Uint32Array.from(units.flatMap(unit=>unit.rows)).sort();
 function shuffle(items,random){
@@ -50,14 +50,30 @@ function shuffled(units,{testPercent,folds,seed}){
  const parts=evenFolds(train,folds,random);
  return {holdout:{train:positions(train),test:positions([...test])},folds:parts.map(part=>({train:positions(parts.filter(other=>other!==part).flat()),check:positions(part)}))};
 }
+/**
+ * How many rows of each class are held back when the final test has `wanted` rows, or null if that is impossible. The contract asks for less
+ * than one row of difference from an equal share, at least one held-back row, and at least one training row for each fold. That leaves
+ * one or two choices for each class, so starting low and giving the rest to the largest remainders finds an answer whenever there is one.
+ */
+function shareOut(classes,wanted,total,folds){
+ const shares=classes.map(({code,rows})=>{
+  const exact=rows.length*wanted/total,least=Math.max(1,Math.floor(exact));
+  return {code,rows,exact,take:least,most:Math.min(rows.length-folds,Math.ceil(exact))};
+ });
+ let left=wanted-shares.reduce((sum,item)=>sum+item.take,0);
+ if(left<0||shares.some(item=>item.take>item.most))return null;
+ for(const item of shares.toSorted((a,b)=>(b.exact-b.take)-(a.exact-a.take)||a.code-b.code))if(left>0&&item.take<item.most){item.take++;left--;}
+ return left?null:shares;
+}
 /** Every class is divided as evenly as whole rows allow. */
 function stratified(codes,{testPercent,folds,seed},levels){
- const random=quantileRandom(seed),total=codes.length,wanted=Math.max(1,Math.min(total-1,Math.round(total*testPercent/100))),classes=new Map();
+ const random=quantileRandom(seed),total=codes.length,asked=total*testPercent/100,nearest=Math.round(asked),classes=new Map();
  codes.forEach((code,row)=>classes.get(code)?.push(row)??classes.set(code,[row]));
- const shares=[...classes].sort((a,b)=>a[0]-b[0]).map(([code,rows])=>({code,rows:shuffle(rows,random),exact:rows.length*wanted/total}));
- let left=wanted-shares.reduce((sum,item)=>sum+(item.take=Math.floor(item.exact)),0);
- for(const item of [...shares].sort((a,b)=>(b.exact-b.take)-(a.exact-a.take)||a.code-b.code))if(left>0){item.take++;left--;}
- for(const {code,rows,take} of shares)if(!take||rows.length-take<folds)refuse('invalid',`Class "${levels[code-1]}" has ${rows.length} rows, which is too few for this final test and ${folds} folds`);
+ const mixed=[...classes].sort((a,b)=>a[0]-b[0]).map(([code,rows])=>({code,rows:shuffle(rows,random)})),rare=mixed.find(({rows})=>rows.length<=folds);
+ if(rare)refuse('invalid',`Class "${levels[rare.code-1]}" has ${rare.rows.length} rows, which is too few for a final test and ${folds} folds. Use ${folds>2?'fewer folds or ':''}more rows of that class`);
+ // Rounding the final test the other way can make room for a rare class. Both sizes are what was asked for, within one row.
+ const shares=[...new Set([nearest,Math.floor(asked),Math.ceil(asked)])].filter(wanted=>wanted>0&&wanted<total).map(wanted=>shareOut(mixed,wanted,total,folds)).find(Boolean);
+ if(!shares)refuse('invalid',`A final test of about ${nearest} rows cannot have an equal share of all ${mixed.length} classes and leave enough rows for ${folds} folds. Ask for another share${folds>2?', use fewer folds':''} or add rows of the rare classes`);
  const parts=Array.from({length:folds},()=>[]);let next=0;
  // Dealing goes on where the last class stopped, so the folds stay about the same size.
  for(const {rows,take} of shares)for(const row of rows.slice(take))parts[next++%folds].push(row);
@@ -108,10 +124,10 @@ export function planSplit(config,projection){
  const {split,roles}=config,rule=SPLIT_METHODS[split.method],column=id=>projection.columns.find(item=>item.columnId===id),hash=projectionFingerprint(projection);
  let parts;
  if(split.method==='stratified'){
-  if(projection.links)refuse('invalid','Repeats cannot be kept together in a split with equal class shares. Remove them, or choose a grouped or random split');
+  if(linksOf(projection))refuse('invalid','Repeats cannot be kept together in a split with equal class shares. Remove them, or choose a grouped or random split');
   const {codes,levels}=column(roles.target);parts=stratified(codes,split,levels);
  }else{
-  const group=rule.group?column(roles.group):null,time=rule.time?column(roles.time).values:null,units=unitsOf(projection.rowCount,joinUnits(group&&(group.codes??group.values),projection.links),time);
+  const group=rule.group?column(roles.group):null,time=rule.time?column(roles.time).values:null,units=unitsOf(projection.rowCount,joinUnits(group&&(group.codes??group.values),linksOf(projection)),time);
   parts=time?ordered(units,split):shuffled(units,split);
  }
  return matchSplitPlan(readMLSplitPlan({kind:'ml-split-plan',schemaVersion:1,source:config.source,projection:hash,method:split.method,seed:split.seed,gapDays:split.gapDays,...parts}),config,projection,hash);

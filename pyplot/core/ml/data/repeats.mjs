@@ -1,4 +1,4 @@
-// Finds rows that repeat, by the key columns that a person chose. It never looks at the target unless the target was chosen as a key.
+// Finds rows that repeat, by the key columns that a person chose. The target is never a key, so it never decides which rows stay.
 import {CELL} from '../contracts/projection.mjs';
 import {columnReader} from './cells.mjs';
 

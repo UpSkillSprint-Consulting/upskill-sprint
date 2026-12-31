@@ -45,7 +45,11 @@ const scenarios={
   const {session,ask}=await open(),sheet=await enterWorksheet(ask,buildWorksheet(fixture).input),config=configFor(fixture,sheet),made=await ask('mlData',{action:'prepare',config}),held=new Set(Array.from(made.split.holdout.test,row=>made.projection.rowIds[row]));
   const request={providerSchemaVersion:1,selection:{schemaVersion:1,analysisSchemaVersion:1,analysisId:'histogram',datasetPin:sheet.source,roles:{measurement:[sheet.id.strength]}}},opened=await ask('mlData',{action:'profile',handle:made.handle,request});
   let read=0,leaked=0;for(let offset=0;offset!==null;){const page=await ask('analysisData',{action:'page',handle:opened.handle,offset,limit:80});read+=page.rows.length;leaked+=page.rows.filter(row=>held.has(row.rowId)).length;offset=page.nextOffset;}
-  const widened=await code(ask('mlData',{action:'profile',handle:made.handle,request:{...request,rowSelection:{mode:'all'}}}));session.dispose();return {read,training:made.split.holdout.train.length,leaked,widened};
+  const widened=await code(ask('mlData',{action:'profile',handle:made.handle,request:{...request,rowSelection:{mode:'all'}}}));
+  // Another split of the same worksheet: the profile of the first one must be gone, or it would show rows that are now held back.
+  const next=await ask('mlData',{action:'prepare',config:{...config,split:{...config.split,seed:config.split.seed+1}}}),earlier=new Set(Array.from(made.split.holdout.train,row=>made.projection.rowIds[row]));
+  const wouldLeak=Array.from(next.split.holdout.test,row=>next.projection.rowIds[row]).filter(row=>earlier.has(row)).length,old=await code(ask('analysisData',{action:'page',handle:opened.handle,offset:0,limit:80})),left=(await ask('analysisData',{action:'resources'})).handles;
+  session.dispose();return {read,training:made.split.holdout.train.length,leaked,widened,wouldLeak:wouldLeak>0,old,left};
  },
  /** The largest job, how long the page is held up, and a stop in the middle. */
  async large(){

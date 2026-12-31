@@ -2,7 +2,7 @@
 // Too much data is refused with the counts. Rows are never sampled, and no value is ever filled in here.
 import {fingerprint} from '../contracts/base.mjs';
 import {LIMITS} from '../contracts/limits.mjs';
-import {CELL,readMLProjection} from '../contracts/projection.mjs';
+import {CELL,matchRowRules,readMLProjection} from '../contracts/projection.mjs';
 import {columnReader,refuseData} from './cells.mjs';
 import {findRepeats} from './repeats.mjs';
 
@@ -21,10 +21,12 @@ function checkWidth(config){
  * It says nothing about the values in a column, because no split exists yet and some of these rows will be held back. Throws when a policy says "reject" and there is something to reject.
  */
 export async function chooseRows({dataset,reader,config,rules,checkpoint,onProgress}){
+ // Before any row is read: the target may not decide which rows are kept.
+ matchRowRules(rules,config);
  const {roles,policies,task}=config,source={dataset,reader},total=dataset.rowCount,reasons=new Uint8Array(total),rows=[];
  const open=(columnId,as)=>columnId===null?null:columnReader({...source,columnId,as});
  const target=open(roles.target,task==='regression'?'number':'category'),group=open(roles.group,'group'),time=open(roles.time,'time'),weight=open(roles.weight,'number');
- const predictors=roles.predictors.map(item=>({...open(item.columnId,item.as==='numeric'?'number':'category')}));
+ const predictors=roles.predictors.map(item=>({...open(item.columnId,item.as==='numeric'?'number':'category'),as:item.as}));
  const problems=new Map(),reject=(key,row,say)=>{const item=problems.get(key);if(item)item.count++;else problems.set(key,{count:1,row,say});return 0;};
  const name=item=>`"${item.column.name}"`;
  /** The reason number for one row, or 0 when it can be used. A rejected row also counts as 0, because the whole read will be refused. */
@@ -43,6 +45,8 @@ export async function chooseRows({dataset,reader,config,rules,checkpoint,onProgr
    const {state}=item.read(row);
    if(state===CELL.below||state===CELL.above){
     if(policies.censored==='exclude-row')limits=true;
+    // "Use the limit" is about amounts. A category has no place for one, so this is refused here and not found out later.
+    else if(item.as==='category')reject('limit-'+item.column.id,row,count=>`${name(item)} is used as a category and has ${plural(count,'value')} below or above a detection limit, such as "<5". A category cannot hold a limit. ${['number','integer'].includes(item.column.type)?'Leave those rows out, or use the column as a number':'Leave those rows out. If these are names of categories, list them as the levels of the column in the worksheet'}`);
     else if(policies.censored==='reject')reject('limit-'+item.column.id,row,count=>`${name(item)} has ${plural(count,'value')} below or above a detection limit. Choose how to treat them`);
     else if(state===CELL.above&&policies.censored==='use-half-limit')reject('above-'+item.column.id,row,count=>`${name(item)} has ${plural(count,'value')} above a limit. Half the limit makes sense only below one`);
    }
@@ -59,7 +63,6 @@ export async function chooseRows({dataset,reader,config,rules,checkpoint,onProgr
  if(first)refuseData('ML_DATA_REJECTED',`${first.say(first.count)}. The first is in row ${(first.row+1).toLocaleString('en')}`);
  const rule=rules.duplicates;let repeats=null;
  if(rule){
-  if(['earliest','latest'].includes(rule.keep)&&!time)refuseData('ML_DATA_RULE','Keeping the earliest or latest row needs a time column');
   repeats=await findRepeats({source,rule,rows,timeOf:row=>time.read(row).value,checkpoint});
   for(const row of repeats.removed)reasons[row]=9;
  }

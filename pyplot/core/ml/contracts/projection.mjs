@@ -11,6 +11,7 @@ export const EXCLUSIONS=Object.freeze(['filtered','missing-target','invalid-targ
  * What to do with rows that repeat. `report` only counts them. `keep-together` puts repeats on the same side of every split.
  * `remove` keeps one row of each set, chosen by its place or its time and never by its target. Two rows repeat when every key column holds
  * the same value; a person picks the keys, because equal readings alone do not prove a duplicate. A row with an unreadable key never repeats.
+ * Keys come from columns that are known before the answer is: see `matchRowRules`.
  */
 export const DUPLICATE_MODES=Object.freeze(['report','keep-together','remove']);
 const readDuplicateRule=record({mode:oneOf(DUPLICATE_MODES),keys:list(sourceId,{min:1,max:20,unique:true}),
@@ -24,6 +25,20 @@ export const readMLRowRules=contract('ml-row-rules',{1:(value,at)=>{
  if(duplicates&&(duplicates.mode==='remove')!==(duplicates.keep!==null))refuse('invalid','Say which row of each set to keep, and only when repeats are removed');
  return rules;
 }});
+
+/**
+ * Checks the rules against the configuration. A key must be a predictor, an identifier, the group or the time. The target may never be one:
+ * it would decide which rows are kept, and the split would then depend on the answers that it is meant to hold back.
+ */
+export function matchRowRules(rules,{roles}){
+ const rule=rules?.duplicates;
+ if(!rule)return rules;
+ if(rule.keys.includes(roles.target))refuse('mismatch','The target cannot be used to find repeated rows, because it would then decide which rows are kept. Choose predictors or identifiers');
+ const known=new Set([...roles.predictors.map(item=>item.columnId),...roles.identifiers,roles.group,roles.time]);
+ if(rule.keys.some(key=>!known.has(key)))refuse('mismatch','Repeated rows can be found only by predictors, identifiers, the group or the time. Give the column one of these roles first');
+ if(['earliest','latest'].includes(rule.keep)&&roles.time===null)refuse('mismatch','Keeping the earliest or latest row needs a time column');
+ return rules;
+}
 
 const array=(Type,rows)=>(value,at)=>{
  if(!(value instanceof Type)||!(value.buffer instanceof ArrayBuffer))refuse('invalid',`${at} must be a ${Type.name}`);
@@ -64,15 +79,20 @@ function checkSize(value,rows){
  if(labels>LIMITS.identifierBytes)refuse('limit',`The row and column labels are larger than ${LIMITS.identifierBytes} bytes`);
  if(arrays>LIMITS.arrayBytes)refuse('limit',`The columns are larger than ${LIMITS.arrayBytes} bytes`);
 }
-/** Counts of repeated rows. `rows` counts every row of every set, before any was removed. */
+/**
+ * Counts of repeated rows, among the rows that could be used. `rows` counts every row of every set, before any was removed.
+ * One row of each set always stays, so `rows - removed` of them are in the data.
+ */
 const readRepeats=record({sets:integer(0,LIMITS.rows),rows:integer(0),removed:integer(0)});
-function checkRepeats({rules,repeats,links,excluded}){
+function checkRepeats({rules,repeats,links,excluded,rowCount}){
  const rule=rules.duplicates,left=excluded.find(item=>item.reason==='duplicate')?.count??0;
  if((rule===null)!==(repeats===null))refuse('invalid','Repeated rows are counted only when there is a rule for them');
  if((rule?.mode==='keep-together')!==(links!==null))refuse('invalid','Rows are linked only when repeats are kept together');
  if(left!==(repeats?.removed??0)||rule?.mode!=='remove'&&left)refuse('invalid','The removed repeats do not match the rule');
  if(!repeats)return;
  if(repeats.rows<repeats.sets*2||!repeats.sets&&repeats.rows||rule.mode==='remove'&&repeats.removed!==repeats.rows-repeats.sets)refuse('invalid','The counts of repeated rows do not add up');
+ // Repeats are looked for in the rows that are used now and the ones that were removed for it, and nowhere else.
+ if(repeats.rows>rowCount+repeats.removed)refuse('invalid','There are more repeated rows than rows that could be used');
  if(!links)return;
  // Sets are numbered from 1 in the order of their first row. 0 is a row without a repeat.
  const sizes=[];
@@ -115,8 +135,7 @@ function allowedExclusions({roles,policies},rule){
 export function matchProjection(projection,config){
  const {roles,task,policies}=config,columns=new Map(projection.columns.map(column=>[column.columnId,column]));
  if(projection.source.datasetId!==config.source.datasetId||projection.source.version!==config.source.version)refuse('mismatch','The data comes from another worksheet version');
- const rule=projection.rules?.duplicates,allowed=allowedExclusions(config,rule);
- if(['earliest','latest'].includes(rule?.keep)&&roles.time===null)refuse('mismatch','Keeping the earliest or latest row needs a time column');
+ const allowed=allowedExclusions(config,matchRowRules(projection.rules,config)?.duplicates);
  for(const {reason} of projection.excluded)if(!allowed.has(reason))refuse('mismatch',`The configuration does not allow rows to be left out as ${reason}`);
  const need=new Map([[roles.target,task==='regression'?['number']:['category']],...roles.predictors.map(item=>[item.columnId,[item.as==='numeric'?'number':'category']])]);
  if(roles.group!==null)need.set(roles.group,['category','number']);
