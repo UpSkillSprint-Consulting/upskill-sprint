@@ -15,13 +15,15 @@ on:
     types: [opened, reopened, synchronize, edited]
 permissions:
   contents: read
-concurrency:
-  group: ml-claims-${{ github.event_name }}-${{ github.event_name == 'pull_request' && github.event.pull_request.number || 'all' }}
-  cancel-in-progress: false
 jobs:
   every-pull-request:
     name: Check every open pull request
     if: github.event_name != 'pull_request'
+    # One at a time, whatever started it, so an older run can never report after a newer one. Of the runs that wait, GitHub keeps the
+    # newest. Each reads main and the pull requests only when its turn comes.
+    concurrency:
+      group: ml-claims-report
+      cancel-in-progress: false
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:

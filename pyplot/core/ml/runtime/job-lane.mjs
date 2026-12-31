@@ -138,6 +138,7 @@ export class MLJobLane{
   this.#worker=worker;this.#epoch=++epochs;this.#heap=0;this.#heard=false;
   worker.onmessage=({data})=>{if(this.#worker===worker){this.#heard=true;this.#receive(data);}};
   const broke=()=>{
+   if(this.#worker!==worker)return; // Already given up. The live job belongs to another worker.
    // A worker that failed before its first word cannot read a request to close.
    if(!this.#heard)worker.terminate();
    if(this.#active)this.#break(this.#active,'INTERNAL','The ML worker stopped working. It may have run out of memory. Try a smaller job');
@@ -206,6 +207,8 @@ export class MLJobLane{
  }
  /** Gives up the worker as well as the job. The browser may take a while to end it; the next worker waits for that. */
  #break(job,code,message,status='failed'){
+  // A stop that was accepted stays a stop, whatever happens to the worker after it.
+  if(job.state==='stopping'&&status!=='cancelled'){status='cancelled';code=null;message=null;}
   const result=job.partial;this.#retire();job.tracker?.stop();
   this.#end(job,{status,code,message,result});
  }

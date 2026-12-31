@@ -488,3 +488,21 @@ test('WebKit is recognised under each of its names, and nothing else is',()=>{
  const base='Mozilla/5.0 (X) AppleWebKit/605.1.15 (KHTML, like Gecko) ';
  for(const [agent,force] of [[base+'Version/26.0 Safari/605.1.15',false],[base+'CriOS/159.0 Mobile/15E148 Safari/604.1',false],[base+'FxiOS/150.0 Safari/605.1.15',false],[base+'Chrome/159.0.0.0 Safari/537.36',true],[base+'Chrome/159.0.0.0 Safari/537.36 Edg/159.0',true],['Mozilla/5.0 (X) Gecko/20100101 Firefox/150.0',true]])assert.equal(endsByForce(agent),force,agent);
 });
+test('ML04-04: a worker that breaks after an accepted stop leaves the job cancelled, and before one it fails',async()=>{
+ for(const force of [true,false])for(const how of ['onerror','onmessageerror'])for(const stop of [true,false]){
+  const page=puppet({force}),job=await page.begin(),name=`${how}, stop ${stop}, force ${force}`;if(stop)assert.equal(job.cancel(),true);
+  page.worker[how]({preventDefault(){}});const outcome=await job.done;
+  assert.deepEqual([outcome.status,outcome.code,outcome.event,outcome.result],[stop?'cancelled':'failed',stop?null:'INTERNAL',null,null],name);
+  // The worker is given up either way, and a model or a score that it still sends goes nowhere.
+  assert.equal(page.lane.busy,false,name);if(force)assert.equal(page.ended,true,name);else assert.equal(page.asked.at(-1).private,'close',name);
+ }
+ // The same during a final test: no scores.
+ const final=lane({engine:storedEngine({test:()=>new Promise(()=>{})})}),input=setup({runId:'a'}),run=final.lane.run(input),{result}=await run.done;
+ const test=final.lane.finalTest({runId:'f',result,context:run.context,ledger:openLedger(run,input,result.modelId),limits:input.limits});await until(()=>test.state!=='waiting');assert.equal(test.cancel(),true);final.workers[0].onerror({});
+ const tested=await test.done;assert.deepEqual([tested.status,tested.code,tested.event,tested.result],['cancelled',null,null,null]);assert.equal(final.lane.holds(result.modelId),false);
+});
+test('ML04-04: a late fault from a worker that was given up does not touch the next job',async()=>{
+ const page=puppet();await page.begin();const {onerror,onmessageerror}=page.worker,first=page.worker;onerror({});assert.equal((await page.job.done).status,'failed');
+ const next=page.lane.run(setup({runId:'next'}));await until(()=>page.worker!==first);assert.equal(page.made,2);const live=page.worker;page.ended=false;
+ onerror({});onmessageerror({});await wait(10);assert.deepEqual([next.state,page.lane.busy,page.ended,page.worker===live],['starting',true,false,true]);
+});
