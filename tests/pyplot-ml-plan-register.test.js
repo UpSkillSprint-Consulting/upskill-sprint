@@ -608,6 +608,14 @@ test('the owner approved ML-GATE-P9, so ML06 may start, alone and in four parts'
   assert.match(execution.global_rules.ml06_delivery, /only after the one before it was independently audited and merged/);
 });
 
+test('ML06 may renew the ML04 browser results, and change nothing else of ML04', async () => {
+  const { matches } = await import('../scripts/pyplot-ml-runtime-claims.mjs'), may = path => nodes.get('ML06').writeGlobs.some(glob => matches(glob, path)), folder = 'tests/fixtures/pyplot-reference/ml/runtime/';
+  // The results are tied to the contracts, which ML06 owns now. Only the browser run itself can write them.
+  for (const file of ['evidence.json', 'endurance.json']) assert.ok(may(folder + file), file);
+  for (const path of [folder + 'harness.mjs', folder + 'ridge-probe.json', folder + 'README.md', 'pyplot/core/ml/runtime/job-lane.mjs', 'scripts/pyplot-ml-runtime-browser.mjs', 'tests/pyplot-ml-runtime-probe.test.js', 'tests/pyplot-ml-contracts.test.js', '.github/workflows/pyplot-ml-runtime.yml', 'pyplot/core/session.mjs', 'netlify.toml']) assert.ok(!may(path), path);
+  assert.ok(may('scripts/pyplot-ml-foundation-browser.mjs') && may('.github/workflows/pyplot-ml-foundation.yml'));
+});
+
 test('ML06 waits for ML-GATE-P9, which waits for ML04 and its own owner decision', async () => {
   const early = world => { undecided(world); world.finish('ML01'); world.node('ML04').status = 'proposed'; };
   await refused('ML-GATE-P9', early, 'ML04', /is proposed/);
