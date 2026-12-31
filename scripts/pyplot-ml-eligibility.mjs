@@ -4,6 +4,7 @@
 //
 // Usage: node scripts/pyplot-ml-eligibility.mjs ML01 [--ref origin/main | --working-tree]
 //        node scripts/pyplot-ml-eligibility.mjs --all
+//        node scripts/pyplot-ml-eligibility.mjs ML05 --alongside ML06    may ML05 start while ML06 is still being worked on?
 // It reads origin/main unless told otherwise, so approvals in an unmerged pull request do not count. Run git fetch first.
 import {execFileSync} from 'node:child_process';
 import {readFileSync} from 'node:fs';
@@ -16,6 +17,11 @@ export const STATUSES=['proposed','implemented','verified','externally-blocked',
 export const ACTIVATION_GATE='ML-GATE-R5-ACTIVATION';
 /** The owner lists here which packages may be built after ML10. No list means none. */
 export const DEVELOPMENT_GATE='ML-GATE-R6-DEVELOPMENT';
+
+/** Two packages may be worked on at once only after GitHub itself enforces claims. This requirement tracks that. */
+export const CLAIM_ENFORCEMENT='ML-CLAIM-ENFORCEMENT';
+/** Package that only keeps records. It is never counted as a second package. */
+const RECORDS='ML00';
 
 /** `ref` is a git revision. Leave it out to read the files on disk. */
 export function loadGovernance({ref,root=ROOT}={}){
@@ -41,7 +47,7 @@ export const DECISION_TYPES={
  'phase-exit-exception':{required:['packages','phaseExits'],optional:[],ends:true},
  'obligation-disposition':{required:['obligations'],optional:[]},
  'release-scope':{required:[],optional:[]},
- // The owner knows of a risk and lets building go on. It opens nothing, and it never settles an obligation.
+ // The owner knows of a risk and lets building on top of it go on. It opens no gate, and it never settles an obligation.
  'risk-acceptance':{required:['risks'],optional:[]}
 };
 /**
@@ -173,6 +179,13 @@ export function blockers(id,governance){
   if(proven(gate.status))continue;
   if(!obligations.has(name)&&!activation?.openRequirements?.some(item=>item.id===name&&item.effect))block(name,'is open and has no stated effect on ML Studio');
  }
+ // An open risk in a finished package holds up everything built on that package, unless the owner accepts it. The package itself can be repaired.
+ for(const item of obligations.values()){
+  if(item.riskOf===undefined||proven((nodes.get(item.id)??gates.get(item.id))?.status))continue;
+  if(!nodes.has(item.riskOf)){block(item.id,'is a risk of an unknown package');continue;}
+  const problem=needed.has(item.riskOf)?refusal(item.acceptedBy,'risk-acceptance',{risks:[item.id]}):null;
+  if(problem)block(item.id,`is an open risk in ${item.riskOf}, and its acceptance ${problem}`);
+ }
  for(const item of obligations.values())if(item.blocks!=='activation')block(item.id,'must be finished before development');
 
  if(target.id===ACTIVATION_GATE)for(const item of obligations.values()){
@@ -189,25 +202,41 @@ export function blockers(id,governance){
  }
  return [...found.values()];
 }
-export function eligibility(id,governance){
- const list=blockers(id,governance),status=governance.matrix.nodes.find(node=>node.id===id)?.status;
+/** Why two packages may not be worked on at once, or null when they may. Every condition needs evidence, and the requirement itself must be verified. */
+export function parallelProblem({matrix,requirements}){
+ const status=requirements.gates.find(gate=>gate.id===CLAIM_ENFORCEMENT)?.status;
+ const conditions=matrix.nodes.find(node=>node.id===ACTIVATION_GATE)?.openRequirements?.find(item=>item.id===CLAIM_ENFORCEMENT)?.conditions;
+ if(!Array.isArray(conditions)||!conditions.length)return 'has no list of conditions';
+ const open=conditions.filter(item=>typeof item.evidence!=='string'||!item.evidence.trim()).map(item=>item.id);
+ if(open.length)return 'has no evidence yet for '+open.join(', ');
+ return proven(status)?null:'is '+(status??'missing')+', not verified';
+}
+/** `alongside` names the packages that are being worked on now. */
+export function eligibility(id,governance,{alongside=[]}={}){
+ const list=blockers(id,governance),others=alongside.filter(name=>name!==id&&name!==RECORDS),problem=id!==RECORDS&&others.length?parallelProblem(governance):null;
+ if(problem)list.push({id:CLAIM_ENFORCEMENT,why:`${problem}, so ${id} may not start while ${others.join(', ')} is in progress`});
+ const status=governance.matrix.nodes.find(node=>node.id===id)?.status;
  return {id,status,state:list.length?'blocked':finished(status)?'done':'eligible',blockers:list};
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
  const args=process.argv.slice(2),at=args.indexOf('--ref'),local=args.includes('--working-tree'),ref=local?undefined:at>=0?args.splice(at,2)[1]:'origin/main';
+ const beside=args.indexOf('--alongside'),alongside=beside>=0?(args.splice(beside,2)[1]??'').split(',').filter(Boolean):[];
  const names=args.filter(arg=>!arg.startsWith('--'));
  try{
   if(!names.length&&!args.includes('--all'))throw Error('Name a package, such as ML01, or use --all.');
   const governance=loadGovernance({ref});
+  if(beside>=0&&!(alongside.length&&alongside.every(name=>governance.matrix.nodes.some(node=>node.id===name&&node.workstream==='ml-studio'))))throw Error('Name the packages in progress, such as --alongside ML06.');
   console.log('Source: '+(ref?`${ref} at ${execFileSync('git',['rev-parse',ref],{cwd:ROOT,encoding:'utf8'}).trim()}`:'files on disk. These do not authorize a claim until they are merged.'));
   const list=names.length?names:governance.matrix.nodes.filter(node=>node.workstream==='ml-studio').map(node=>node.id);
   let blocked=false;
   for(const name of list){
-   const result=eligibility(name,governance);blocked||=result.state!=='eligible';
+   const result=eligibility(name,governance,{alongside});blocked||=result.state!=='eligible';
    console.log(`${result.id}: ${result.state}`);
    for(const item of names.length?result.blockers:result.blockers.slice(0,2))console.log(`  - ${item.id} ${item.why}`);
    if(!names.length&&result.blockers.length>2)console.log(`  - and ${result.blockers.length-2} more`);
   }
+  const parallel=parallelProblem(governance);
+  if(parallel)console.log(`One package at a time: ${CLAIM_ENFORCEMENT} ${parallel}. Check the claim by hand just before each merge.`);
   if(names.length&&blocked)process.exitCode=1;
  }catch(error){console.error(error.message);process.exitCode=2;}
 }

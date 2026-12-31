@@ -522,6 +522,71 @@ test('accepting the ML04-08 risk opens nothing and does not settle it for activa
   await refused(gate, ({ node }) => { node(gate).authorization = 'OD-6'; }, gate, /type is risk-acceptance, not activation-approval/);
 });
 
+// ML06 with everything it needs, including a separate decision on ML-GATE-P9.
+const readyForSix = ({ approve }) => approve('ML-GATE-P9');
+const verifyRisk = ({ governance }) => { governance.requirements.gates.find(item => item.id === 'ML04-08').status = 'verified'; };
+/** Ways in which OD-6 can fail, and what the checker says. */
+const badAcceptance = [
+  ['missing', world => { delete world.records['OD-6']; }, /has no recorded owner decision/],
+  ['not named', ({ node }) => { delete node('ML-GATE-R5-ACTIVATION').activationObligations.find(item => item.id === 'ML04-08').acceptedBy; }, /has no recorded owner decision/],
+  ['revoked', world => { world.records['OD-6'].state = 'revoked'; }, /which is revoked/],
+  ['superseded', world => { world.records['OD-6'].supersededBy = 'OD-8'; }, /replaced by OD-8/],
+  ['for another risk', world => { world.records['OD-6'].authorizes = { risks: ['ML04-CSP'] }; }, /does not cover ML04-08/],
+  ['another type', world => { world.records['OD-6'] = decide('obligation-disposition', { obligations: ['ML04-08'] }); }, /not risk-acceptance/],
+  ['without a list', world => { world.records['OD-6'].authorizes = {}; }, /incomplete/],
+  ['without a source', world => { world.records['OD-6'].source = ''; }, /no source/],
+  ['not merged', world => { world.governance.mergedPullRequests = [1, 626, 628]; }, /takes effect only when #641 is merged/],
+];
+test('while ML04-08 is open, building on ML04 needs a valid OD-6', async () => {
+  assert.equal(await state('ML06', readyForSix), 'eligible');
+  for (const [name, spoil, why] of badAcceptance) {
+    const change = world => { readyForSix(world); spoil(world); };
+    assert.equal(await state('ML06', change), 'blocked', name);
+    await refused('ML06', change, 'ML04-08', why);
+    await refused('ML-GATE-P9', spoil, 'ML04-08', why);
+    await refused('ML10', world => { upToTen(world); world.node('ML10').status = 'proposed'; spoil(world); }, 'ML04-08', why);
+    // Records and repairs stay possible, and so does work that does not stand on ML04.
+    assert.equal(await state('ML00', spoil), 'done', name);
+    assert.equal(await state('ML04', world => { spoil(world); world.node('ML04').status = 'proposed'; }), 'eligible', name);
+    assert.ok(!(await blockedBy('ML01', spoil)).some(item => item.id === 'ML04-08'), name);
+    // Once the risk is verified as solved, the old decision no longer matters.
+    if (name !== 'not merged') assert.equal(await state('ML06', world => { change(world); verifyRisk(world); }), 'eligible', name);
+  }
+  // Only independent verification solves it.
+  await refused('ML06', world => { readyForSix(world); delete world.records['OD-6']; world.governance.requirements.gates.find(item => item.id === 'ML04-08').status = 'implemented'; }, 'ML04-08', /open risk in ML04/);
+  const { activationObligations } = nodes.get('ML-GATE-R5-ACTIVATION'), risk = activationObligations.find(item => item.id === 'ML04-08');
+  assert.deepEqual([risk.riskOf, risk.acceptedBy], ['ML04', 'OD-6']);
+});
+test('OD-6 never replaces the decision on ML-GATE-P9', async () => {
+  await refused('ML06', () => {}, 'ML-GATE-P9', /is proposed/);
+  await refused('ML06', ({ node }) => { Object.assign(node('ML-GATE-P9'), { status: 'implemented', authorization: 'OD-6' }); }, 'ML-GATE-P9', /type is risk-acceptance, not gate-approval/);
+  assert.equal(nodes.get('ML-GATE-P9').status === 'proposed' ? nodes.get('ML-GATE-P9').authorization : undefined, undefined);
+});
+test('two packages at once need proof that GitHub enforces claims, and one package does not', async () => {
+  const { eligibility } = await checker, id = 'ML-CLAIM-ENFORCEMENT';
+  const ask = (name, alongside, change = () => {}) => eligibility(name, world(value => { readyForSix(value); value.finish('ML06', 'ML-GATE-R3'); change(value); }), { alongside });
+  const parts = ({ governance, node }) => [governance.requirements.gates.find(item => item.id === id), node('ML-GATE-R5-ACTIVATION').openRequirements.find(item => item.id === id)];
+  const prove = value => { const [gate, item] = parts(value); gate.status = 'verified'; for (const part of item.conditions) part.evidence = 'https://github.com/example/repository/pull/1'; };
+  // One authorized package may go on. Its own name and the records package do not count as a second one.
+  for (const alone of [[], ['ML07'], ['ML00']]) assert.equal(ask('ML07', alone).state, 'eligible', alone.join());
+  const refusal = ask('ML07', ['ML08']); assert.equal(refusal.state, 'blocked');
+  assert.match(refusal.blockers.find(item => item.id === id).why, /no evidence yet for trusted-workflow, status-published, status-required, up-to-date, so ML07 may not start while ML08 is in progress/);
+  assert.equal(ask('ML00', ['ML08']).state, 'done');
+  // The limit ends when all of it is proven, and not before.
+  assert.equal(ask('ML07', ['ML08'], prove).state, 'eligible');
+  for (const index of [0, 1, 2, 3]) assert.equal(ask('ML07', ['ML08'], value => { prove(value); parts(value)[1].conditions[index].evidence = ' '; }).state, 'blocked');
+  for (const undo of [value => { parts(value)[0].status = 'implemented'; }, value => { value.governance.requirements.gates = value.governance.requirements.gates.filter(item => item.id !== id); }, value => { delete parts(value)[1].conditions; }]) assert.equal(ask('ML07', ['ML08'], value => { prove(value); undo(value); }).state, 'blocked');
+  const [gate, item] = [req.gates.find(value => value.id === id), nodes.get('ML-GATE-R5-ACTIVATION').openRequirements.find(value => value.id === id)];
+  assert.deepEqual(ids(item.conditions), ['trusted-workflow', 'status-published', 'status-required', 'up-to-date']);
+  if (gate.status !== 'verified') { assert.match(execution.global_rules.parallel_development, /^Not allowed until ML-CLAIM-ENFORCEMENT is verified/); assert.match(readFileSync(join(root, dir, 'ML_STUDIO_OWNER_DECISIONS.md'), 'utf8'), /They are not yet\./); }
+  const { spawnSync } = require('node:child_process'), run = (...args) => spawnSync(process.execPath, ['scripts/pyplot-ml-eligibility.mjs', ...args, '--working-tree'], { cwd: root, encoding: 'utf8' });
+  assert.match(run('ML06', '--alongside', 'ML07').stdout, /ML-CLAIM-ENFORCEMENT has no evidence/); assert.equal(run('ML06', '--alongside').status, 2);
+});
+test('the ML04-08 records say that code runs before the check is finished', () => {
+  const text = readFileSync(join(root, dir, 'ML_STUDIO_OWNER_DECISIONS.md'), 'utf8');
+  for (const source of [text, req.gates.find(item => item.id === 'ML04-08').acceptance]) { assert.match(source, /runs (?:its|the file's) top-level code before (?:the|our) integrity check is finished/); assert.match(source, /cannot undo code that has already run/); }
+});
+
 test('ML06 waits for ML-GATE-P9, which waits for ML04 and its own owner decision', async () => {
   const early = ({ finish, node }) => { finish('ML01'); node('ML04').status = 'proposed'; };
   await refused('ML-GATE-P9', early, 'ML04', /is proposed/);

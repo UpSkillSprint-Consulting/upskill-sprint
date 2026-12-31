@@ -27,7 +27,7 @@ Each record has a `type` and exact `authorizes` lists. The checker uses only tho
 | OD-3 | `gate-approval` | `ML-GATE-P6` | Any other gate |
 | OD-4 | `phase-exit-exception` | ML01 to ML10, ten phase exits, ending at `ML-GATE-R5-ACTIVATION` | ML11 and later, activation |
 | OD-5 | `release-scope` | Nothing is authorized. It only narrows the first release | Activation |
-| OD-6 | `risk-acceptance` | ML04-08, while ML Studio is disabled | Activation. It does not settle ML04-08 there |
+| OD-6 | `risk-acceptance` | ML04-08, while ML Studio is disabled. Building on ML04 needs it for as long as ML04-08 is open | Any gate, `ML-GATE-P9` included, and activation. It does not settle ML04-08 there |
 | OD-7 | `release-scope` | Nothing is authorized. It only narrows where ML jobs run | Activation |
 
 - **Right decision, right use.** A decision is refused if its type, package, phase, record, gate or end point does not match the use.
@@ -84,7 +84,7 @@ None of these holds up building ML01 to ML10.
 | 2A.17 | proposed | The owner's visual signoff itself. Only its evidence is accepted. | Closes together with 2A-VISUAL. |
 | 2A-VISUAL | externally-blocked | The owner looks at both finished screens and confirms them. | The owner's explicit signoff, recorded with a date and source. |
 | 2B.08 | implemented | Human specialist review of the statistical foundation. Only the engineering work is accepted. | Named human specialist, then status verified. |
-| ML04-08 | externally-blocked | Close the last gap in checking that pyodide.asm.mjs is the code that runs, or review the accepted risk again. | A change that closes the gap, then status verified. Or a new owner decision made at activation. OD-6 does not count. |
+| ML04-08 | externally-blocked | Make sure that pyodide.asm.mjs is checked before any of its code runs, or review the accepted risk again. | A change that closes the gap, then status verified. Or a new owner decision made at activation. OD-6 does not count. |
 | ML04-CSP | externally-blocked | Enforce the content policy on the PyPlot page, and check it on the live site with real sign-in. Today it is only reported. | Recorded results with the policy enforced, then status verified. |
 | ML04-LICENCE | externally-blocked | A person reviews the licences of the bundled Python runtime. | Named human reviewer, then status verified. |
 
@@ -92,7 +92,18 @@ Accountable for all nine: PyPlot qualification lead and owner. Each needs status
 
 ## ML04 and its remaining risk (OD-6)
 
-ML04 was merged in [#632](https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/632) at `82e546e3` and corrected in [#640](https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/640) at `9c6181c2`. It is implemented, not verified. Its [README](../../tests/fixtures/pyplot-reference/ml/runtime/README.md) explains the risk and holds the evidence.
+ML04 was merged in [#632](https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/632) at `82e546e3` and corrected in [#640](https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/640) at `9c6181c2`. It is implemented, not verified. Its [README](../../tests/fixtures/pyplot-reference/ml/runtime/README.md) holds the evidence.
+
+**The risk.** The browser loads `pyodide.asm.mjs` with a dynamic import. **An import runs the file's top-level code before our integrity check is finished, and a check that comes afterwards cannot undo code that has already run.**
+
+- The file is read and checked first. The browser then reads it again to run it. If the copy that runs is different, its top-level code has already run in the ML worker when the later check refuses it.
+- If it was changed for only that one read, and only outside its main function, the later check does not notice it at all.
+- Such code could act inside the ML worker and send requests to this site. The worker's content policy stops it from reaching other sites.
+- To use this, someone must be able to change files that this site serves.
+
+This description became more exact after the owner's message of 2026-12-30. Merging #641 accepts the risk as it is described here.
+
+The README describes only the second point. ML04 owns that file, so it has to be corrected in the next ML04 change.
 
 The owner accepted ML04-08 on five conditions:
 
@@ -102,7 +113,28 @@ The owner accepted ML04-08 on five conditions:
 4. It is reviewed again before production activation.
 5. No security policy is weakened.
 
-If one of them no longer holds, OD-6 must be withdrawn.
+If one of them no longer holds, OD-6 must be withdrawn. **The checker then blocks every package that builds on ML04.** The same happens if OD-6 is missing, replaced, incomplete, covers something else, or is not merged yet. ML00 records and repairs to ML04 itself stay possible. Once ML04-08 is independently verified as solved, OD-6 is no longer needed.
+
+## One package at a time, for now
+
+Claims are meant to be enforced by GitHub. **They are not yet.** On 2026-12-30 GitHub refused to start every `pull_request_target` run of the claim workflow (`startup_failure`), no pull request had received the "ML Studio claim" status, and the rules for `main` required neither that status nor up-to-date branches.
+
+`ML-CLAIM-ENFORCEMENT` tracks this. Before two packages may be worked on at the same time, each condition needs evidence:
+
+| Condition | What must be shown | Evidence |
+| --- | --- | --- |
+| `trusted-workflow` | The trusted claim-reporting workflow runs successfully when a pull request changes. | None |
+| `status-published` | The "ML Studio claim" status is seen on the newest commit of a pull request. | None |
+| `status-required` | The rules for main require the "ML Studio claim" status. | None |
+| `up-to-date` | The rules for main require branches to be up to date before merging. | None |
+
+Until then, one explicitly authorized package at a time. Just before each merge, run this by hand:
+
+```
+node scripts/pyplot-ml-runtime-claims.mjs --pr NUMBER --before-merge
+```
+
+To ask whether a second package may start: `node scripts/pyplot-ml-eligibility.mjs ML05 --alongside ML06`. The checker knows only the packages it is told about. When all four have evidence and the requirement is marked verified, this limit ends by itself. It does not hold up the first package, and it is not part of activation.
 
 ## Phase 1 limits that stay in force
 

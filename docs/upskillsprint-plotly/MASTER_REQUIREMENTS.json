@@ -878,7 +878,7 @@
       "id": "ML04-08",
       "status": "externally-blocked",
       "impact": "activation-only",
-      "acceptance": "The browser loads pyodide.asm.mjs itself, so a copy that is changed for only one of three reads, outside its main function, is not noticed. Accepted by the owner for development only (OD-6).",
+      "acceptance": "The browser loads pyodide.asm.mjs with a dynamic import, which runs its top-level code before the integrity check is finished. The check that follows cannot undo code that has already run. A copy changed for only that one read, outside its main function, is not noticed at all. Accepted by the owner for development only (OD-6).",
       "accountableOwner": "PyPlot qualification lead and owner",
       "evidence": [
         "mlStudioRuntimeFoundation"
@@ -902,6 +902,16 @@
       "accountableOwner": "PyPlot qualification lead and owner",
       "evidence": [
         "mlStudioRuntimeFoundation"
+      ]
+    },
+    {
+      "id": "ML-CLAIM-ENFORCEMENT",
+      "status": "externally-blocked",
+      "impact": "external-qualification",
+      "acceptance": "Claims are enforced by GitHub itself: the trusted workflow runs, publishes the \"ML Studio claim\" status, and main requires both that status and up-to-date branches. On 2026-12-30 GitHub refused to start every pull_request_target run (startup_failure), and main required neither.",
+      "accountableOwner": "Repository owner and integrator",
+      "evidence": [
+        "mlStudioOwnerDecisions"
       ]
     }
   ]
