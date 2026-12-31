@@ -148,6 +148,38 @@
       "date": "2026-12-29",
       "source": "Owner's message in the project conversation with Claude, 2026-12-29 18:12 America/Regina, approving recommendation 4",
       "reference": "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/628"
+    },
+    "OD-6": {
+      "state": "approved",
+      "type": "risk-acceptance",
+      "authorizes": {
+        "risks": [
+          "ML04-08"
+        ]
+      },
+      "effective": {
+        "condition": "pull-request-merged",
+        "pullRequest": 641
+      },
+      "scope": "The remaining risk in ML04-08 is accepted for the disabled ML04 foundation only, on five conditions: it is documented, ML Studio stays disabled, it stays tracked and is not marked as fixed, it is reviewed again before production activation, and no security policy is weakened.",
+      "by": "Repository owner (BigErnie)",
+      "date": "2026-12-30",
+      "source": "Owner's message in the project conversation with Claude, 2026-12-30 20:45 America/Regina, accepting ML04-08 on five conditions",
+      "reference": "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/641"
+    },
+    "OD-7": {
+      "state": "approved",
+      "type": "release-scope",
+      "authorizes": {},
+      "effective": {
+        "condition": "pull-request-merged",
+        "pullRequest": 641
+      },
+      "scope": "ML jobs stay refused in Safari, and in every browser on iPhone and iPad, until real Safari has been tested with many repeated stops and the owner lifts this.",
+      "by": "Repository owner (BigErnie)",
+      "date": "2026-12-30",
+      "source": "Owner's message in the project conversation with Claude, 2026-12-30 20:45 America/Regina, keeping Safari blocked",
+      "reference": "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/641"
     }
   },
   "rows": [

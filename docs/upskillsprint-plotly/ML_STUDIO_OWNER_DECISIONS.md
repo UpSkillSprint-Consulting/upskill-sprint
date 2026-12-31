@@ -11,8 +11,10 @@ What the owner decided, where it was said, and what is still owed. The decisions
 | OD-3 | approved | Entry to ML-GATE-P6 with the ML02 runtime: Pyodide with scikit-learn, desktop browsers only, with limits for slow models. | 2026-12-29 18:12 Regina time, in the project conversation with Claude | When pull request #628 is merged |
 | OD-4 | approved | ML01 to ML10 may be built, switched off for users, before ten phase exits are accepted. It ends at ML-GATE-R5-ACTIVATION. | 2026-12-29 18:12 Regina time, in the project conversation with Claude | When pull request #628 is merged |
 | OD-5 | approved | First release: Firefox is left out. Phones may view and edit a pipeline but not train a model. | 2026-12-29 18:12 Regina time, in the project conversation with Claude | When pull request #628 is merged |
+| OD-6 | approved | The remaining risk in ML04-08 is accepted for the disabled ML04 foundation only, on five conditions: it is documented, ML Studio stays disabled, it stays tracked and is not marked as fixed, it is reviewed again before production activation, and no security policy is weakened. | 2026-12-30 20:45 Regina time, in the project conversation with Claude | When pull request #641 is merged |
+| OD-7 | approved | ML jobs stay refused in Safari, and in every browser on iPhone and iPad, until real Safari has been tested with many repeated stops and the owner lifts this. | 2026-12-30 20:45 Regina time, in the project conversation with Claude | When pull request #641 is merged |
 
-**Where the approval comes from.** The owner gave these approvals in a private conversation, which has no public link. Pull request [#628](https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/628) records them; it is not proof of them. **Merging #628 is the owner's formal acceptance of OD-2 to OD-5.** Until then they authorize nothing. OD-1 was recorded in [#626](https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/626) and #627, and both are merged.
+**Where the approval comes from.** The owner gave these approvals in a private conversation, which has no public link. Pull request [#628](https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/628) records them; it is not proof of them. **Merging #628 is the owner's formal acceptance of OD-2 to OD-5.** Until then they authorize nothing. OD-1 was recorded in [#626](https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/626) and #627, and both are merged. OD-6 and OD-7 are recorded in [#641](https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/641), and merging it is their formal acceptance.
 
 ## What each decision covers
 
@@ -25,6 +27,8 @@ Each record has a `type` and exact `authorizes` lists. The checker uses only tho
 | OD-3 | `gate-approval` | `ML-GATE-P6` | Any other gate |
 | OD-4 | `phase-exit-exception` | ML01 to ML10, ten phase exits, ending at `ML-GATE-R5-ACTIVATION` | ML11 and later, activation |
 | OD-5 | `release-scope` | Nothing is authorized. It only narrows the first release | Activation |
+| OD-6 | `risk-acceptance` | ML04-08, while ML Studio is disabled. Building on ML04 needs it for as long as ML04-08 is open | Any gate, `ML-GATE-P9` included, and activation. It does not settle ML04-08 there |
+| OD-7 | `release-scope` | Nothing is authorized. It only narrows where ML jobs run | Activation |
 
 - **Right decision, right use.** A decision is refused if its type, package, phase, record, gate or end point does not match the use.
 - **The matrix cannot widen a decision.** It may use less than the owner approved, never more.
@@ -36,7 +40,7 @@ Each record has a `type` and exact `authorizes` lists. The checker uses only tho
 | | Meaning | Today |
 | --- | --- | --- |
 | Proposed decision | Recommended, not approved | Any decision without an approved record |
-| Owner approval | The owner said yes, for the stated scope | OD-1 to OD-5 |
+| Owner approval | The owner said yes, for the stated scope | OD-1 to OD-7 |
 | Verified evidence | An independent reviewer confirmed an exact commit. Status `verified` | None of the 22 accepted records |
 | Activation approval | The owner turns a feature on for users | **None. ML Studio is not authorized for users** |
 
@@ -44,10 +48,9 @@ Each record has a `type` and exact `authorizes` lists. The checker uses only tho
 
 | Package or gate | Now | What it still needs |
 | --- | --- | --- |
-| ML00, ML01, ML02, ML03 | Done | |
-| ML04 | **May start** | |
-| `ML-GATE-P9` | Blocked | ML04, and its own owner decision |
-| ML06 | Blocked | ML04 and `ML-GATE-P9` |
+| ML00, ML01, ML02, ML03, ML04 | Done | |
+| `ML-GATE-P9` | Blocked | Its own owner decision |
+| ML06 | Blocked | `ML-GATE-P9` |
 | ML05, ML07, ML08, ML09, ML10 | Blocked | The steps before them, including independent review at `ML-GATE-R3` |
 | ML11 and later | Blocked, even once ML10 is done | `ML-GATE-R6-DEVELOPMENT`, and accepted phase exits or a new exception |
 | `ML-GATE-R5-ACTIVATION` | Blocked | ML10, every item under "Still owed", the open phase exits, and its own owner decision |
@@ -55,7 +58,7 @@ Each record has a `type` and exact `authorizes` lists. The checker uses only tho
 Check any of them after `git fetch`:
 
 ```
-node scripts/pyplot-ml-eligibility.mjs ML04
+node scripts/pyplot-ml-eligibility.mjs ML06
 ```
 
 It reads `main`, so an unmerged approval does not count. Anything missing, unknown, withdrawn or expired counts as a blocker.
@@ -81,8 +84,57 @@ None of these holds up building ML01 to ML10.
 | 2A.17 | proposed | The owner's visual signoff itself. Only its evidence is accepted. | Closes together with 2A-VISUAL. |
 | 2A-VISUAL | externally-blocked | The owner looks at both finished screens and confirms them. | The owner's explicit signoff, recorded with a date and source. |
 | 2B.08 | implemented | Human specialist review of the statistical foundation. Only the engineering work is accepted. | Named human specialist, then status verified. |
+| ML04-08 | externally-blocked | Make sure that pyodide.asm.mjs is checked before any of its code runs, or review the accepted risk again. | A change that closes the gap, then status verified. Or a new owner decision made at activation. OD-6 does not count. |
+| ML04-CSP | externally-blocked | Enforce the content policy on the PyPlot page, and check it on the live site with real sign-in. Today it is only reported. | Recorded results with the policy enforced, then status verified. |
+| ML04-LICENCE | externally-blocked | A person reviews the licences of the bundled Python runtime. | Named human reviewer, then status verified. |
 
-Accountable for all six: PyPlot qualification lead and owner. Each needs status `verified`. For 2A.14, 2A.15, 2A.17 and 2A-VISUAL, the owner may instead record an `obligation-disposition` that names the item. **2A.16 and 2B.08 are independent reviews, so no decision can replace them.**
+Accountable for all nine: PyPlot qualification lead and owner. Each needs status `verified`. For 2A.14, 2A.15, 2A.17, 2A-VISUAL and ML04-08, the owner may instead record an `obligation-disposition` that names the item. **2A.16 and 2B.08 are independent reviews, so no decision can replace them.** Nor can one replace ML04-CSP, which ML04 itself requires, or ML04-LICENCE.
+
+## ML04 and its remaining risk (OD-6)
+
+ML04 was merged in [#632](https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/632) at `82e546e3` and corrected in [#640](https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/640) at `9c6181c2`. It is implemented, not verified. Its [README](../../tests/fixtures/pyplot-reference/ml/runtime/README.md) holds the evidence.
+
+**The risk.** The browser loads `pyodide.asm.mjs` with a dynamic import. **An import runs the file's top-level code before our integrity check is finished, and a check that comes afterwards cannot undo code that has already run.**
+
+- The file is read and checked first. The browser then reads it again to run it. If the copy that runs is different, its top-level code has already run in the ML worker when the later check refuses it.
+- If it was changed for only that one read, and only outside its main function, the later check does not notice it at all.
+- Such code could act inside the ML worker and send requests to this site. The worker's content policy stops it from reaching other sites.
+- To use this, someone must be able to change files that this site serves.
+
+This description became more exact after the owner's message of 2026-12-30. Merging #641 accepts the risk as it is described here.
+
+The README describes only the second point. ML04 owns that file, so it has to be corrected in the next ML04 change.
+
+The owner accepted ML04-08 on five conditions:
+
+1. The risk is documented.
+2. ML Studio stays disabled.
+3. The risk stays tracked and is not marked as fixed.
+4. It is reviewed again before production activation.
+5. No security policy is weakened.
+
+If one of them no longer holds, OD-6 must be withdrawn. **The checker then blocks every package that builds on ML04.** The same happens if OD-6 is missing, replaced, incomplete, covers something else, or is not merged yet. ML00 records and repairs to ML04 itself stay possible. Once ML04-08 is independently verified as solved, OD-6 is no longer needed.
+
+## One package at a time, for now
+
+Claims are meant to be enforced by GitHub. **They are not yet.** On 2026-12-30 GitHub refused to start every `pull_request_target` run of the claim workflow (`startup_failure`), no pull request had received the "ML Studio claim" status, and the rules for `main` required neither that status nor up-to-date branches.
+
+`ML-CLAIM-ENFORCEMENT` tracks this. Before two packages may be worked on at the same time, each condition needs evidence:
+
+| Condition | What must be shown | Evidence |
+| --- | --- | --- |
+| `trusted-workflow` | The trusted claim-reporting workflow runs successfully when a pull request changes. | None |
+| `status-published` | The "ML Studio claim" status is seen on the newest commit of a pull request. | None |
+| `status-required` | The rules for main require the "ML Studio claim" status. | None |
+| `up-to-date` | The rules for main require branches to be up to date before merging. | None |
+
+Until then, one explicitly authorized package at a time. Just before each merge, run this by hand:
+
+```
+node scripts/pyplot-ml-runtime-claims.mjs --pr NUMBER --before-merge
+```
+
+To ask whether a second package may start: `node scripts/pyplot-ml-eligibility.mjs ML05 --alongside ML06`. The checker knows only the packages it is told about. When all four have evidence and the requirement is marked verified, this limit ends by itself. It does not hold up the first package, and it is not part of activation.
 
 ## Phase 1 limits that stay in force
 
@@ -95,4 +147,4 @@ P1-AUDIT, P1-107, P1-133, P1-188 and P1-226 belong to the Phase 1 exit. That exi
 
 ## First release (OD-5)
 
-Desktop browsers only, each checked as the [runtime decision](../../scripts/pyplot-ml-experiments/runtime/RUNTIME_DECISION.md) requires. Firefox is left out. Phones may view and edit a pipeline but not train a model. Safari is untested and not yet supported.
+Desktop browsers only, each checked as the [runtime decision](../../scripts/pyplot-ml-experiments/runtime/RUNTIME_DECISION.md) requires. Firefox is left out. Phones may view and edit a pipeline but not train a model. Safari is untested and not yet supported: ML jobs are refused there, and in every browser on iPhone and iPad (OD-7).

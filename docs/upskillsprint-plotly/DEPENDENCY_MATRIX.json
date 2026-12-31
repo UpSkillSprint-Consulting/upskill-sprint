@@ -747,7 +747,7 @@
       "requires": [
         "ML01"
       ],
-      "status": "proposed",
+      "status": "implemented",
       "acceptance": "Separate persistent ML job lane, queue, cooperative/forced cancellation, timeout, memory/dataset ownership, revocation/epoch/cleanup, immutable asset integrity and measured runtime budgets; report-only then enforced CSP on app and worker prior to exposure. Implement path-claim CI validation and real-browser trigger coverage, ensure test assets excluded from public staging; validate unclaimed-write/overlap rejection. Own real-worker minimal Ridge reference probe (synthetic typed columns, fixed split, pinned CPython expected predictions/metrics/tolerance, browser fixture in tests/fixtures/pyplot-reference/ml/runtime/ridge-probe.json and tests/pyplot-ml-runtime-probe.test.js); this is a contract adapter probe, not the ML08 training feature. Publish asset/security/runtime evidence, including staging exclusion. Adopt exact reservation claims only for files actually touched. Path-claim CI must run scripts/pyplot-ml-eligibility.mjs against main for the claimed package and reject the claim unless it reports eligible; a statement in a pull request is never evidence.",
       "writeGlobs": [
         "pyplot/core/ml/runtime/**",
@@ -786,7 +786,8 @@
       "evidence": [
         "mlStudioPlan",
         "mlStudioRemediation",
-        "mlStudioExecution"
+        "mlStudioExecution",
+        "mlStudioRuntimeFoundation"
       ]
     },
     {
@@ -1146,6 +1147,35 @@
           "closure": "Named human specialist, then status verified.",
           "blocks": "activation",
           "ownerMaySettle": false
+        },
+        {
+          "id": "ML04-08",
+          "remaining": "Make sure that pyodide.asm.mjs is checked before any of its code runs, or review the accepted risk again.",
+          "accountableOwner": "PyPlot qualification lead and owner",
+          "scope": "First ML Studio release",
+          "closure": "A change that closes the gap, then status verified. Or a new owner decision made at activation. OD-6 does not count.",
+          "blocks": "activation",
+          "ownerMaySettle": true,
+          "riskOf": "ML04",
+          "acceptedBy": "OD-6"
+        },
+        {
+          "id": "ML04-CSP",
+          "remaining": "Enforce the content policy on the PyPlot page, and check it on the live site with real sign-in. Today it is only reported.",
+          "accountableOwner": "PyPlot qualification lead and owner",
+          "scope": "First ML Studio release",
+          "closure": "Recorded results with the policy enforced, then status verified.",
+          "blocks": "activation",
+          "ownerMaySettle": false
+        },
+        {
+          "id": "ML04-LICENCE",
+          "remaining": "A person reviews the licences of the bundled Python runtime.",
+          "accountableOwner": "PyPlot qualification lead and owner",
+          "scope": "First ML Studio release",
+          "closure": "Named human reviewer, then status verified.",
+          "blocks": "activation",
+          "ownerMaySettle": false
         }
       ],
       "openRequirements": [
@@ -1184,6 +1214,32 @@
         {
           "id": "P1-226",
           "effect": "Does not block building. It belongs to the phase-1 exit, which needs its own owner decision at activation."
+        },
+        {
+          "id": "ML-CLAIM-ENFORCEMENT",
+          "effect": "Blocks parallel development. Until it is verified, one explicitly authorized package at a time, with a fresh manual claim check before each merge.",
+          "conditions": [
+            {
+              "id": "trusted-workflow",
+              "requires": "The trusted claim-reporting workflow runs successfully when a pull request changes.",
+              "evidence": null
+            },
+            {
+              "id": "status-published",
+              "requires": "The \"ML Studio claim\" status is seen on the newest commit of a pull request.",
+              "evidence": null
+            },
+            {
+              "id": "status-required",
+              "requires": "The rules for main require the \"ML Studio claim\" status.",
+              "evidence": null
+            },
+            {
+              "id": "up-to-date",
+              "requires": "The rules for main require branches to be up to date before merging.",
+              "evidence": null
+            }
+          ]
         }
       ],
       "acceptance": "Owner explicitly approves exact-head independent review (Q did not implement assessed slice), enforced production-like app/worker CSP and authorization, no raw-data exfil, reference/device and rollback evidence; separate recorded scope/activation decision. Default off until all evidence and owner approval; later default-off development does not require activation. The phase exit exception ends here: every activationObligations item must be verified or, where ownerMaySettle is true, have its own owner disposition, and the open phase exits need a new owner decision. First release scope is desktop only; Firefox and training on phones are excluded. Require independent exact-head standalone Python reproduction evidence for every included base method in both .py and .ipynb; no activation of a method with incomplete or hidden-dependency export. Independent exact-head review must include the first-slice EDA and Data Profiler core, scoped existing-tool reuse, leakage sentinels, permissions, capacity, frozen restore and standalone export evidence; optional unavailable views are explicitly disabled, no silent waiver of required core. Require independent first-slice validated draft export/no worker/no result proof in addition to existing browser/security criteria; local export is not a waiver of base browser activation.",
