@@ -1,4 +1,4 @@
-// The Part 1 test page: a real session, the worksheet worker with ML data added, a real worksheet, and the ML04 test model.
+// The test page of ML06: a real session, the worksheet worker with ML data added, a real worksheet, and the ML04 test model.
 import {DatasetWorkerClient} from '/pyplot/core/worker-client.mjs';
 import {WorkspaceSession} from '/pyplot/core/session.mjs';
 import {readMLCapabilities} from '/pyplot/core/ml/contracts/capabilities.mjs';
@@ -9,6 +9,11 @@ import {RUNTIME} from '/pyplot/core/ml/runtime/asset-list.mjs';
 import {MLJobLane} from '/pyplot/core/ml/runtime/job-lane.mjs';
 import {createExperimentStore} from '/pyplot/core/ml/persistence/experiment-store.mjs';
 import {makeSavedExperiment} from '/pyplot/core/ml/persistence/saved-experiment.mjs';
+import {addResultView,createResultWorkspaceView} from '/pyplot/core/result-workspace-view.mjs';
+import {listThemes} from '/pyplot/core/theme-catalog.mjs';
+import {createFeatures} from '/pyplot/core/ml/integration/features.mjs';
+import {createMLResultView} from '/pyplot/core/ml/integration/result-view.mjs';
+import {PROBE} from './probe-feature.mjs';
 import {probeManifest,ridgeCost} from '../runtime/ridge-manifest.mjs';
 import {buildWorksheet,configFor,enterWorksheet,rulesFor,storedSplit} from './worksheet.mjs';
 
@@ -82,6 +87,45 @@ const scenarios={
   const damaged=await open(),newestCode=await code(ws(damaged.ask,'localRestore',{id:project.id,confirmed:true})),rescued=await ws(damaged.ask,'localRestore',{id:project.id,revision:revisions[0],confirmed:true}),guarded=createExperimentStore({session:{...damaged.session,holdsML:()=>true},save:async()=>{}}),reopened=guarded.open(rescued.configuration.results);
   const damage={spoiled:spoiled>0,newestCode,flag:rescued.finalTestRecordIncomplete,reopened,status:guarded.status('ml-1',job.context),refused:await code(guarded.finalTest('ml-1',{context:job.context,confirmed:'unused',runId:'again',limits}))};await ws(damaged.ask,'localRemove',{id:project.id,expectedRevision:project.revision,confirmed:true});damaged.session.dispose();
   return {tested:tested.status,saved:tested.saved,saves,newest,older,damage,live:{refused,listed}};
+ },
+ /**
+  * The ML04 model through everything that a person will use: worksheet, split, the capabilities from the feature list, training, PyPlot's results
+  * area, the final test, saving, and a new session that shows it all again without a model. What is drawn is compared with ordinary Python.
+  */
+ async shown(){
+  const features=createFeatures([PROBE]);let controls;addResultView(createMLResultView({features,onReady(made){controls=made;}}));
+  const same=JSON.stringify(features.manifestFor('browser',RUNTIME))===JSON.stringify({...manifest,measures:manifest.measures}),workers=[],Own=globalThis.Worker;globalThis.Worker=function(url,options){workers.push(String(url));return new Own(url,options);};
+  const layout={navigator:20,results:60,navigatorCollapsed:false,worksheetCollapsed:false},wait=async(what,test)=>{for(let left=400;left;left--){if(test())return;await new Promise(done=>setTimeout(done,25));}throw Error('Waited too long: '+what);};
+  /** One visit: a session and a results area on a clean page. */
+  const visit=async()=>{
+   const root=document.createElement('main'),{session,ask}=await open();document.body.replaceChildren(root);let view;const refuse=()=>{throw Error('Nothing may be calculated for a saved result');};
+   view=createResultWorkspaceView({document,root,navigator:document.createElement('aside'),reveal(){view.visible(true);},changed(){},editProfile(){},renderProfile(){},getOwner:()=>null,api:{statisticalProfile:refuse,statisticalComputation:refuse,metadata:refuse}});view.show(true);view.visible(true);
+   const plot=id=>root.querySelector(`[data-chart="${id}"] [role=img]`),drawn=()=>wait('charts',()=>[...root.querySelectorAll('[data-chart]')].every(card=>card.querySelector('.main-svg')));
+   return {root,session,ask,view,controls,plot,drawn,ws:(action,args={})=>ask('workspacePersistence',{action,...args}),cards:()=>[...root.querySelectorAll('[data-chart]')].map(card=>card.dataset.chart)};
+  };
+  const first=await visit(),{ask,ws,view}=first;await ws('localEnable',{consent:true});
+  const sheet=await enterWorksheet(ask,buildWorksheet(fixture).input),config=configFor(fixture,sheet),rules=rulesFor(sheet.id),{confirm}=await ask('mlData',{action:'check',config,rules}),made=await ask('mlData',{action:'prepare',config,rules,confirm});view.datasets({datasets:[{id:sheet.source.datasetId,version:sheet.source.version,name:'Strength tests'}]});
+  let project=null;first.controls.connect({session:first.session,save:async()=>{const answer=await ws('localSave',{...(project?{id:project.id}:{}),name:'Shown',expectedRevision:project?.revision??null,requestId:crypto.randomUUID(),configuration:{results:view.capture(layout)}});project={id:answer.workspace.id,revision:answer.revision.id};}});
+  const mode=features.recipeMode(config,{rows:made.projection.rowCount,blanks:{numeric:true,category:true},encodedColumns:null},{runtime:RUNTIME}).mode;
+  const job=first.session.runML({runId:'shown-run',config,projection:made.projection,split:made.split,limits}),outcome=await job.done;if(outcome.status!=='completed')return {status:outcome.status,message:outcome.message};
+  first.controls.record({id:'ml-1',title:'Ridge',graph:{title:'',horizontalLabel:'',verticalLabel:'',grid:true,legend:false,presetId:'ocean-analytics',overrides:{}},experiment:makeSavedExperiment({config,projection:made.projection,split:made.split,rowReasons:made.report.rowReasons,result:outcome.result})});await first.drawn();
+  const heldValues=new Set(Array.from(made.split.holdout.test,row=>made.projection.rowIds[row])),before={cards:first.cards(),text:first.root.textContent.includes('The final test has not been run'),points:first.plot('probe-agreement').data[0].x.length,named:[...heldValues].some(id=>first.root.textContent.includes(id))};
+  const tested=await first.controls.finalTest('ml-1',{context:job.context,confirmed:first.controls.store.status('ml-1',job.context),runId:'shown-final',limits});await first.drawn();
+  const known=JSON.stringify(first.controls.store.documents[0].experiment),drawnNumbers=()=>({folds:difference(planned.foldPredictions,[...first.plot('probe-agreement').data[0].y]),final:difference(planned.finalTest.predicted,[...first.plot('probe-final-agreement').data[0].y])}),numbers=drawnNumbers();
+  // Every theme on every chart: the background is the theme's, and the drawn numbers stay.
+  const wrong=[],press=text=>[...first.root.querySelectorAll('button')].find(item=>item.textContent===text).click();
+  for(const theme of listThemes()){
+   const choice=[...first.root.querySelectorAll('select')].find(item=>item.getAttribute('aria-label')==='Theme');choice.value=theme.id;choice.dispatchEvent(new Event('change'));press('Apply graph options');
+   try{await wait(theme.id,()=>first.cards().every(id=>first.plot(id)._fullLayout.paper_bgcolor.toLowerCase()===theme.colors.paper.toLowerCase()));}catch{wrong.push(theme.id);}
+   if(JSON.stringify(drawnNumbers())!==JSON.stringify(numbers))wrong.push(theme.id+' numbers');
+  }
+  const kept=JSON.stringify(first.controls.store.documents[0].experiment)===known;await ws('localSave',{id:project.id,name:'Shown',expectedRevision:project.revision,requestId:crypto.randomUUID(),configuration:{results:view.capture(layout)}});const cards=first.cards(),last=listThemes().at(-1);first.session.dispose();
+  // A new visit. No model is there, and none may be started.
+  const started=workers.length,next=await visit(),answer=await next.ws('localRestore',{id:project.id,confirmed:true});next.view.restore(answer.configuration.results);next.view.datasets({datasets:answer.datasets});await next.drawn();
+  const again={cards:JSON.stringify(next.cards())===JSON.stringify(cards),same:JSON.stringify(next.controls.store.documents[0].experiment)===known,theme:next.plot('probe-agreement')._fullLayout.paper_bgcolor.toLowerCase()===last.colors.paper.toLowerCase(),
+   final:difference(planned.finalTest.predicted,[...next.plot('probe-final-agreement').data[0].y]),used:next.root.textContent.includes('Final test done once'),mlWorkers:workers.slice(started).filter(url=>/\/ml\/runtime\//.test(url)).length};
+  await next.ws('localRemove',{id:project.id,expectedRevision:answer.workspace.revision,confirmed:true});next.session.dispose();globalThis.Worker=Own;
+  return {same,mode,tested:tested.status,trained:workers.filter(url=>/\/ml\/runtime\//.test(url)).length>0,before,cards,numbers,themes:listThemes().length,wrong,kept,again};
  },
  /** The largest job, how long the page is held up, and a stop in the middle. */
  async large(){

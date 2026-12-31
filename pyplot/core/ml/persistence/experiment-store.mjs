@@ -1,9 +1,10 @@
 // The ML experiments of the open project, on the page. It adds them to the project that is saved, takes them out again when a project opens,
 // and runs the final test in the one safe order: write down that the rows are about to be used, save, score, write down the score, save.
 import {MAX_RESULTS,ML_RESULTS_WORKSPACE_VERSION} from '../../result-workspace-contract.mjs';
-import {refuse} from '../contracts/base.mjs';
+import {refuse,text} from '../contracts/base.mjs';
 import {closeFinalTest,emptyLedger,finalTestStatus,openEntry,openFinalTest} from '../contracts/ledger.mjs';
 import {finishResult} from '../contracts/result.mjs';
+import {readMLChartView} from './chart-view.mjs';
 import {readSavedExperiment} from './saved-experiment.mjs';
 import {ML_EXPERIMENT,ML_RESULTS} from './result-addition.mjs';
 
@@ -12,7 +13,7 @@ import {ML_EXPERIMENT,ML_RESULTS} from './result-addition.mjs';
  * `session` is the PyPlot session that trained the models.
  */
 export function createExperimentStore({session,save,now=()=>new Date().toISOString()}){
- let documents=new Map(),ledger=emptyLedger(),incomplete=false,generation=0,testing=false;
+ let documents=new Map(),removed=new Map(),ledger=emptyLedger(),incomplete=false,generation=0,testing=false;
  /** The hash of an entry that was opened here and has certainly not been scored yet, because its save failed. */
  let unscored=null;
  const find=id=>documents.get(id)??refuse('state','This ML result is no longer in the project');
@@ -34,8 +35,21 @@ export function createExperimentStore({session,save,now=()=>new Date().toISOStri
    if(saved.result.state==='evaluated')refuse('state','A final test must be run here, so that it is written down');
    documents.set(id,structuredClone({id,title,kind:ML_EXPERIMENT,request:{source:saved.config.source},policy:'frozen',graph,experiment:saved}));
   },
-  /** Deletes a result. The record of its final test stays. */
-  remove(id){if(testing)refuse('state','Wait for the final test to finish');return documents.delete(id);},
+  /** Deletes a result. The record of its final test stays. The result itself can be put back until another project is opened. */
+  remove(id){if(testing)refuse('state','Wait for the final test to finish');if(!documents.has(id))return false;removed.set(id,documents.get(id));if(removed.size>MAX_RESULTS)removed.delete(removed.keys().next().value);return documents.delete(id);},
+  /** Puts back exactly what `remove` took out. */
+  putBack(id){
+   if(testing)refuse('state','Wait for the final test to finish');
+   const document=removed.get(id)??refuse('state','This ML result can no longer be put back');
+   removed.delete(id);documents.set(id,document);
+  },
+  /** Changes how a result is shown: its title, or the charts and their look. The recipe, the scores and the record of final tests stay as they are. */
+  present(id,{title,chartView}){
+   const document={...find(id)};
+   if(title!==undefined)document.title=text(120)(title,'title');
+   if(chartView===null)delete document.chartView;else if(chartView!==undefined)document.chartView=readMLChartView(chartView);
+   documents.set(id,document);
+  },
   /**
    * Drops results whose worksheet was deleted, as the project does with every other result: a project that points to a missing worksheet
    * cannot be saved. `datasetIds` are the worksheets that are left. The record of final tests stays. Returns the titles that were dropped.
@@ -44,21 +58,23 @@ export function createExperimentStore({session,save,now=()=>new Date().toISOStri
    if(testing)refuse('state','Wait for the final test to finish');
    const left=new Set(datasetIds),dropped=[...documents.values()].filter(document=>!left.has(document.request.source.datasetId));
    for(const {id} of dropped)documents.delete(id);
+   for(const [id,document] of removed)if(!left.has(document.request.source.datasetId))removed.delete(id);
    return dropped.map(document=>document.title);
   },
   /** Adds the experiments to what the project view captured. A project without any stays exactly as it was. */
   addTo(results){
    if(!documents.size&&!ledger.entries.length&&!incomplete)return results;
-   const held=results.documents.filter(document=>document.kind!==ML_EXPERIMENT);
-   if(held.length+documents.size>MAX_RESULTS)refuse('limit',`A project holds up to ${MAX_RESULTS} saved results. Remove one first`);
-   return {...results,schemaVersion:ML_RESULTS_WORKSPACE_VERSION,documents:[...held,...structuredClone([...documents.values()])],ledger,...(incomplete?{ledgerIncomplete:true}:{})};
+   // Each result keeps its place in the project.
+   const left=new Map(documents),held=results.documents.flatMap(document=>{if(document.kind!==ML_EXPERIMENT)return [document];const own=left.get(document.id);left.delete(document.id);return own?[structuredClone(own)]:[];});
+   if(held.length+left.size>MAX_RESULTS)refuse('limit',`A project holds up to ${MAX_RESULTS} saved results. Remove one first`);
+   return {...results,schemaVersion:ML_RESULTS_WORKSPACE_VERSION,documents:[...held,...structuredClone([...left.values()])],ledger,...(incomplete?{ledgerIncomplete:true}:{})};
   },
   /**
    * Takes over an opened project, whose results the worker has checked. A final test that was still open is closed as abandoned: nobody can
    * know whether its rows were scored, so they count as used. Nothing is trained, scored or worked out again.
    */
   open(results){
-   generation++;testing=false;unscored=null;
+   generation++;testing=false;unscored=null;removed=new Map();
    documents=new Map((results?.ledger?results.documents:[]).filter(document=>document.kind===ML_EXPERIMENT).map(document=>[document.id,structuredClone(document)]));
    ({ledger,incomplete}=ML_RESULTS.recordOf({results}));
    const interrupted=openEntry(ledger)!==null;if(interrupted)abandon();
@@ -97,7 +113,8 @@ export function createExperimentStore({session,save,now=()=>new Date().toISOStri
      try{
       const finished=finishResult(result,{ledger,event:outcome.event,context,finishedAt:moment()});
       // Both together: a score without its entry, or an entry without its score, can never be saved.
-      ({ledger}=finished);documents.set(id,{...document,experiment:readSavedExperiment({...document.experiment,result:finished.result})});
+      // The title and the charts may have been changed while the test ran.
+      ({ledger}=finished);documents.set(id,{...find(id),experiment:readSavedExperiment({...document.experiment,result:finished.result})});
       const lost=await kept();
       return {status:'evaluated',saved:!lost,code:lost?.code??null,message:lost?'The score is not saved yet. Save the project to keep it':null};
      }catch(error){if(openEntry(ledger)===null)throw error;outcome={code:error.code??null,message:error.message};}

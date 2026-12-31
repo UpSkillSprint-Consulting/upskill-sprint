@@ -1,6 +1,6 @@
-# ML06: data, splits and saved results
+# ML06: data, splits, saved results and charts
 
-Part 1 comes first. [Part 2](#part-2-saved-results) is below.
+Part 1 comes first. [Part 2](#part-2-saved-results) and [Part 3](#part-3-charts-and-results) are below.
 
 How a worksheet becomes the typed columns and the split that the ML worker takes. ML Studio is switched off, and nothing in PyPlot starts this code.
 
@@ -29,7 +29,7 @@ How a worksheet becomes the typed columns and the split that the ML worker takes
 - A blank, group, time or repeat key decides which rows are used or how they are divided. Changing one of those can change the split itself.
 - Rows with a blank, invalid or limited target are left out before repeats are looked for, because they cannot train or test anything. So a blank target can change which row of a set is kept. The value of a target cannot.
 - A person who looked at one split and then makes another has already seen rows that are now held back. A copy of a worksheet is another worksheet, with its own split.
-- `prepare` hands the page the held-back values too, because the ML worker needs them for the final test. Part 3 must not show them.
+- `prepare` hands the page the held-back values too, because the ML worker needs them for the final test. Part 3 does not show them.
 - The worksheet itself stays open to its owner. This keeps ML Studio from showing the rows; it does not hide a person's own data from them.
 
 ## Files here
@@ -39,6 +39,7 @@ How a worksheet becomes the typed columns and the split that the ML worker takes
 - `version-1.json` holds hashes made before version 2 of the data contract existed. They prove that version 1 has not changed.
 - `results.mjs` makes finished runs without a model, a session that scores without one, and project storage in memory, for the Node tests.
 - `make_old_projects.mjs` made `old-projects.json`, with the code from before ML results existed.
+- `probe-feature.mjs` describes the ML04 test model as a feature, with test charts and a preset. `page-entry.mjs` adds it to the real page in one browser check.
 - `harness.mjs` is the page for `scripts/pyplot-ml-foundation-browser.mjs`.
 
 ## Part 2: saved results
@@ -80,4 +81,36 @@ An older cloud revision that is opened in a new visit does not know about later 
 
 ### Still to do
 
-The page does not show ML results yet, and does not carry them when it saves; Part 3 adds that. Until then the worker refuses such a save, because it would lose the record. Once ML Studio has been switched on, this reading code must stay in the live worker even if training is switched off again, or saved ML projects can no longer be opened. The cloud publish function needs it too.
+The live page does not show ML results and does not carry them when it saves. Part 3 has the view for it, but nothing on the live page adds it, and the live worker refuses such a project. Once ML Studio has been switched on, this reading code must stay in the live worker even if training is switched off again, or saved ML projects can no longer be opened. The cloud publish function needs it too.
+
+## Part 3: charts and results
+
+| File | What it does |
+|---|---|
+| `pyplot/core/ml/integration/features.mjs` | The one list of methods, measures, splits, searches, charts and presets, with the proof for each way of running them |
+| `pyplot/core/ml/integration/feature-list.mjs` | The features of this release. It is empty until a slice is qualified |
+| `pyplot/core/ml/integration/charts.mjs` | How a slice describes a chart, what a chart may see, and which charts fit a result |
+| `pyplot/core/ml/persistence/chart-view.mjs` | The chosen charts, their order and their look, as they are saved |
+| `pyplot/core/ml/integration/result-view.mjs` | An ML result in PyPlot's own results area |
+| `chart-picker.mjs`, `chart-look.mjs`, `chart-plot.mjs`, `dom.mjs` in the same folder | The Charts control, the graph options, and the drawing with its table |
+| `pyplot/core/ml/integration/add-result-view.mjs` | Adds the view to the page. Nothing loads it yet |
+| `scripts/pyplot-fixtures/ml-manifest.mjs` | Finds the browser checks of the slices in `scripts/pyplot-fixtures/ml/` |
+
+### Rules
+
+- **One list.** The ML worker gets its capability record from the feature list. A test compares it with the record that ML04 proved.
+- **Three modes.** An item is Browser + Local, Local only or Not qualified. Without proof for both the .py and the .ipynb file it is Not qualified, also when it runs in the browser. The weakest part decides for a whole recipe, and each blocking part is named. The test model is therefore Not qualified until Part 4.
+- **A preset is ordinary steps.** Its recipe has the same identity as the same steps chosen by hand. A preset gives a new configuration to look at; it does not change a draft or start a run.
+- **A chart is numbers.** A slice cannot send markup, code or settings for the drawing library. A value that could not be worked out is a gap, named in the table, and never zero.
+- **Held-back rows are not shown before the final test.** What a chart gets does not contain them, nor which rows they are.
+- **The evaluation always stays:** the state, the scores, the rows, the split, both identities and every warning, whatever charts are hidden.
+- **Looks are only looks.** The choice, order and theme are saved beside the experiment. They change no recipe, score, hash or record of final tests, and start nothing.
+- **A chart that needs its own calculation is never made by choosing it.** It is listed with its cost. The slice that owns it adds the button.
+- **Themes are PyPlot's own:** the whole theme list and the person's saved themes, for all charts or one. A saved theme is stored whole, so it survives its deletion. Guide lines keep the text colour and a dashed line.
+
+### Limits
+
+- The charts here belong to the test model. The product has none until ML09 adds them, so an ML result would show its evaluation and say that there are no charts.
+- Charts can hold points, lines and bars. Heatmaps, such as a confusion matrix, need a second version of the chart record; the slice that needs one asks for it.
+- Pictures, tables and Python files cannot be downloaded from an ML result yet. Part 4 makes the Python files, and ML09 adds the downloads.
+- An ML result cannot be duplicated, and there is no "Edit analysis": the builder is ML05.

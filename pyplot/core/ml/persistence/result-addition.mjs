@@ -4,6 +4,7 @@ import {checkFields} from '../../validation-policy.mjs';
 import {ML_RESULTS_WORKSPACE_VERSION} from '../../result-workspace-contract.mjs';
 import {fingerprint,refuse,storedBytes} from '../contracts/base.mjs';
 import {emptyLedger,readMLLedger,testRowsHash} from '../contracts/ledger.mjs';
+import {readMLChartView} from './chart-view.mjs';
 import {readSavedExperiment,rowIdsHash,splitOf,usedRows} from './saved-experiment.mjs';
 
 export const ML_EXPERIMENT='ml-experiment';
@@ -29,12 +30,12 @@ export const ML_RESULTS=Object.freeze({
  kind:ML_EXPERIMENT,
  /** Takes one result slot, however many combinations were tried. */
  readDocument(document){
-  const {request,policy,experiment}=document;
+  const {request,policy,experiment,chartView}=document;
   checkFields(request,['source'],'INVALID_RESULT_CONFIGURATION');checkFields(request.source,['datasetId','version'],'INVALID_RESULT_CONFIGURATION');
   if(policy!=='frozen')refuse('invalid','An ML result is always frozen');
   const saved=readSavedExperiment(experiment),{source}=saved.config;
   if(request.source.datasetId!==source.datasetId||request.source.version!==source.version)refuse('mismatch','An ML result points to another worksheet version');
-  return {id:document.id,title:document.title,kind:ML_EXPERIMENT,request:{source:{...source}},policy,graph:document.graph,experiment:saved};
+  return {id:document.id,title:document.title,kind:ML_EXPERIMENT,request:{source:{...source}},policy,graph:document.graph,experiment:saved,...(chartView===undefined?{}:{chartView:readMLChartView(chartView)})};
  },
  /** Reads the record of final tests: `ledger`, and `ledgerIncomplete` when a part of it is known to be lost. */
  readRecord({ledger:value,ledgerIncomplete},documents){
