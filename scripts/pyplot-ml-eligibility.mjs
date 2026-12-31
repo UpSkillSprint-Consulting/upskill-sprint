@@ -40,7 +40,9 @@ export const DECISION_TYPES={
  'record-acceptance':{required:['accepts'],optional:['carries']},
  'phase-exit-exception':{required:['packages','phaseExits'],optional:[],ends:true},
  'obligation-disposition':{required:['obligations'],optional:[]},
- 'release-scope':{required:[],optional:[]}
+ 'release-scope':{required:[],optional:[]},
+ // The owner knows of a risk and lets building go on. It opens nothing, and it never settles an obligation.
+ 'risk-acceptance':{required:['risks'],optional:[]}
 };
 /**
  * Why a decision does not permit one particular use, or null when it does.

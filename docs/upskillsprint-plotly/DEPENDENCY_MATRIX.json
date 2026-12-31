@@ -747,7 +747,7 @@
       "requires": [
         "ML01"
       ],
-      "status": "proposed",
+      "status": "implemented",
       "acceptance": "Separate persistent ML job lane, queue, cooperative/forced cancellation, timeout, memory/dataset ownership, revocation/epoch/cleanup, immutable asset integrity and measured runtime budgets; report-only then enforced CSP on app and worker prior to exposure. Implement path-claim CI validation and real-browser trigger coverage, ensure test assets excluded from public staging; validate unclaimed-write/overlap rejection. Own real-worker minimal Ridge reference probe (synthetic typed columns, fixed split, pinned CPython expected predictions/metrics/tolerance, browser fixture in tests/fixtures/pyplot-reference/ml/runtime/ridge-probe.json and tests/pyplot-ml-runtime-probe.test.js); this is a contract adapter probe, not the ML08 training feature. Publish asset/security/runtime evidence, including staging exclusion. Adopt exact reservation claims only for files actually touched. Path-claim CI must run scripts/pyplot-ml-eligibility.mjs against main for the claimed package and reject the claim unless it reports eligible; a statement in a pull request is never evidence.",
       "writeGlobs": [
         "pyplot/core/ml/runtime/**",
@@ -786,7 +786,8 @@
       "evidence": [
         "mlStudioPlan",
         "mlStudioRemediation",
-        "mlStudioExecution"
+        "mlStudioExecution",
+        "mlStudioRuntimeFoundation"
       ]
     },
     {
@@ -1144,6 +1145,33 @@
           "accountableOwner": "PyPlot qualification lead and owner",
           "scope": "First ML Studio release",
           "closure": "Named human specialist, then status verified.",
+          "blocks": "activation",
+          "ownerMaySettle": false
+        },
+        {
+          "id": "ML04-08",
+          "remaining": "Close the last gap in checking that pyodide.asm.mjs is the code that runs, or review the accepted risk again.",
+          "accountableOwner": "PyPlot qualification lead and owner",
+          "scope": "First ML Studio release",
+          "closure": "A change that closes the gap, then status verified. Or a new owner decision made at activation. OD-6 does not count.",
+          "blocks": "activation",
+          "ownerMaySettle": true
+        },
+        {
+          "id": "ML04-CSP",
+          "remaining": "Enforce the content policy on the PyPlot page, and check it on the live site with real sign-in. Today it is only reported.",
+          "accountableOwner": "PyPlot qualification lead and owner",
+          "scope": "First ML Studio release",
+          "closure": "Recorded results with the policy enforced, then status verified.",
+          "blocks": "activation",
+          "ownerMaySettle": false
+        },
+        {
+          "id": "ML04-LICENCE",
+          "remaining": "A person reviews the licences of the bundled Python runtime.",
+          "accountableOwner": "PyPlot qualification lead and owner",
+          "scope": "First ML Studio release",
+          "closure": "Named human reviewer, then status verified.",
           "blocks": "activation",
           "ownerMaySettle": false
         }

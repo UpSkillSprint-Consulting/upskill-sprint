@@ -505,8 +505,25 @@ test('with ML01 implemented, only ML04 may start next', async () => {
   }
 });
 
+test('with ML04 implemented, nothing may start until the owner decides on ML-GATE-P9', async () => {
+  const { eligibility } = await checker, now = world();
+  const states = Object.fromEntries(ml.map(node => [node.id, eligibility(node.id, now).state]));
+  assert.equal(states.ML04, 'done');
+  if (nodes.get('ML-GATE-P9').status === 'proposed' && !nodes.get('ML-GATE-P9').authorization) {
+    assert.deepEqual(Object.keys(states).filter(id => states[id] === 'eligible'), []);
+    assert.deepEqual((await blockedBy('ML-GATE-P9')).map(item => [item.id, item.why]), [['ML-GATE-P9', 'has no recorded owner decision']]);
+  }
+});
+test('accepting the ML04-08 risk opens nothing and does not settle it for activation', async () => {
+  const record = readJson('ML00_BLOCKER_LEDGER.json').decisionRecords['OD-6'], gate = 'ML-GATE-R5-ACTIVATION';
+  for (const condition of [/documented/, /stays disabled/, /not marked as fixed/, /reviewed again before production activation/, /no security policy is weakened/]) assert.match(record.scope, condition);
+  await refused(gate, () => {}, 'ML04-08', /due at activation/);
+  await refused(gate, ({ node }) => { node(gate).activationObligations.find(item => item.id === 'ML04-08').disposition = 'OD-6'; }, 'ML04-08', /type is risk-acceptance, not obligation-disposition/);
+  await refused(gate, ({ node }) => { node(gate).authorization = 'OD-6'; }, gate, /type is risk-acceptance, not activation-approval/);
+});
+
 test('ML06 waits for ML-GATE-P9, which waits for ML04 and its own owner decision', async () => {
-  const early = ({ finish }) => finish('ML01');
+  const early = ({ finish, node }) => { finish('ML01'); node('ML04').status = 'proposed'; };
   await refused('ML-GATE-P9', early, 'ML04', /is proposed/);
   await refused('ML-GATE-P9', early, 'ML-GATE-P9', /no recorded owner decision/);
   await refused('ML-GATE-P9', world => { early(world); world.node('ML04').status = 'externally-blocked'; }, 'ML04', /externally-blocked/);
@@ -695,7 +712,7 @@ test('correctly scoped new decisions work, and permission to build is never perm
   await refused('ML11', world => { laterException(['ML11'])(world); world.records['T-ML-GATE-R6-DEVELOPMENT'] = decide('activation-approval', { gates: ['ML-GATE-R6-DEVELOPMENT'] }); }, 'ML-GATE-R6-DEVELOPMENT', /not gate-approval/);
 });
 
-test('OD-1 to OD-5 cover exactly what the owner approved', () => {
+test('OD-1 to OD-7 cover exactly what the owner approved', () => {
   const ledger = readJson('ML00_BLOCKER_LEDGER.json'), chosen = decision => ids(ledger.rows.filter(row => row.ownerDecision?.decision === decision)).sort();
   const covers = Object.fromEntries(Object.entries(ledger.decisionRecords).map(([id, item]) => [id, [item.type, Object.fromEntries(Object.entries(item.authorizes).map(([key, list]) => [key, [...list].sort()]))]]));
   const earlier = [...range('2A.', 13), '2A.17', ...range('2B.', 8)];
@@ -705,6 +722,8 @@ test('OD-1 to OD-5 cover exactly what the owner approved', () => {
     'OD-3': ['gate-approval', { gates: ['ML-GATE-P6'] }],
     'OD-4': ['phase-exit-exception', { packages: tenPackages, phaseExits: chosen('exception') }],
     'OD-5': ['release-scope', {}],
+    'OD-6': ['risk-acceptance', { risks: ['ML04-08'] }],
+    'OD-7': ['release-scope', {}],
   });
   assert.equal(earlier.length, 22);
   assert.deepEqual(chosen('accepted'), earlier); assert.equal(chosen('exception').length, 10);
@@ -713,10 +732,10 @@ test('OD-1 to OD-5 cover exactly what the owner approved', () => {
 
 test('activation waits for every obligation, the phase exits and its own approval', async () => {
   const { activationObligations: due, openRequirements: limits } = nodes.get('ML-GATE-R5-ACTIVATION');
-  assert.deepEqual(ids(due).sort(), ['2A-VISUAL', '2A.14', '2A.15', '2A.16', '2A.17', '2B.08']);
+  assert.deepEqual(ids(due).sort(), ['2A-VISUAL', '2A.14', '2A.15', '2A.16', '2A.17', '2B.08', 'ML04-08', 'ML04-CSP', 'ML04-LICENCE']);
   for (const item of due) assert.ok(item.remaining && item.accountableOwner && item.scope && item.closure && item.blocks === 'activation', item.id);
   const gate = id => req.gates.find(item => item.id === id);
-  assert.deepEqual([...ids(limits), '2A-VISUAL'].sort(), ids(req.gates.filter(item => item.status !== 'verified')).sort());
+  assert.deepEqual([...ids(limits), '2A-VISUAL', 'ML04-08', 'ML04-CSP', 'ML04-LICENCE'].sort(), ids(req.gates.filter(item => item.status !== 'verified')).sort());
   for (const id of ['P1-PARSERS', 'P1-CAPACITY', 'P1-CLOUD', 'P1-PORTABLE']) assert.match(limits.find(item => item.id === id).effect, /^Limit in force/);
   assert.equal(nodes.get('2A.17').status, 'proposed');
   assert.equal(gate('2A-VISUAL').status, 'externally-blocked');
@@ -735,7 +754,7 @@ test('activation waits for every obligation, the phase exits and its own approva
     await refused('ML-GATE-R5-ACTIVATION', undo, item.id, /due at activation/);
     const settle = (names, type = 'obligation-disposition') => world => { undo(world); world.records['T-item'] = decide(type, type === 'obligation-disposition' ? { obligations: names } : { gates: names }); world.node('ML-GATE-R5-ACTIVATION').activationObligations.find(value => value.id === item.id).disposition = 'T-item'; };
     // Independent review can only be done, never settled by a decision.
-    if (['2A.16', '2B.08'].includes(item.id)) {
+    if (['2A.16', '2B.08', 'ML04-CSP', 'ML04-LICENCE'].includes(item.id)) {
       assert.equal(item.ownerMaySettle, false);
       await refused('ML-GATE-R5-ACTIVATION', settle([item.id]), item.id, /cannot replace independent review/);
       await refused('ML-GATE-R5-ACTIVATION', world => { settle([item.id])(world); delete world.node('ML-GATE-R5-ACTIVATION').activationObligations.find(value => value.id === item.id).ownerMaySettle; }, item.id, /cannot replace independent review/);
