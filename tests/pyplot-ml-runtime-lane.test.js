@@ -432,18 +432,19 @@ function puppet({gate=FREE,force=true,gone=async()=>{}}={}){
  const state={made:0,ended:false,worker:null,asked:[]};
  state.lane=new MLJobLane({manifest,gate,force,gone,allowWebKit:true,cost:ridgeCost,budgets:{...BUDGETS,stopGraceMs:60,settleMs:5},createWorker(){state.made++;return state.worker={onmessage:null,onerror:null,postMessage:data=>state.asked.push(data),terminate(){state.ended=true;}};}});
  state.say=data=>state.worker.onmessage?.({data:{protocol:1,epoch:state.lane.epoch,runId:'probe-run',...data}});
- state.begin=()=>{state.job=state.lane.run(setup({seconds:1}));state.say({type:'accepted',hashes:state.job.context.hashes});state.say({private:'ready'});state.fold(1);return state.job;};
+ // In WebKit mode the worker is made a little later, when the one before it is gone.
+ state.begin=async()=>{state.job=state.lane.run(setup({seconds:1}));await until(()=>state.worker);state.say({type:'accepted',hashes:state.job.context.hashes});state.say({private:'ready'});state.fold(1);return state.job;};
  state.fold=done=>state.say({type:'progress',stage:'folds',done,total:16,warnings:[]});open.push(state.lane);return state;
 }
 test('ML04-05: the page ends a job on time by itself, even if the worker ignores the limit and keeps reporting progress',async()=>{
- const page=puppet(),from=performance.now(),job=page.begin();let done=1;const timer=setInterval(()=>{if(done<15)page.fold(++done);page.say({private:'ready'});},100);
+ const page=puppet(),from=performance.now(),job=await page.begin();let done=1;const timer=setInterval(()=>{if(done<15)page.fold(++done);page.say({private:'ready'});},100);
  const outcome=await job.done;clearInterval(timer);assert.deepEqual([outcome.status,outcome.code,page.ended],['failed','TIME_LIMIT',true]);assert.ok(performance.now()-from<1500,`${performance.now()-from} ms`);
 });
 test('ML04-04: after a stop, a fault in the worker does not turn the job into a failed one',async()=>{
- const page=puppet(),job=page.begin();assert.equal(job.cancel(),true);page.say({type:'failed',code:'FIT_FAILED',message:'x',step:null,result:null});assert.equal((await job.done).status,'cancelled');
+ const page=puppet(),job=await page.begin();assert.equal(job.cancel(),true);page.say({type:'failed',code:'FIT_FAILED',message:'x',step:null,result:null});assert.equal((await job.done).status,'cancelled');
 });
 test('a worker that crashes ends its job at once',async()=>{
- const page=puppet(),job=page.begin();assert.equal(job.state,'running');page.worker.onerror({preventDefault(){}});const outcome=await job.done;assert.deepEqual([outcome.status,outcome.code,page.ended],['failed','INTERNAL',true]);
+ const page=puppet(),job=await page.begin();assert.equal(job.state,'running');page.worker.onerror({preventDefault(){}});const outcome=await job.done;assert.deepEqual([outcome.status,outcome.code,page.ended],['failed','INTERNAL',true]);
 });
 test('ML04-01: a job that waits for access is dropped, and never sent to a worker, if access is then lost',async()=>{
  let access='wait',change;const page=puppet({gate:{check(){},state:()=>access,changed:()=>new Promise(resolve=>{change=resolve;})}}),job=page.lane.run(setup());assert.equal(job.state,'waiting');
@@ -454,7 +455,7 @@ test('a result that is too large is refused by the worker, with that reason',asy
  for(const [resultBytes,kept] of [[1024,false],[size-50,true]]){const page=lane(),outcome=await page.lane.run(setup({resultBytes})).done;assert.deepEqual([outcome.status,outcome.code],['failed','RESULT_TOO_LARGE'],`${resultBytes}`);assert.equal(page.messages.includes('checkpoint'),kept);}
 });
 /** A real request, as the page sends it. */
-const puppetRequest=()=>{const page=puppet();page.lane.run(setup());return page.asked[0];};
+const puppetRequest=async()=>{const page=puppet();page.lane.run(setup());await until(()=>page.worker);return page.asked[0];};
 test('in WebKit a worker is ended only when it says that it is idle, and the next one waits for that',async()=>{
  let fitting=false;const page=lane({force:false,engine:storedEngine({fit:async({request,index})=>{if(request.runId==='long'&&index===1){fitting=true;await wait(150);fitting=false;}}})}),job=page.lane.run(setup({runId:'long'}));
  await until(()=>job.progress?.stage==='folds'&&job.progress.done===4);await wait(20);job.cancel();assert.equal((await job.done).status,'cancelled');
@@ -465,13 +466,13 @@ test('in WebKit a worker is ended only when it says that it is idle, and the nex
  // One that is still waiting for its turn, or still loading, stops too, and never opens the data.
  const opened=[],early=lane({force:false,lingerMs:0,engine:storedEngine({opened:request=>opened.push(request.runId)}),start:async()=>{await wait(60);return {python:{},heapBytes:1e8};}});early.lane.run(setup());await wait(20);early.lane.close();assert.equal(early.workers[0].ended,false);await until(()=>early.workers[0].ended);assert.deepEqual(opened,[]);
  // A worker that fails before its first word cannot read that request.
- const broken=puppet({force:false}),lost=broken.lane.run(setup());broken.worker.onerror({});assert.equal((await lost.done).code,'INTERNAL');assert.equal(broken.ended,true);
+ const broken=puppet({force:false}),lost=broken.lane.run(setup());await until(()=>broken.worker);broken.worker.onerror({});assert.equal((await lost.done).code,'INTERNAL');assert.equal(broken.ended,true);
  // Only its own word that it is idle ends it.
- const waits=puppet({force:false});waits.begin();waits.lane.close();for(const data of [null,{private:'status',epoch:waits.lane.epoch,models:[]},{private:'idle',epoch:-1}])waits.worker.onmessage({data});await wait(30);assert.equal(waits.ended,false);waits.say({private:'idle'});await wait(30);assert.equal(waits.ended,true);
+ const waits=puppet({force:false});await waits.begin();waits.lane.close();for(const data of [null,{private:'status',epoch:waits.lane.epoch,models:[]},{private:'idle',epoch:-1}])waits.worker.onmessage({data});await wait(30);assert.equal(waits.ended,false);waits.say({private:'idle'});await wait(30);assert.equal(waits.ended,true);
  // After that request, a worker takes no more work.
  const said=[],host={location:{href:'https://example.test/'},postMessage:data=>said.push(data),navigator:{}};serveRuntime({engine:storedEngine({opened:()=>assert.fail('It opened the data')}),scope:host,budgets:BUDGETS,start:async()=>({python:{},heapBytes:1})});
- await host.onmessage({data:{protocol:1,epoch:9,private:'close'}});await host.onmessage({data:{...puppetRequest(),epoch:9}});assert.deepEqual(said,[{private:'idle',epoch:9}]);
- const spoke=puppet({force:false});spoke.begin();spoke.worker.onerror({});assert.equal((await spoke.job.done).code,'INTERNAL');assert.equal(spoke.ended,false);assert.equal(spoke.asked.at(-1).private,'close');
+ await host.onmessage({data:{protocol:1,epoch:9,private:'close'}});await host.onmessage({data:{...await puppetRequest(),epoch:9}});assert.deepEqual(said,[{private:'idle',epoch:9}]);
+ const spoke=puppet({force:false});await spoke.begin();spoke.worker.onerror({});assert.equal((await spoke.job.done).code,'INTERNAL');assert.equal(spoke.ended,false);assert.equal(spoke.asked.at(-1).private,'close');
 });
 test('ML04-01: access is asked again after waiting for the last worker to be gone',async()=>{
  for(const [access,expected,made] of [['open','completed',2],['closed','refused',1]]){
