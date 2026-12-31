@@ -522,6 +522,8 @@ test('accepting the ML04-08 risk opens nothing and does not settle it for activa
   await refused(gate, ({ node }) => { node(gate).authorization = 'OD-6'; }, gate, /type is risk-acceptance, not activation-approval/);
 });
 
+/** The registers as they were before the owner decided on ML-GATE-P9. */
+const undecided = ({ node }) => { node('ML-GATE-P9').status = 'proposed'; delete node('ML-GATE-P9').authorization; };
 // ML06 with everything it needs, including a separate decision on ML-GATE-P9.
 const readyForSix = ({ approve }) => approve('ML-GATE-P9');
 const verifyRisk = ({ governance }) => { governance.requirements.gates.find(item => item.id === 'ML04-08').status = 'verified'; };
@@ -558,9 +560,9 @@ test('while ML04-08 is open, building on ML04 needs a valid OD-6', async () => {
   assert.deepEqual([risk.riskOf, risk.acceptedBy], ['ML04', 'OD-6']);
 });
 test('OD-6 never replaces the decision on ML-GATE-P9', async () => {
-  await refused('ML06', () => {}, 'ML-GATE-P9', /is proposed/);
+  await refused('ML06', undecided, 'ML-GATE-P9', /is proposed/);
   await refused('ML06', ({ node }) => { Object.assign(node('ML-GATE-P9'), { status: 'implemented', authorization: 'OD-6' }); }, 'ML-GATE-P9', /type is risk-acceptance, not gate-approval/);
-  assert.equal(nodes.get('ML-GATE-P9').status === 'proposed' ? nodes.get('ML-GATE-P9').authorization : undefined, undefined);
+  assert.notEqual(nodes.get('ML-GATE-P9').authorization, 'OD-6');
 });
 test('two packages at once need proof that GitHub enforces claims, and one package does not', async () => {
   const { eligibility } = await checker, id = 'ML-CLAIM-ENFORCEMENT';
@@ -587,12 +589,31 @@ test('the ML04-08 records say that code runs before the check is finished', () =
   for (const source of [text, req.gates.find(item => item.id === 'ML04-08').acceptance]) { assert.match(source, /runs (?:its|the file's) top-level code before (?:the|our) integrity check is finished/); assert.match(source, /cannot undo code that has already run/); }
 });
 
+test('the owner approved ML-GATE-P9, so ML06 may start, alone and in four parts', async () => {
+  const { eligibility } = await checker, now = world();
+  if (nodes.get('ML06').status === 'proposed') assert.deepEqual(ids(ml).filter(id => eligibility(id, now).state === 'eligible'), ['ML06']);
+  assert.equal(nodes.get('ML-GATE-P9').authorization, 'OD-8');
+  // Without OD-8, before it is merged, or with ML04 reopened, the approval does not hold.
+  await refused('ML06', ({ records }) => { delete records['OD-8']; }, 'ML-GATE-P9', /no recorded owner decision/);
+  await refused('ML06', ({ governance }) => { governance.mergedPullRequests = [626, 628, 641]; }, 'ML-GATE-P9', /takes effect only when #642 is merged/);
+  await refused('ML06', ({ node }) => { node('ML04').status = 'proposed'; }, 'ML-GATE-P9', /waits until ML04 is finished again/);
+  assert.equal(await state('ML04', ({ node }) => { node('ML04').status = 'proposed'; }), 'eligible');
+  // It approves this gate and nothing else.
+  await refused('ML-GATE-R5-ACTIVATION', ({ node }) => { node('ML-GATE-R5-ACTIVATION').authorization = 'OD-8'; }, 'ML-GATE-R5-ACTIVATION', /not activation-approval/);
+  for (const id of ['ML05', 'ML07', 'ML08', 'ML09', 'ML10']) if (nodes.get('ML06').status === 'proposed') assert.equal(eligibility(id, now).state, 'blocked', id);
+  assert.deepEqual(ids(nodes.get('ML06').deliveredIn), ['data-and-splits', 'saved-results', 'charts-and-results', 'python-export']);
+  const text = readFileSync(join(root, dir, 'ML_STUDIO_OWNER_DECISIONS.md'), 'utf8');
+  for (const part of nodes.get('ML06').deliveredIn) assert.ok(text.includes(`| ${part.title} | ${part.scope} |`), part.id);
+  assert.match(readJson('ML00_BLOCKER_LEDGER.json').decisionRecords['OD-8'].scope, /four pull requests, one after another, each with its own independent audit/);
+  assert.match(execution.global_rules.ml06_delivery, /only after the one before it was independently audited and merged/);
+});
+
 test('ML06 waits for ML-GATE-P9, which waits for ML04 and its own owner decision', async () => {
-  const early = ({ finish, node }) => { finish('ML01'); node('ML04').status = 'proposed'; };
+  const early = world => { undecided(world); world.finish('ML01'); world.node('ML04').status = 'proposed'; };
   await refused('ML-GATE-P9', early, 'ML04', /is proposed/);
   await refused('ML-GATE-P9', early, 'ML-GATE-P9', /no recorded owner decision/);
   await refused('ML-GATE-P9', world => { early(world); world.node('ML04').status = 'externally-blocked'; }, 'ML04', /externally-blocked/);
-  const ready = ({ finish }) => finish('ML01', 'ML04');
+  const ready = world => { undecided(world); world.finish('ML01', 'ML04'); };
   await refused('ML06', ready, 'ML-GATE-P9', /is proposed/);
   await refused('ML06', world => { ready(world); world.node('ML-GATE-P9').status = 'implemented'; }, 'ML-GATE-P9', /no recorded owner decision/);
   assert.equal(await state('ML06', world => { ready(world); world.approve('ML-GATE-P9'); }), 'eligible');
@@ -777,7 +798,7 @@ test('correctly scoped new decisions work, and permission to build is never perm
   await refused('ML11', world => { laterException(['ML11'])(world); world.records['T-ML-GATE-R6-DEVELOPMENT'] = decide('activation-approval', { gates: ['ML-GATE-R6-DEVELOPMENT'] }); }, 'ML-GATE-R6-DEVELOPMENT', /not gate-approval/);
 });
 
-// Also covers OD-6 and OD-7. The name stays, because the regression comparison counts a renamed test as missing.
+// Also covers OD-6 to OD-8. The name stays, because the regression comparison counts a renamed test as missing.
 test('OD-1 to OD-5 cover exactly what the owner approved', () => {
   const ledger = readJson('ML00_BLOCKER_LEDGER.json'), chosen = decision => ids(ledger.rows.filter(row => row.ownerDecision?.decision === decision)).sort();
   const covers = Object.fromEntries(Object.entries(ledger.decisionRecords).map(([id, item]) => [id, [item.type, Object.fromEntries(Object.entries(item.authorizes).map(([key, list]) => [key, [...list].sort()]))]]));
@@ -790,6 +811,7 @@ test('OD-1 to OD-5 cover exactly what the owner approved', () => {
     'OD-5': ['release-scope', {}],
     'OD-6': ['risk-acceptance', { risks: ['ML04-08'] }],
     'OD-7': ['release-scope', {}],
+    'OD-8': ['gate-approval', { gates: ['ML-GATE-P9'] }],
   });
   assert.equal(earlier.length, 22);
   assert.deepEqual(chosen('accepted'), earlier); assert.equal(chosen('exception').length, 10);

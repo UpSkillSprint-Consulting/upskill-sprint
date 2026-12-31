@@ -156,6 +156,8 @@ export function blockers(id,governance){
    if(node.ownerRole==='Owner'){
     const problem=gateRefusal(node);
     if(problem)block(name,problem);
+    // An approval rests on the packages in front of the gate. If one of them is reopened, the approval waits for it.
+    else if(finished(node.status)&&node.requires.some(item=>nodes.get(item).workstream==='ml-studio'&&!finished(nodes.get(item).status)))block(name,'was approved, but waits until '+node.requires.filter(item=>nodes.get(item).workstream==='ml-studio'&&!finished(nodes.get(item).status)).join(', ')+' is finished again');
     else if((node.authorizedPackages||name===DEVELOPMENT_GATE)&&!covers(node.authorizedPackages??[]))block(name,`does not authorize ${id}`);
    }
    continue;
