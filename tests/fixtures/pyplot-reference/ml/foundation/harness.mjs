@@ -7,6 +7,8 @@ import {splitFingerprint} from '/pyplot/core/ml/contracts/split-plan.mjs';
 import {BUDGETS} from '/pyplot/core/ml/runtime/budgets.mjs';
 import {RUNTIME} from '/pyplot/core/ml/runtime/asset-list.mjs';
 import {MLJobLane} from '/pyplot/core/ml/runtime/job-lane.mjs';
+import {createExperimentStore} from '/pyplot/core/ml/persistence/experiment-store.mjs';
+import {makeSavedExperiment} from '/pyplot/core/ml/persistence/saved-experiment.mjs';
 import {probeManifest,ridgeCost} from '../runtime/ridge-manifest.mjs';
 import {buildWorksheet,configFor,enterWorksheet,rulesFor,storedSplit} from './worksheet.mjs';
 
@@ -50,6 +52,36 @@ const scenarios={
   const next=await ask('mlData',{action:'prepare',config:{...config,split:{...config.split,seed:config.split.seed+1}}}),earlier=new Set(Array.from(made.split.holdout.train,row=>made.projection.rowIds[row]));
   const wouldLeak=Array.from(next.split.holdout.test,row=>next.projection.rowIds[row]).filter(row=>earlier.has(row)).length,old=await code(ask('analysisData',{action:'page',handle:opened.handle,offset:0,limit:80})),left=(await ask('analysisData',{action:'resources'})).handles;
   session.dispose();return {read,training:made.split.holdout.train.length,leaked,widened,wouldLeak:wouldLeak>0,old,left};
+ },
+ /** A real model, a real final test and real browser storage. Then new sessions open the newest and an older revision. */
+ async saved(){
+  const graph={title:'Strength',horizontalLabel:'Actual',verticalLabel:'Predicted',grid:true,legend:false,presetId:'ocean-analytics',overrides:{}},layout={navigator:20,results:60,navigatorCollapsed:false,worksheetCollapsed:false};
+  const {session,ask}=await open(),ws=(send,action,args={})=>send('workspacePersistence',{action,...args});await ws(ask,'localEnable',{consent:true});
+  const sheet=await enterWorksheet(ask,buildWorksheet(fixture).input),config=configFor(fixture,sheet),rules=rulesFor(sheet.id),{confirm}=await ask('mlData',{action:'check',config,rules}),made=await ask('mlData',{action:'prepare',config,rules,confirm});
+  let project=null,saves=0;const revisions=[];
+  const store=createExperimentStore({session,save:async()=>{
+   const answer=await ws(ask,'localSave',{...(project?{id:project.id}:{}),name:'ML project',expectedRevision:project?.revision??null,requestId:crypto.randomUUID(),configuration:{results:store.addTo({schemaVersion:1,documents:[],open:[],active:null,layout})}});
+   project={id:answer.workspace.id,revision:answer.revision.id};revisions.push(answer.revision.id);saves++;}});
+  const job=session.runML({runId:'saved-run',config,projection:made.projection,split:made.split,limits}),outcome=await job.done;if(outcome.status!=='completed')return {status:outcome.status,message:outcome.message};
+  store.add({id:'ml-1',title:'Ridge',graph,experiment:makeSavedExperiment({config,projection:made.projection,split:made.split,rowReasons:made.report.rowReasons,result:outcome.result})});
+  const tested=await store.finalTest('ml-1',{context:job.context,confirmed:store.status('ml-1',job.context),runId:'saved-final',limits}),before=JSON.stringify(store.documents);session.dispose();
+  // A new session has a new worker, no model and no memory of the test.
+  const visit=async revision=>{
+   const next=await open(),answer=await ws(next.ask,'localRestore',{id:project.id,...(revision?{revision}:{}),confirmed:true}),own=createExperimentStore({session:next.session,save:async()=>{}}),opened=own.open(answer.configuration.results),status=own.status('ml-1',job.context),trained=next.session.holdsML(outcome.result.modelId);
+   const [document]=own.documents,known=document.experiment.result.finalTest;next.session.dispose();
+   return {opened,status,trained,same:JSON.stringify(own.documents)===before,state:document.experiment.result.state,events:own.ledger.entries.map(entry=>entry.event),
+    scores:known&&difference(['rmse','mae','r2'].map(key=>planned.finalTest[key]),['rmse','mae','r2'].map(key=>known.scores.find(item=>item.measure===key).score.value))};
+  };
+  const newest=await visit(),older=await visit(revisions[0]);
+  // The live worker, as PyPlot runs it today.
+  const live=await open(null),refused=await code(ws(live.ask,'localRestore',{id:project.id,confirmed:true})),listed=(await ws(live.ask,'localList')).length;live.session.dispose();
+  // The newest revision is damaged in the browser's own database. The one before it holds the opened test.
+  const database=await new Promise((resolve,reject)=>{const ask=indexedDB.open('upskillsprint-pyplot-workspaces');ask.onsuccess=()=>resolve(ask.result);ask.onerror=()=>reject(ask.error);});
+  const spoiled=await new Promise((resolve,reject)=>{let count=0;const work=database.transaction('chunks','readwrite'),cursor=work.objectStore('chunks').openCursor();
+   cursor.onsuccess=()=>{const at=cursor.result;if(!at)return;if(at.value.revisionId===project.revision){const {data}=at.value,size=data.size??data.byteLength,zeros=new Uint8Array(size);at.update({...at.value,data:data instanceof Blob?new Blob([zeros],{type:data.type}):zeros.buffer});count++;}at.continue();};work.oncomplete=()=>resolve(count);work.onerror=()=>reject(work.error);});database.close();
+  const damaged=await open(),newestCode=await code(ws(damaged.ask,'localRestore',{id:project.id,confirmed:true})),rescued=await ws(damaged.ask,'localRestore',{id:project.id,revision:revisions[0],confirmed:true}),guarded=createExperimentStore({session:{...damaged.session,holdsML:()=>true},save:async()=>{}}),reopened=guarded.open(rescued.configuration.results);
+  const damage={spoiled:spoiled>0,newestCode,flag:rescued.finalTestRecordIncomplete,reopened,status:guarded.status('ml-1',job.context),refused:await code(guarded.finalTest('ml-1',{context:job.context,confirmed:'unused',runId:'again',limits}))};await ws(damaged.ask,'localRemove',{id:project.id,expectedRevision:project.revision,confirmed:true});damaged.session.dispose();
+  return {tested:tested.status,saved:tested.saved,saves,newest,older,damage,live:{refused,listed}};
  },
  /** The largest job, how long the page is held up, and a stop in the middle. */
  async large(){

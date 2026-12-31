@@ -121,7 +121,19 @@ export const MIXTURE_WORKSPACE_VERSION=76;
 export const TAGUCHI_WORKSPACE_VERSION=77;
 export const OPTIMAL_WORKSPACE_VERSION=78;
 export const OPTIMIZER_WORKSPACE_VERSION=79;
+/** Only for projects that hold ML results or a record of final tests. Every other project keeps the version it had. */
+export const ML_RESULTS_WORKSPACE_VERSION=80;
 export const MAX_RESULTS=12;
+let addition=null;
+/**
+ * Adds the one result kind that this release does not know by itself. Nothing in the live site calls it, so the live site refuses such a
+ * project with a clear message and changes nothing. The definition holds `kind` and the functions used here and in workspace-persistence.mjs.
+ */
+export function addResultKind(definition){
+  if(addition)throw new DataError('INVALID_OPERATION','A result kind was already added');
+  addition=Object.freeze({...definition});
+}
+export const resultAddition=()=>addition;
 const invalid=()=>{throw new DataError('INVALID_RESULT_CONFIGURATION','Saved results or workspace layout cannot be restored.');};
 const fields=(input,keys)=>checkFields(input,keys,'INVALID_RESULT_CONFIGURATION');
 const id=value=>typeof value==='string'&&/^[a-z0-9-]{1,64}$/i.test(value);
@@ -134,8 +146,10 @@ export function resultSource(result) {
 }
 
 export function normalizeResultWorkspace(input,validateRequest=()=>{},validateHistogram=()=>{},validateScatter=()=>{},validateBox=()=>{},validateProbability=()=>{}) {
-  fields(input,['schemaVersion','documents','open','active','layout']);
-  if(![OPTIMIZER_WORKSPACE_VERSION,OPTIMAL_WORKSPACE_VERSION,TAGUCHI_WORKSPACE_VERSION,MIXTURE_WORKSPACE_VERSION,RESPONSE_SURFACE_WORKSPACE_VERSION,SPLIT_PLOT_WORKSPACE_VERSION,FACTORIAL_RESPONSE_WORKSPACE_VERSION,FACTORIAL_EXTENDED_WORKSPACE_VERSION,FACTORIAL_WORKSPACE_VERSION,TWO_WAY_ANOVA_WORKSPACE_VERSION,RUN_CHART_WORKSPACE_VERSION,ONE_WAY_ANOVA_WORKSPACE_VERSION,MEDIAN_R_WORKSPACE_VERSION,ONE_SAMPLE_T_WORKSPACE_VERSION,PAIRED_T_WORKSPACE_VERSION,TWO_SAMPLE_T_WORKSPACE_VERSION,TORNADO_WORKSPACE_VERSION,GPM_WORKSPACE_VERSION,TIME_SERIES_WORKSPACE_VERSION,NP_CHART_WORKSPACE_VERSION,P_CHART_WORKSPACE_VERSION,U_CHART_WORKSPACE_VERSION,INITIAL_U_CHART_WORKSPACE_VERSION,C_CHART_WORKSPACE_VERSION,XBAR_S_WORKSPACE_VERSION,XBAR_R_WORKSPACE_VERSION,IMR_WORKSPACE_VERSION,FUSION_WORKSPACE_VERSION,CORRELATION_BUBBLE_WORKSPACE_VERSION,QUANTILE_DASHBOARD_SETTINGS_WORKSPACE_VERSION,QUANTILE_PRESENTATION_WORKSPACE_VERSION,QUANTILE_APPEARANCE_WORKSPACE_VERSION,QUANTILE_DASHBOARD_WORKSPACE_VERSION,QUANTILE_SCENARIO_WORKSPACE_VERSION,QUANTILE_VALIDATION_WORKSPACE_VERSION,QUANTILE_INFERENCE_WORKSPACE_VERSION,QUANTILE_MODEL_WORKSPACE_VERSION,QUANTILE_REGRESSION_WORKSPACE_VERSION,RESIDUAL360_WORKSPACE_VERSION,CAPABILITY_WORKSPACE_VERSION,BOX_HISTOGRAM_WORKSPACE_VERSION,DISTRIBUTION_FIT_COMPARISON_WORKSPACE_VERSION,PROBABILITY_WORKSPACE_VERSION,SCATTER_3D_WORKSPACE_VERSION,PARETO_WORKSPACE_VERSION,RAINCLOUD_WORKSPACE_VERSION,RESULT_WORKSPACE_VERSION,SNAPSHOT_RESULT_WORKSPACE_VERSION,FORMATTED_RESULT_WORKSPACE_VERSION,SCATTER_RESULT_WORKSPACE_VERSION,
+  const withAddition=input?.schemaVersion===ML_RESULTS_WORKSPACE_VERSION;
+  if(withAddition&&!addition)throw new DataError('UNSUPPORTED_WORKSPACE_VERSION','This project holds ML Studio results, which this version of PyPlot cannot open. The saved project was not changed.');
+  fields(input,['schemaVersion','documents','open','active','layout',...(withAddition?['ledger','ledgerIncomplete']:[])]);
+  if(!withAddition&&![OPTIMIZER_WORKSPACE_VERSION,OPTIMAL_WORKSPACE_VERSION,TAGUCHI_WORKSPACE_VERSION,MIXTURE_WORKSPACE_VERSION,RESPONSE_SURFACE_WORKSPACE_VERSION,SPLIT_PLOT_WORKSPACE_VERSION,FACTORIAL_RESPONSE_WORKSPACE_VERSION,FACTORIAL_EXTENDED_WORKSPACE_VERSION,FACTORIAL_WORKSPACE_VERSION,TWO_WAY_ANOVA_WORKSPACE_VERSION,RUN_CHART_WORKSPACE_VERSION,ONE_WAY_ANOVA_WORKSPACE_VERSION,MEDIAN_R_WORKSPACE_VERSION,ONE_SAMPLE_T_WORKSPACE_VERSION,PAIRED_T_WORKSPACE_VERSION,TWO_SAMPLE_T_WORKSPACE_VERSION,TORNADO_WORKSPACE_VERSION,GPM_WORKSPACE_VERSION,TIME_SERIES_WORKSPACE_VERSION,NP_CHART_WORKSPACE_VERSION,P_CHART_WORKSPACE_VERSION,U_CHART_WORKSPACE_VERSION,INITIAL_U_CHART_WORKSPACE_VERSION,C_CHART_WORKSPACE_VERSION,XBAR_S_WORKSPACE_VERSION,XBAR_R_WORKSPACE_VERSION,IMR_WORKSPACE_VERSION,FUSION_WORKSPACE_VERSION,CORRELATION_BUBBLE_WORKSPACE_VERSION,QUANTILE_DASHBOARD_SETTINGS_WORKSPACE_VERSION,QUANTILE_PRESENTATION_WORKSPACE_VERSION,QUANTILE_APPEARANCE_WORKSPACE_VERSION,QUANTILE_DASHBOARD_WORKSPACE_VERSION,QUANTILE_SCENARIO_WORKSPACE_VERSION,QUANTILE_VALIDATION_WORKSPACE_VERSION,QUANTILE_INFERENCE_WORKSPACE_VERSION,QUANTILE_MODEL_WORKSPACE_VERSION,QUANTILE_REGRESSION_WORKSPACE_VERSION,RESIDUAL360_WORKSPACE_VERSION,CAPABILITY_WORKSPACE_VERSION,BOX_HISTOGRAM_WORKSPACE_VERSION,DISTRIBUTION_FIT_COMPARISON_WORKSPACE_VERSION,PROBABILITY_WORKSPACE_VERSION,SCATTER_3D_WORKSPACE_VERSION,PARETO_WORKSPACE_VERSION,RAINCLOUD_WORKSPACE_VERSION,RESULT_WORKSPACE_VERSION,SNAPSHOT_RESULT_WORKSPACE_VERSION,FORMATTED_RESULT_WORKSPACE_VERSION,SCATTER_RESULT_WORKSPACE_VERSION,
        MARGINAL_RESULT_WORKSPACE_VERSION,GUIDE_RESULT_WORKSPACE_VERSION,SCATTER_DESIGN_WORKSPACE_VERSION,RESULT_VIEW_PREFERENCES_VERSION,WORKSHEET_TAB_COLORS_VERSION,MARGINAL_LAYERS_WORKSPACE_VERSION,GROUPED_HISTOGRAM_WORKSPACE_VERSION,HISTOGRAM_PANELS_WORKSPACE_VERSION,SCATTER_PANELS_WORKSPACE_VERSION,GROUP_APPEARANCE_WORKSPACE_VERSION,HISTOGRAM_FIT_WORKSPACE_VERSION,SCATTER_FIT_WORKSPACE_VERSION,HISTOGRAM_SUMMARY_WORKSPACE_VERSION,SCATTER_TRIO_WORKSPACE_VERSION,HISTOGRAM_SCALE_WORKSPACE_VERSION,BOX_PLOT_WORKSPACE_VERSION,EXPANDED_BOX_PLOT_WORKSPACE_VERSION,HISTOGRAM_APPEARANCE_WORKSPACE_VERSION,VIOLIN_PLOT_WORKSPACE_VERSION,BOX_VIOLIN_WORKSPACE_VERSION,DENSITY_PLOT_WORKSPACE_VERSION,CORRELATION_WORKSPACE_VERSION,SCATTER_MATRIX_WORKSPACE_VERSION,DISTRIBUTION_WORKSPACE_VERSION,SIMPLE_REGRESSION_WORKSPACE_VERSION,BAR_CHART_WORKSPACE_VERSION,CHART_SIZE_WORKSPACE_VERSION,INSPECTOR_PREFERENCE_VERSION].includes(input.schemaVersion)||
      !Array.isArray(input.documents)||input.documents.length>MAX_RESULTS||
      !Array.isArray(input.open)||input.open.length>MAX_RESULTS)invalid();
@@ -182,16 +196,17 @@ export function normalizeResultWorkspace(input,validateRequest=()=>{},validateHi
     const pareto=input.schemaVersion>=PARETO_WORKSPACE_VERSION&&document?.kind===PARETO;
     const spatial=input.schemaVersion>=SCATTER_3D_WORKSPACE_VERSION&&document?.kind===SCATTER_3D;
     const probability=input.schemaVersion>=PROBABILITY_WORKSPACE_VERSION&&document?.kind===PROBABILITY_DISTRIBUTIONS;
+    const added=withAddition&&document?.kind===addition.kind;
     const allowsSummary=gpm||tornado||timeSeries||spatial||pareto||box||violin||combined||boxHistogram||raincloud||density||correlation||scatterMatrix||distribution||bar||(scatter&&input.schemaVersion>=RESULT_VIEW_PREFERENCES_VERSION)||
       (histogram&&input.schemaVersion>=HISTOGRAM_SUMMARY_WORKSPACE_VERSION);
     const allowsHistogramView=boxHistogram||histogram&&input.schemaVersion>=HISTOGRAM_PANELS_WORKSPACE_VERSION;
     const allowsScatterGroupView=scatter&&input.schemaVersion>=SCATTER_PANELS_WORKSPACE_VERSION;
-    fields(document,['id','title','kind','request','policy','graph',...(histogram?['snapshot']:[]),
+    fields(document,['id','title','kind','request','policy','graph',...(histogram?['snapshot']:[]),...(added?['experiment']:[]),
       ...(quantileModel&&input.schemaVersion>=QUANTILE_DASHBOARD_WORKSPACE_VERSION?['quantileDashboard']:[]),
       ...(timeSeries?['timeSeriesView']:[]),...(allowsSummary?['showDataSummary']:[]),...(allowsHistogramView?['histogramView']:[]),...(allowsScatterGroupView?['scatterGroupView']:[])]);
     if(allowsSummary&&Object.hasOwn(document,'showDataSummary')&&typeof document.showDataSummary!=='boolean')invalid();
     if(!id(document.id)||seen.has(document.id)||typeof document.title!=='string'||!document.title.trim()||
-       document.title.length>120||(!histogram&&!scatter&&!box&&!violin&&!combined&&!boxHistogram&&!raincloud&&!density&&!correlation&&!scatterMatrix&&!distribution&&!bar&&!tornado&&!twoSampleT&&!pairedT&&!oneSampleT&&!oneWayAnova&&!twoWayAnova&&!factorial&&!mixture&&!taguchi&&!optimal&&!optimizer&&!pareto&&!spatial&&!probability&&!capability&&!imr&&!quantileModel&&!timeSeries&&!gpm&&document.kind!=='profile')||!['frozen','manual','live'].includes(document.policy))invalid();
+       document.title.length>120||(!added&&!histogram&&!scatter&&!box&&!violin&&!combined&&!boxHistogram&&!raincloud&&!density&&!correlation&&!scatterMatrix&&!distribution&&!bar&&!tornado&&!twoSampleT&&!pairedT&&!oneSampleT&&!oneWayAnova&&!twoWayAnova&&!factorial&&!mixture&&!taguchi&&!optimal&&!optimizer&&!pareto&&!spatial&&!probability&&!capability&&!imr&&!quantileModel&&!timeSeries&&!gpm&&document.kind!=='profile')||!['frozen','manual','live'].includes(document.policy))invalid();
     seen.add(document.id);
     const graph=normalizeGraphOptions(document.graph,{countAxis:!scatter&&!raincloud&&!boxHistogram&&!timeSeries,histogram:histogram||boxHistogram,measurementZones:boxHistogram,box:box||combined||boxHistogram,
       violin:violin||combined,combined:combined||boxHistogram,density:density||distribution,
@@ -202,6 +217,7 @@ export function normalizeResultWorkspace(input,validateRequest=()=>{},validateHi
       (histogram&&graph.formatting?.guides?.length)))invalid();
     if(input.schemaVersion<FORMATTED_RESULT_WORKSPACE_VERSION&&Object.hasOwn(document.graph,'formatting'))invalid();
     if(input.schemaVersion<GUIDE_RESULT_WORKSPACE_VERSION&&Object.hasOwn(document.graph.formatting??{},'guides'))invalid();
+    if(added)return {...addition.readDocument(document),graph};
     if(probability){
       const request=normalizeProbabilityResult(document.request);
       validateProbability(request);
@@ -309,5 +325,5 @@ export function normalizeResultWorkspace(input,validateRequest=()=>{},validateHi
   const quantileTemplates=layout.quantileTemplates===undefined?undefined:normalizeQuantileTemplates(layout.quantileTemplates);
   if(input.schemaVersion<QUANTILE_DASHBOARD_SETTINGS_WORKSPACE_VERSION&&quantileTemplates?.some(({view})=>hasQuantileDashboardSettings(view)))invalid();
   return {schemaVersion:input.schemaVersion,documents,open,active:input.active,
-    layout:{...layout,...(worksheetTabColors?{worksheetTabColors}:{}),...(quantileTemplates?{quantileTemplates}:{})}};
+    layout:{...layout,...(worksheetTabColors?{worksheetTabColors}:{}),...(quantileTemplates?{quantileTemplates}:{})},...(withAddition?addition.readRecord(input,documents):{})};
 }
