@@ -1,6 +1,6 @@
 import {validateProbabilityResultSource} from './probability-result-contract.mjs';
 import {DataError} from './data-error.mjs';
-import {normalizeResultWorkspace,resultSource} from './result-workspace-contract.mjs';
+import {normalizeResultWorkspace,resultAddition,resultSource} from './result-workspace-contract.mjs';
 import {validateHistogramSource} from './reference-histogram.mjs';
 import {boxPlotColumns} from './boxplot.mjs';
 import {RAINCLOUD,raincloudSubjectColumn} from './raincloud.mjs';
@@ -147,6 +147,7 @@ function validateConfiguration(input,registry){
       request.method===SCATTER_3D?scatter3dColumns(dataset,request):
       request.method===TIME_SERIES?timeSeriesColumns(dataset,request):request.method===PARETO?paretoColumns(dataset,request):request.method===TWO_WAY_ANOVA?twoWayAnovaColumns(dataset,request):request.method===ONE_WAY_ANOVA?oneWayAnovaColumns(dataset,request):request.method===ONE_SAMPLE_T?oneSampleTColumns(dataset,request):request.method===PAIRED_T?pairedTColumns(dataset,request):request.method===TWO_SAMPLE_T?twoSampleTColumns(dataset,request):request.method===TORNADO?tornadoColumns(dataset,request):request.method===BAR_CHART?barChartColumns(dataset,request):boxPlotColumns(dataset,request);
   },request=>validateProbabilityResultSource(request,request.source?registry.get(request.source.datasetId,request.source.version):null));
+ if(validated.results?.ledger)resultAddition().checkSources(validated.results,registry);
  if(config.analyses!=null)validated.analyses=savedAnalyses(config.analyses,registry);
  return validated;
 }
@@ -184,11 +185,48 @@ export function createWorkspacePersistence({registry,stage,replace,owner,portabl
   return local??=storageFactory({ownerId,isAuthorized:()=>owner()===ownerId,indexedDB:globalThis.indexedDB,storage:globalThis.navigator?.storage});
  }
  const close=()=>{local?.close();local=null;};
+ // Everything below does nothing unless a result kind was added. The record of final tests must outlive the results it belongs to: it stays when
+ // a result is deleted, a save may not shorten it, and opening an older revision does not turn the clock back.
+ let records={ownerId:null,open:null,seen:[]};
+ function known(){const ownerId=owner();if(records.ownerId!==ownerId)records={ownerId,open:null,seen:[]};return records;}
+ function remember(configuration){
+  const addition=resultAddition();if(!addition)return;
+  const ledger=addition.ledgerOf(configuration),held=known();
+  held.open=ledger;
+  if(ledger.entries.length)held.seen=[...held.seen.filter(item=>!addition.continues(ledger,item)&&!addition.continues(item,ledger)),
+   held.seen.find(item=>addition.continues(item,ledger))??ledger];
+ }
+ function checkRecord(configuration){
+  const addition=resultAddition(),open=addition&&known().open;
+  if(open&&!addition.continues(addition.ledgerOf(configuration),open))
+   fail('FINAL_TEST_RECORD_LOST','This save would lose the record that held-back rows were already used. Open the project again before saving.');
+ }
+ /** `latest` is the record in the newest revision of the same project, if there is one. */
+ function continued(configuration,staged,latest=null){
+  const addition=resultAddition();if(!addition)return configuration;
+  const own=addition.ledgerOf(configuration);
+  const ledger=addition.continueLedger(own,{latest,seen:known().seen,datasetIds:new Set(staged.list().map(({id})=>id))});
+  return ledger.entries.length===own.entries.length?configuration:{...configuration,results:addition.withLedger(configuration.results,ledger)};
+ }
+ /** Reads the newest revision only when an older one is being opened. */
+ async function latestRecord(storage,{workspace,revision},configuration,signal){
+  const addition=resultAddition();if(!addition)return {};
+  if(workspace.revision===revision.id)return {latest:addition.ledgerOf(configuration)};
+  try{
+   const newest=await storage.get({id:workspace.id,signal});
+   return {latest:addition.ledgerOf((await deserializeWorkspace(newest.payload,{signal})).configuration)};
+  }catch(error){
+   if(signal?.aborted||error.code==='ACCESS_DENIED')throw error;
+   // An older revision is how a person gets past a damaged one, so it still opens. The missing record is reported.
+   return {incomplete:true};
+  }
+ }
  async function snapshot(args,signal,onProgress,onSerialize){
   const live=registry(),mode=args.mode??'complete';
   if(!['complete','configuration','selected'].includes(mode))
    fail('INVALID_WORKSPACE_REQUEST','Choose an available workspace export mode');
   const configuration=validateConfiguration(args.configuration,live),dependencies=refs(configuration);
+  if(mode==='complete'&&args.compatible!==true)checkRecord(configuration);
   let subset;
   if(mode==='selected'){
    if(!Array.isArray(args.datasetIds)||!args.datasetIds.length||args.datasetIds.length>live.limits.datasets||
@@ -260,7 +298,7 @@ export function createWorkspacePersistence({registry,stage,replace,owner,portabl
     const staged=stage();
     if(signal?.aborted)fail('ABORTED','Workspace action cancelled');
     close();
-    replace(staged);return replaced('new',report(staged,validateConfiguration(null,staged)));
+    replace(staged);if(resultAddition())known().open=null;return replaced('new',report(staged,validateConfiguration(null,staged)));
    }
    case 'localDisable':
    case 'localWithdraw':
@@ -280,14 +318,17 @@ export function createWorkspacePersistence({registry,stage,replace,owner,portabl
       if(phase==='writing')emit(scale(savePhase.writing,savePhase.committing,completed,total));
       if(phase==='committing')emit(savePhase.committing);
      }});
+    remember(frozen.configuration);
     emit(WORKSPACE_SAVE_TOTAL);
     return saved;
    }
    case 'localRestore':{
     confirm(args);
-    const stored=await adapter().get({id:args.id,revision:args.revision,signal});
-    const {staged,configuration}=await validateWorkspaceSnapshot(stored.payload,{stage,registry,signal,onProgress,requiredMode:'complete'});
-    replace(staged);return replaced('localRestore',{...report(staged,configuration),workspace:stored.workspace,revision:stored.revision});
+    const storage=adapter(),stored=await storage.get({id:args.id,revision:args.revision,signal});
+    const {staged,configuration:saved}=await validateWorkspaceSnapshot(stored.payload,{stage,registry,signal,onProgress,requiredMode:'complete'});
+    const {latest,incomplete}=await latestRecord(storage,stored,saved,signal),configuration=continued(saved,staged,latest);
+    replace(staged);remember(configuration);
+    return replaced('localRestore',{...report(staged,configuration),workspace:stored.workspace,revision:stored.revision,...(incomplete?{finalTestRecordIncomplete:true}:{})});
    }
    case 'localRead':{
     const assertCurrent=beginCloudTransition(args,signal);
@@ -309,12 +350,17 @@ export function createWorkspacePersistence({registry,stage,replace,owner,portabl
     const assertCurrent=beginCloudTransition(args,signal);
     if(args.restoreId!==undefined&&(typeof args.restoreId!=='string'||!/^[a-f0-9-]{36}$/.test(args.restoreId)))
      fail('INVALID_WORKSPACE_REQUEST','Cloud restore identifier is invalid');
-    const {staged,configuration}=await validateWorkspaceSnapshot(args.blob,{stage,registry,signal,onProgress,requiredMode:'complete'});
+    const {staged,configuration:saved}=await validateWorkspaceSnapshot(args.blob,{stage,registry,signal,onProgress,requiredMode:'complete'});
     assertCurrent();
-    replace(staged);return replaced(action,{...report(staged,configuration),...(args.restoreId?{restoreId:args.restoreId}:{})});
+    const configuration=continued(saved,staged);
+    replace(staged);remember(configuration);return replaced(action,{...report(staged,configuration),...(args.restoreId?{restoreId:args.restoreId}:{})});
    }
-   case 'capture':
-    confirm(args);return snapshot(args,signal,onProgress);
+   case 'capture':{
+    confirm(args);
+    const captured=await snapshot(args,signal,onProgress);
+    if((args.mode??'complete')==='complete'&&args.compatible!==true)remember(captured.configuration);
+    return captured;
+   }
    case 'inspectPortable':
    case 'importPortable':{
     if(!portableImportsEnabled)fail('IMPORTS_DISABLED','Portable workspace import is disabled');
@@ -322,8 +368,10 @@ export function createWorkspacePersistence({registry,stage,replace,owner,portabl
     const {staged,configuration,prepared}=await validateWorkspaceSnapshot(args.blob,{stage,registry,signal,onProgress});
     if(action==='inspectPortable')return {status:'validated',mode:prepared.mode,dependencies:prepared.dependencies,
      datasetCount:prepared.datasetGraph?.datasets.length??0,fingerprint:prepared.fingerprint};
+    const current=continued(configuration,staged);
     if(prepared.datasetGraph)replace(staged);
-    return replaced(action,report(staged,configuration));
+    remember(current);
+    return replaced(action,report(staged,current));
    }
   }
  }});

@@ -1,4 +1,6 @@
-# ML06 Part 1: data and splits
+# ML06: data, splits and saved results
+
+Part 1 comes first. [Part 2](#part-2-saved-results) is below.
 
 How a worksheet becomes the typed columns and the split that the ML worker takes. ML Studio is switched off, and nothing in PyPlot starts this code.
 
@@ -35,4 +37,39 @@ How a worksheet becomes the typed columns and the split that the ML worker takes
 - `worksheet.mjs` builds the test worksheet: the 480 stored ML04 rows, mixed with 20 rows that must be left out.
 - `planned-split.json` holds the split that the planner makes and the answers for it. `make_plan.mjs` writes the split, and `make_reference.py` adds the answers with ordinary Python and scikit-learn.
 - `version-1.json` holds hashes made before version 2 of the data contract existed. They prove that version 1 has not changed.
+- `results.mjs` makes finished runs without a model, a session that scores without one, and project storage in memory, for the Node tests.
+- `make_old_projects.mjs` made `old-projects.json`, with the code from before ML results existed.
 - `harness.mjs` is the page for `scripts/pyplot-ml-foundation-browser.mjs`.
+
+## Part 2: saved results
+
+| File | What it does |
+|---|---|
+| `pyplot/core/ml/persistence/row-bits.mjs` | Stores a set of rows as one bit for each row |
+| `pyplot/core/ml/persistence/saved-experiment.mjs` | One experiment: recipe, rows, split and result, tied together by their hashes |
+| `pyplot/core/ml/persistence/result-addition.mjs` | What project files need to know about ML results, and how the record of final tests continues |
+| `pyplot/core/ml/persistence/experiment-store.mjs` | The experiments on the page, and the only safe order for a final test |
+| `pyplot/core/ml/integration/add-saved-results.mjs` | Adds all this to the separate worksheet worker. The live one does not have it |
+
+### Rules
+
+- **A project without ML results does not change.** It keeps its version and its exact bytes. `old-projects.json` holds files made before this code existed.
+- **Projects with ML results use version 80.** The live PyPlot refuses them with a clear message and changes nothing.
+- **One experiment is one of the 12 results**, however many combinations it tried. All ML results in a project together may use 12 MB.
+- **Opening a project never trains or scores.** A trained model is never saved.
+- **A final test is written down and saved before anything is scored.** If that save fails, nothing is scored. If the page closes after it, the rows count as used.
+- **A saved experiment is checked as strictly as new data:** its recipe, rows, split, repeat rules and counts must fit together, and the held-back rows must be the ones in the record.
+- **The record of final tests outlives its results.** It stays when a result or its worksheet is deleted. A save cannot shorten it. Opening an older revision goes on with the newest record.
+
+### What the record cannot do
+
+- **An old exported file.** Opened in a new visit, it starts with the record it was saved with. In the same visit, the longer record is used.
+- **An older cloud revision.** The same applies, because the worker gets the file without the newest one. This must be solved before ML Studio can be used with cloud projects.
+- **A damaged newest revision.** An older one still opens, and the answer says that the record may be incomplete.
+- **A compatible copy for older versions of PyPlot** leaves out all results, and so the record too.
+- It protects final test scores by their hash. Fold scores of a result without a final test are protected only by the checksum of the project file.
+- It cannot stop someone who builds a new project from the same data.
+
+### Still to do
+
+The page does not show ML results yet, and does not carry them when it saves; Part 3 adds that. Until then the worker refuses such a save, because it would lose the record. Once ML Studio has been switched on, this reading code must stay in the live worker even if training is switched off again, or saved ML projects can no longer be opened. The cloud publish function needs it too.

@@ -1,4 +1,4 @@
-// Checks ML06 Part 1 in real Chromium and WebKit: a worksheet, its rows, a split, and the ML04 test model against ordinary Python.
+// Checks ML06 Parts 1 and 2 in real Chromium and WebKit: a worksheet, its rows, a split, the ML04 test model against ordinary Python, and saved results.
 //   node scripts/pyplot-ml-foundation-browser.mjs [--engine chromium|webkit] [--site FOLDER] [--out FILE]
 import assert from 'node:assert/strict';
 import {createServer} from 'node:http';
@@ -19,6 +19,12 @@ export const CHECKS={
   assert.deepEqual(value.rows,{worksheet:500,used:480,train:384,test:96,leftOut:0});assert.equal(value.versionAfter,value.versionBefore);matches(value.stored);matches(value.own);
  },
  profile(value){assert.equal(value.read,value.training);assert.deepEqual([value.leaked,value.widened,value.wouldLeak,value.old,value.left],[0,'ML_DATA_REQUEST',true,'STALE_PROVIDER_HANDLE',0]);},
+ saved(value){
+  assert.deepEqual([value.tested,value.saved,value.saves,value.live],['evaluated',true,2,{refused:'UNSUPPORTED_WORKSPACE_VERSION',listed:1}],JSON.stringify(value));
+  const {scores,...newest}=value.newest;assert.ok(scores<=TOLERANCE);assert.deepEqual(newest,{opened:{experiments:1,interrupted:false},status:'used',trained:false,same:true,state:'evaluated',events:['opened','scored']});
+  // The older revision was saved before the score. Its rows still count as used.
+  assert.deepEqual(value.older,{opened:{experiments:1,interrupted:false},status:'used',trained:false,same:false,state:'selected',events:['opened','scored'],scores:null});
+ },
  large(value){assert.deepEqual([value.rows,value.test,value.stopped,value.next],[10000,2000,'ABORTED',1]);assert.ok(value.ms<30000&&value.stoppedMs<5000&&value.longestPageStallMs<1500,JSON.stringify(value));},
  live(value){assert.deepEqual(value,{answer:'UNKNOWN_OPERATION',datasets:0});}
 };

@@ -201,7 +201,7 @@ test('the live PyPlot cannot reach any of this',async()=>{
  // A worker made from the live files answers that the operation does not exist. A new process is used, because this one has added it.
  const {execFileSync}=require('node:child_process'),code="import {attachWorker} from './pyplot/core/worker-entry.mjs';let say;attachWorker({listen:fn=>say=fn,send:reply=>console.log(JSON.stringify(reply))});say({protocol:1,id:1,operation:'mlData',args:{action:'check'},cancellable:true});";
  assert.deepEqual(JSON.parse(execFileSync(process.execPath,['--input-type=module','-e',code],{cwd:root,encoding:'utf8'})),{protocol:1,id:1,ok:false,error:{code:'UNKNOWN_OPERATION',message:'Unsupported worker operation'}});
- assert.deepEqual([...(await read(CORE+'ml/integration/worksheet-entry.mjs')).matchAll(/^import '(.*)';$/gm)].map(match=>match[1]),['./add-data-service.mjs','../../dataset.worker.mjs']);
+ assert.deepEqual([...(await read(CORE+'ml/integration/worksheet-entry.mjs')).matchAll(/^import '(.*)';$/gm)].map(match=>match[1]),['./add-data-service.mjs','./add-saved-results.mjs','../../dataset.worker.mjs']);
 });
 
 // The six findings of the audit of PR #644 at commit c22d2cc1. Eleven of these tests fail on that commit. The other three (every target changed,

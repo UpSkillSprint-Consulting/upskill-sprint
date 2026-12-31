@@ -1,0 +1,211 @@
+const {test}=require('node:test'),assert=require('node:assert/strict'),{readFile}=require('node:fs/promises');
+const {join}=require('node:path'),root=join(__dirname,'..'),json=async path=>JSON.parse(await readFile(join(root,path),'utf8')),load=path=>import('../'+path);
+const CORE='pyplot/core/',FOLDER='tests/fixtures/pyplot-reference/ml/foundation/';
+let parts;
+/** The worker service as the separate worker entry sets it up: with ML data and saved ML results. */
+const all=()=>parts??=(async()=>{
+ const modules=await Promise.all(['worker-service','result-workspace-contract','workspace-portable','ml/integration/data-service','ml/persistence/result-addition','ml/persistence/saved-experiment','ml/persistence/experiment-store','ml/persistence/row-bits','ml/contracts/ledger','ml/contracts/base'].map(name=>load(CORE+name+'.mjs')));
+ const lib=Object.assign({},...modules,await load(FOLDER+'worksheet.mjs'),await load(FOLDER+'results.mjs'),{fixture:await json('tests/fixtures/pyplot-reference/ml/runtime/ridge-probe.json')});
+ lib.addWorkerOperation('mlData',lib.createMLDataService);lib.addResultKind(lib.ML_RESULTS);return lib;
+})();
+const base=(lib,documents=[])=>({schemaVersion:1,documents,open:documents.map(item=>item.id),active:documents[0]?.id??null,layout:{...lib.LAYOUT}});
+/** One open project: a real worksheet and split, a store on the page, and a worker that saves. */
+async function project({storage,candidates=4,answer,seed=1,world}={}){
+ const lib=await all();storage??=world?.storage??lib.memoryStorage();
+ const dispatch=world?.dispatch??lib.createWorkerService({persistenceOwner:()=>'admin-a',localStorageFactory:storage.factory,portableImportsEnabled:true,cloudPersistenceEnabled:true}),ask=async(...args)=>dispatch(...args),ws=(action,args={})=>ask('workspacePersistence',{action,...args});
+ const sheet=world?.sheet??await lib.enterWorksheet(ask,lib.buildWorksheet(lib.fixture).input),config=lib.configFor(lib.fixture,sheet,plain=>({...plain,split:{...plain.split,seed},search:{mode:'grid',candidates}})),rules=lib.rulesFor(sheet.id);
+ const prepared={config,...await ask('mlData',{action:'prepare',config,rules,confirm:(await ask('mlData',{action:'check',config,rules})).confirm})};
+ const state={saved:null},others=[],session=lib.fakeSession(answer),original=session.finalTestML;session.finalTestML=input=>original({...input,testRows:lib.testPredictions(prepared)});
+ const save=async()=>{const {workspace,revision}=await ws('localSave',{id:state.saved?.id,name:'Project',expectedRevision:state.saved?.revision??null,requestId:'request-0000000001',configuration:{results:store.addTo(base(lib,others))}});state.saved={id:workspace.id,revision:revision.id};return state.saved;};
+ const store=lib.createExperimentStore({session,save});
+ const open=async(revision,id=state.saved.id)=>{const answer=await ws('localRestore',{id,revision,confirmed:true});state.saved={id,revision:answer.workspace.revision};return {...answer,opened:store.open(answer.configuration.results)};};
+ const add=(id='ml-1',n=1,options)=>{const run=lib.madeRun(prepared,n,options);store.add({id,title:'Experiment '+n,graph:lib.GRAPH,experiment:run.experiment});return run;};
+ const final=(run,confirmed='unused',id='ml-1')=>store.finalTest(id,{context:run.context,confirmed,runId:'final-'+Math.random().toString(36).slice(2),limits:{seconds:60,resultBytes:1e6}});
+ return {...lib,storage,dispatch,ask,ws,sheet,prepared,state,others,session,store,save,open,add,final};
+}
+const events=ledger=>ledger.entries.map(entry=>entry.event);
+
+test('projects from before ML results open, and save back to exactly the same bytes',async()=>{
+ const {createWorkerService,deserializeWorkspace}=await all(),{files}=await json(FOLDER+'old-projects.json');
+ for(const [name,{file,fingerprint}] of Object.entries(files)){
+  const bytes=Buffer.from(file,'base64'),dispatch=createWorkerService({portableImportsEnabled:true}),ws=(action,args)=>dispatch('workspacePersistence',{action,confirmed:true,...args});
+  const opened=await ws('importPortable',{blob:new Blob([bytes])}),again=await ws('capture',{configuration:opened.configuration});
+  assert.equal(again.fingerprint,fingerprint,name);assert.deepEqual(Buffer.from(await again.blob.arrayBuffer()),bytes,name);
+  assert.doesNotMatch(JSON.stringify((await deserializeWorkspace(again.blob)).configuration),/ledger/,name);
+ }
+});
+test('the live PyPlot does the same with old projects, and refuses an ML project clearly without touching it',async()=>{
+ const world=await project();world.add();const {blob}=await world.ws('capture',{confirmed:true,configuration:{results:world.store.addTo(base(world))}});
+ // A new process has only the live code: no ML operation and no ML results.
+ const {execFileSync}=require('node:child_process'),{files}=await json(FOLDER+'old-projects.json');
+ const code=`import {readFileSync} from 'node:fs';import {createWorkerService} from './pyplot/core/worker-service.mjs';
+  const {old,ml}=JSON.parse(readFileSync(0,'utf8')),out=[];
+  for(const file of old){const bytes=Buffer.from(file,'base64'),work=createWorkerService({portableImportsEnabled:true}),ws=(action,args)=>work('workspacePersistence',{action,confirmed:true,...args});
+   const opened=await ws('importPortable',{blob:new Blob([bytes])}),again=await ws('capture',{configuration:opened.configuration});out.push(Buffer.from(await again.blob.arrayBuffer()).equals(bytes));}
+  const work=createWorkerService({portableImportsEnabled:true});work('register',{input:{name:'Open work',source:{kind:'sample'},columns:[{name:'x',type:'number'}],rows:[[1]]}});
+  try{await work('workspacePersistence',{action:'importPortable',confirmed:true,blob:new Blob([Buffer.from(ml,'base64')])});}catch(error){out.push(error.code,error.message,work('list').datasets.map(item=>item.name).join());}
+  console.log(JSON.stringify(out));`;
+ const out=JSON.parse(execFileSync(process.execPath,['--input-type=module','-e',code],{cwd:root,encoding:'utf8',input:JSON.stringify({old:Object.values(files).map(item=>item.file),ml:Buffer.from(await blob.arrayBuffer()).toString('base64')})}));
+ assert.deepEqual(out,[...Object.keys(files).map(()=>true),'UNSUPPORTED_WORKSPACE_VERSION','This project holds ML Studio results, which this version of PyPlot cannot open. The saved project was not changed.','Open work']);
+});
+test('a project without ML results keeps its version and its content, also when ML is available',async()=>{
+ const {store,...lib}=await project(),plain=base(lib);assert.equal(store.addTo(plain),plain,'It is not even copied');
+ const {configuration}=await lib.ws('capture',{confirmed:true,configuration:{results:plain}});assert.equal(configuration.results.schemaVersion,1);assert.equal(Object.hasOwn(configuration.results,'ledger'),false);
+ for(const results of [{...plain,ledger:lib.emptyLedger()},{...plain,schemaVersion:81}])await assert.rejects(lib.ws('capture',{confirmed:true,configuration:{results}}),{code:'INVALID_RESULT_CONFIGURATION'});
+});
+test('an experiment with 20 combinations takes one of the 12 slots and comes back exactly as it was',async()=>{
+ const world=await project({candidates:20}),{store,sheet}=world,run=world.add();
+ world.others.push(...Array.from({length:11},(_,index)=>({id:'profile-'+index,title:'Profile',kind:'profile',request:{datasetId:sheet.source.datasetId,version:sheet.source.version,kind:'overview',columnIds:[]},policy:'manual',graph:{...world.GRAPH}})));
+ await world.save();const before=store.documents,{configuration}=await world.open();
+ assert.equal(configuration.results.schemaVersion,80);assert.equal(configuration.results.documents.length,12);assert.deepEqual(store.documents,before);assert.equal(JSON.stringify(store.documents),JSON.stringify(before),'Also in the same order, so an unchanged project saves to the same bytes');assert.equal(store.documents[0].experiment.result.trials.length,20);assert.deepEqual(store.documents[0].experiment.result,run.result);
+ assert.throws(()=>store.add({id:'ml-2',title:'More',graph:world.GRAPH,experiment:run.experiment},11),/already has 12 saved results/);
+ const more=world.madeRun(world.prepared,2);store.add({id:'ml-2',title:'More',graph:world.GRAPH,experiment:more.experiment});assert.throws(()=>store.addTo(base(world,world.others)),/holds up to 12/);
+});
+test('opening a project never trains, scores or reads a worksheet value again',async()=>{
+ const world=await project(),run=world.add();assert.equal((await world.final(run)).status,'evaluated');const asked=world.session.asked.length;await world.open();assert.equal(world.session.asked.length,asked);
+ // The saved-result code can reach neither the ML worker nor the code that reads worksheet values. Every import is followed.
+ const {dirname,relative}=require('node:path'),seen=new Set(),follow=async file=>{if(seen.has(file))return;seen.add(file);for(const [,path] of (await readFile(file,'utf8')).matchAll(/(?:from|import)\s*\(?\s*'(\.[^']+)'/g))await follow(join(dirname(file),path));};
+ for(const name of ['row-bits','saved-experiment','result-addition'])await follow(join(root,CORE,'ml/persistence',name+'.mjs'));
+ const reached=[...seen].map(file=>relative(join(root,CORE),file));assert.ok(reached.includes(join('ml','contracts','ledger.mjs')));assert.deepEqual(reached.filter(file=>/ml.(runtime|data|splits|integration)|session|worker/.test(file)),[]);
+ const reader=await readFile(join(root,CORE,'ml/persistence/result-addition.mjs'),'utf8');assert.doesNotMatch(reader,/\.value\(/);
+});
+test('the rows are written down as used, and saved, before anything is scored',async()=>{
+ const seen=[];let world;world=await project({answer:async outcome=>{
+  const saved=world.storage.projects.get(world.state.saved.id).at(-1).payload,{results}=(await world.deserializeWorkspace(saved)).configuration;seen.push(events(results.ledger),results.documents[0].experiment.result.state);return outcome;}});
+ const run=world.add();assert.deepEqual(await world.final(run),{status:'evaluated',saved:true,code:null,message:null});
+ assert.deepEqual(seen,[['opened'],'selected']);
+ const {opened}=await world.open(),[{experiment:{result}}]=world.store.documents;assert.equal(opened.interrupted,false);assert.deepEqual(events(world.store.ledger),['opened','scored']);assert.equal(result.state,'evaluated');assert.equal(result.revision,2);assert.equal(result.finalTest.reuse,'unused');
+ // Once is enough: the same experiment cannot be tested again, and its result cannot be replaced.
+ await assert.rejects(world.final(run),/Only a chosen model/);assert.throws(()=>world.add(),/is frozen/);assert.equal(world.session.asked.length,1);
+});
+test('the record outlives the result, a second experiment and a new page',async()=>{
+ const world=await project(),run=world.add();await world.final(run);world.store.remove('ml-1');await world.save();
+ const {configuration}=await world.open();assert.deepEqual([configuration.results.documents.length,configuration.results.schemaVersion],[0,80]);
+ const again=world.add('ml-2',2);assert.equal(world.store.status('ml-2',again.context),'used');await assert.rejects(world.final(again,'unused','ml-2'),/already used its final test/);
+ // Another recipe on the same held-back rows must be confirmed as such.
+ const other=await project({world,candidates:5});other.store.open(configuration.results);other.state.saved=world.state.saved;const third=other.add('ml-3',3);
+ assert.equal(other.store.status('ml-3',third.context),'same-rows');await assert.rejects(other.final(third,'unused','ml-3'),/may have been used before/);assert.equal((await other.final(third,'same-rows','ml-3')).status,'evaluated');
+ assert.equal(other.store.documents[0].experiment.result.finalTest.reuse,'same-rows');
+});
+test('opening an older revision brings back its results but not its unused final test',async()=>{
+ const world=await project();await world.save();const empty=world.state.saved.revision,run=world.add();await world.save();const chosen=world.state.saved.revision;await world.final(run);
+ // A new worker has seen nothing, like a new visit to the page.
+ const visit=async revision=>{const next=await project({storage:world.storage});const answer=await next.open(revision,world.state.saved.id);return {next,answer};};
+ for(const revision of [empty,chosen]){
+  const {next,answer}=await visit(revision);assert.deepEqual(events(answer.configuration.results.ledger),['opened','scored']);assert.equal(answer.configuration.results.schemaVersion,80);assert.equal(answer.finalTestRecordIncomplete,undefined);
+  if(revision===chosen){assert.equal(next.store.documents[0].experiment.result.state,'selected');assert.equal(next.store.status('ml-1',run.context),'used');await assert.rejects(next.final(run),/already used its final test/);}
+  await next.save();const kept=await visit();assert.deepEqual(events(kept.answer.configuration.results.ledger),['opened','scored'],'It is saved with the older results');
+  world.state.saved=next.state.saved;
+ }
+});
+test('an older file or cloud copy goes on with the longer record that this visit has seen',async()=>{
+ const world=await project(),run=world.add(),before=(await world.ws('capture',{confirmed:true,configuration:{results:world.store.addTo(base(world))}})).blob;await world.final(run);
+ for(const [action,args] of [['importPortable',{}],['cloudRestore',{}]]){const {configuration}=await world.ws(action,{confirmed:true,blob:before,...args});assert.deepEqual(events(configuration.results.ledger),['opened','scored'],action);assert.equal(configuration.results.documents.length,1);}
+ // Another worksheet has nothing to do with it.
+ const {files}=await json(FOLDER+'old-projects.json'),{configuration}=await world.ws('importPortable',{confirmed:true,blob:new Blob([Buffer.from(files['results version 1'].file,'base64')])});assert.equal(configuration.results.schemaVersion,1);
+ await world.ws('new',{confirmed:true});assert.equal((await world.ws('capture',{confirmed:true,configuration:{}})).datasetCount,0);
+});
+test('a save that would shorten the record is refused, and the saved project stays as it was',async()=>{
+ const world=await project(),run=world.add();await world.final(run);const count=world.storage.projects.get(world.state.saved.id).length,save=results=>world.ws('localSave',{id:world.state.saved.id,name:'Project',expectedRevision:world.state.saved.revision,requestId:'request-0000000002',configuration:{results}});
+ // This is what today's page would save, because it does not know ML results.
+ await assert.rejects(save(base(world)),{code:'FINAL_TEST_RECORD_LOST'});await assert.rejects(save(undefined),{code:'FINAL_TEST_RECORD_LOST'});await assert.rejects(world.ws('capture',{confirmed:true,configuration:{results:base(world)}}),{code:'FINAL_TEST_RECORD_LOST'});
+ assert.equal(world.storage.projects.get(world.state.saved.id).length,count);assert.ok((await world.ws('capture',{confirmed:true,compatible:true,configuration:{}})).blob,'A compatible copy for older versions still works');
+});
+test('nothing is scored when the first save fails, and the same test can be tried again',async()=>{
+ const world=await project(),run=world.add();world.storage.break(Object.assign(Error('full'),{code:'WORKSPACE_STORAGE_QUOTA'}));
+ const failed=await world.final(run);assert.deepEqual([failed.status,failed.code,world.session.asked.length],['not-saved','WORKSPACE_STORAGE_QUOTA',0]);assert.deepEqual(events(world.store.ledger),['opened']);
+ assert.equal((await world.final(run)).status,'evaluated');assert.deepEqual(events(world.store.ledger),['opened','scored']);
+ const other=await project(),given=other.add();other.storage.break(Error('full'));await other.final(given);other.store.giveUp();assert.deepEqual(events(other.store.ledger),['opened','abandoned']);await assert.rejects(other.final(given),/already used/);
+});
+test('a test that is stopped, fails, lies or is cut off counts as used and gives no score',async()=>{
+ const outcomes={stopped:()=>({status:'cancelled',code:null,message:'Stopped'}),failed:()=>({status:'failed',code:'OUT_OF_MEMORY',message:'No memory'}),
+  'wrong entry':outcome=>({...outcome,event:{...outcome.event,ledgerEntry:'0'.repeat(64)}}),'missing row':outcome=>({...outcome,event:{...outcome.event,predictions:{...outcome.event.predictions,rows:outcome.event.predictions.rows.slice(1),actual:outcome.event.predictions.actual.slice(1),predicted:outcome.event.predictions.predicted.slice(1)}}})};
+ for(const [name,answer] of Object.entries(outcomes)){
+  const world=await project({answer}),run=world.add(),outcome=await world.final(run);assert.deepEqual([outcome.status,outcome.saved],['abandoned',true],name);assert.equal(world.store.documents[0].experiment.result.state,'selected',name);
+  await world.open();assert.deepEqual(events(world.store.ledger),['opened','abandoned'],name);assert.equal(world.store.status('ml-1',run.context),'used',name);
+ }
+ // The browser closes between the first save and the score. The next visit finds an open test and closes it as used.
+ let world;world=await project({answer:()=>new Promise(()=>{})});const run=world.add();void world.final(run);while(!world.session.asked.length)await new Promise(resolve=>setTimeout(resolve,5));
+ const next=await project({storage:world.storage}),{opened}=await next.open(undefined,world.state.saved.id);assert.deepEqual(opened,{experiments:1,interrupted:true});assert.deepEqual(events(next.store.ledger),['opened','abandoned']);await assert.rejects(next.final(run),/already used/);
+});
+test('a score whose last save failed is kept on the page, and is lost as "used" if the page closes',async()=>{
+ let world;world=await project({answer:outcome=>{world.storage.break(Object.assign(Error('full'),{code:'WORKSPACE_STORAGE_QUOTA'}));return outcome;}});const run=world.add(),outcome=await world.final(run);
+ assert.deepEqual([outcome.status,outcome.saved,outcome.code],['evaluated',false,'WORKSPACE_STORAGE_QUOTA']);assert.equal(world.store.documents[0].experiment.result.state,'evaluated');
+ const next=await project({storage:world.storage});assert.equal((await next.open(undefined,world.state.saved.id)).opened.interrupted,true);assert.equal(next.store.documents[0].experiment.result.state,'selected');assert.equal(next.store.status('ml-1',run.context),'used');
+ await world.save();const last=await project({storage:world.storage});await last.open(undefined,world.state.saved.id);assert.equal(last.store.documents[0].experiment.result.state,'evaluated');
+});
+test('one final test at a time, no edits meanwhile, and another project takes nothing over',async()=>{
+ let finish;const world=await project({answer:outcome=>new Promise(resolve=>{finish=()=>resolve(outcome);})}),run=world.add(),running=world.final(run);while(!finish)await new Promise(resolve=>setTimeout(resolve,5));
+ await assert.rejects(world.final(run),/Another final test is running/);assert.throws(()=>world.store.remove('ml-1'),/Wait for the final test/);assert.throws(()=>world.add('ml-2',2),/Wait for the final test/);
+ world.store.open(null);finish();assert.deepEqual(await running,{status:'abandoned',saved:false,code:'PROJECT_CHANGED',message:'Another project was opened'});assert.deepEqual([world.store.documents.length,world.store.ledger.entries.length],[0,0]);
+ const gone=await project(),lost=gone.add();gone.session.holdsML=()=>false;await assert.rejects(gone.final(lost),/no longer in memory/);assert.equal(gone.store.ledger.entries.length,0,'The rows are not used up by a model that is gone');
+});
+test('a damaged newest revision does not lock a person out of an older one, and that is reported',async()=>{
+ const world=await project(),run=world.add();await world.save();const older=world.state.saved.revision;await world.final(run);world.storage.damage(world.state.saved.id);
+ const next=await project({storage:world.storage}),answer=await next.open(older,world.state.saved.id);assert.equal(answer.finalTestRecordIncomplete,true);assert.equal(next.store.documents.length,1);
+});
+test('a changed recipe, split, score, record or worksheet is noticed when a project opens',async()=>{
+ const world=await project(),run=world.add();await world.final(run);const saved=await world.deserializeWorkspace((await world.ws('capture',{confirmed:true,configuration:{results:world.store.addTo(base(world))}})).blob);
+ const changes={recipe:({experiment})=>{experiment.config.pipeline.model.settings.alpha=2;},rules:({experiment})=>{experiment.rules.duplicates=null;},'held-back rows':({experiment})=>{const {test,train}=experiment.split;experiment.split.test=train;experiment.split.train=test;},'fold rows':({experiment})=>{experiment.split.folds.reverse();},
+  'used rows':({experiment})=>{const rows=world.usedRows(experiment);rows[0]=rows[0]+500-480;experiment.data.used=world.packRows([...new Set([1,...rows.slice(1)])],500);},score:({experiment})=>{experiment.result.finalTest.scores[0].score.value=.001;},
+  prediction:({experiment})=>{experiment.result.predictions[1].predicted[0]+=1;},'unknown field':({experiment})=>{experiment.model='pickle';},live:document=>{document.policy='live';},source:document=>{document.request.source.version=1;},
+  'dropped record':(_,results)=>{results.ledger.entries=[];},'cut record':(_,results)=>{results.ledger.entries.pop();},'edited record':(_,results)=>{results.ledger.entries[0].reuse='maybe-seen';},'missing record':(_,results)=>{delete results.ledger;},'newer record':({experiment})=>{experiment.schemaVersion=2;}};
+ for(const [name,change] of Object.entries(changes)){
+  const configuration=structuredClone(saved.configuration);change(configuration.results.documents[0],configuration.results);const {blob}=await world.serializeWorkspace({mode:saved.mode,datasetGraph:saved.datasetGraph,configuration,dependencies:saved.dependencies}),fresh=world.createWorkerService({portableImportsEnabled:true});
+  await assert.rejects(fresh('workspacePersistence',{action:'importPortable',confirmed:true,blob}),error=>/^(ML_CONTRACT_|INVALID_)/.test(error.code)||assert.fail(name+': '+error.code+' '+error.message),name);assert.equal(fresh('list').datasets.length,0,name);
+ }
+});
+test('stopped runs are saved too, and a finished score cannot be brought in from outside',async()=>{
+ const world=await project();world.add('ml-1',1,{partial:true});await world.save();await world.open();assert.equal(world.store.documents[0].experiment.result.state,'partial');
+ const other=await project(),run=other.add();await other.final(run);assert.throws(()=>world.store.add({id:'ml-2',title:'Copied',graph:world.GRAPH,experiment:other.store.documents[0].experiment}),/must be run here/);
+});
+test('row sets stay small up to 50,000 rows, and only one way of writing them is accepted',async()=>{
+ const {packRows,unpackRows}=await all(),count=50000,begin=performance.now();let size=0;
+ for(let fold=0;fold<10;fold++){const rows=Uint32Array.from(Array.from({length:count},(_,row)=>row).filter(row=>(row*7919+fold)%10===0)),rest=Uint32Array.from(Array.from({length:count},(_,row)=>row).filter(row=>(row*7919+fold)%10!==0));for(const set of [rows,rest]){const text=packRows(set,count);size+=text.length;assert.deepEqual(unpackRows(text,count),set);}}
+ assert.ok(size<170000,`${size} characters for ten folds`);assert.ok(performance.now()-begin<5000);
+ for(const n of [1,7,8,9,24,25])assert.deepEqual([...unpackRows(packRows([n-1],n),n)],[n-1]);
+ const text=packRows([0,8],9);for(const [bad,n] of [['A'+text.slice(1,-1),9],[text.slice(0,2)+'I=',9],[text,8],[text,17],['****',9],[null,9],[text,0],[text,1.5]])assert.throws(()=>unpackRows(bad,n),{code:'ML_CONTRACT_INVALID'});
+ assert.throws(()=>packRows([9],9),{code:'ML_CONTRACT_INVALID'});
+});
+test('the record stays in time order when a computer clock is behind',async()=>{
+ const world=await project(),run=world.add(),times=['2026-12-31T12:00:00.000Z','2026-12-31T11:00:00.000Z'];const store=world.createExperimentStore({session:world.session,save:async()=>{},now:()=>times.shift()??'2020-01-01T00:00:00.000Z'});
+ store.add({id:'ml-1',title:'One',graph:world.GRAPH,experiment:run.experiment});assert.equal((await store.finalTest('ml-1',{context:run.context,confirmed:'unused',runId:'final-1',limits:{seconds:60,resultBytes:1e6}})).status,'evaluated');assert.deepEqual(store.ledger.entries.map(entry=>entry.at),Array(2).fill('2026-12-31T12:00:00.000Z'));
+});
+test('another account in the same worker starts without the records of the first',async()=>{
+ const lib=await all(),storage=lib.memoryStorage();let owner='admin-a';const dispatch=lib.createWorkerService({persistenceOwner:()=>owner,localStorageFactory:storage.factory,portableImportsEnabled:true}),world=await project({storage,world:{dispatch,storage}}),run=world.add(),before=(await world.ws('capture',{confirmed:true,configuration:{results:world.store.addTo(base(world))}})).blob;
+ await world.final(run);owner='admin-b';const {configuration}=await world.ws('importPortable',{confirmed:true,blob:before});assert.deepEqual(configuration.results.ledger.entries,[]);
+});
+test('wrong counts, foreign predictions, another worksheet and too much data are refused on their own',async()=>{
+ const world=await project(),run=world.add(),[document]=world.store.documents,{readSavedExperiment,ML_RESULTS,emptyLedger}=world,broken=change=>{const copy=structuredClone(document.experiment);change(copy);return ()=>readSavedExperiment(copy);};
+ assert.throws(broken(({data})=>{data.excluded[0].count++;}),/row counts do not add up/);assert.throws(broken(({data})=>{const rows=world.usedRows({data}),extra=Array.from({length:500},(_,row)=>row).find(row=>!rows.includes(row));data.used=world.packRows([...rows,extra],500);data.excluded.find(item=>item.count>1).count--;}),/row counts do not add up/);assert.throws(broken(({data})=>{data.repeats.removed--;}),/repeated rows do not add up/);
+ const held=world.prepared.split.holdout.test[0];assert.throws(broken(({result})=>{result.predictions[0].rows[0]=held;}),/a row that was not predicted/);assert.throws(broken(({result})=>{result.predictions[0].total--;const item=result.predictions[0];for(const key of ['rows','actual','predicted'])item[key].pop();}),/a row that was not predicted/);
+ assert.throws(()=>ML_RESULTS.checkSources({documents:[document],ledger:emptyLedger()},{get:()=>({rowCount:501})}),/another number of rows/);
+ const large=count=>Array.from({length:count},()=>({kind:'ml-experiment',experiment:{result:{state:'selected'},text:'x'.repeat(2**20)}}));ML_RESULTS.readLedger(emptyLedger(),large(11));assert.throws(()=>ML_RESULTS.readLedger(emptyLedger(),large(12)),/need 12\.0 MB, and a project holds 12 MB/);
+ // The record names held-back rows that the split does not hold back. The worker compares both with the worksheet.
+ const outcome=await world.store.finalTest('ml-1',{context:{...run.context,testRows:'a'.repeat(64)},confirmed:'unused',runId:'final-x',limits:{seconds:60,resultBytes:1e6}});
+ assert.deepEqual([outcome.status,outcome.saved,outcome.code],['evaluated',false,'ML_CONTRACT_MISMATCH']);
+});
+test('the rules that were audited for the data also hold for a saved experiment',async()=>{
+ const world=await project();world.add();const [{experiment}]=world.store.documents,{readSavedExperiment,sheet:{id}}=world,change=make=>{const copy=structuredClone(experiment);make(copy);return ()=>readSavedExperiment(copy);};readSavedExperiment(experiment);
+ for(const [key,says] of [[id.strength,/target cannot be used to find repeated rows/],[id.use,/only by predictors, identifiers/]])assert.throws(change(({rules})=>{rules.duplicates.keys=[key];}),says);
+ for(const repeats of [{sets:3,rows:99999,removed:4},{sets:4,rows:7,removed:4},{sets:0,rows:7,removed:4},{sets:200,rows:204,removed:4}])assert.throws(change(({data})=>{data.repeats=repeats;}),/counts of repeated rows do not add up/,JSON.stringify(repeats));
+ // Counted only: up to as many repeats as there are rows, and never a removed one.
+ const report=make=>change(copy=>{copy.rules.duplicates={...copy.rules.duplicates,mode:'report',keep:null};copy.data.excluded=copy.data.excluded.filter(item=>item.reason!=='duplicate');copy.data.excluded.find(item=>item.reason==='filtered').count+=4;copy.data.repeats={sets:3,rows:7,removed:0};make(copy);});
+ report(()=>{})();assert.throws(report(({data})=>{data.repeats.rows=481;}),/do not add up/);assert.throws(report(({data})=>{data.repeats.removed=4;}),/do not add up/);
+ for(const reason of ['missing-time','missing-weight','invalid-weight','censored'])assert.throws(change(({data})=>{data.excluded.find(item=>item.reason==='missing-target').reason=reason;}),/reason that the recipe does not allow/,reason);
+ assert.throws(change(({data})=>{data.filter=null;}),/reason that the recipe does not allow/);
+});
+test('a result goes with its deleted worksheet, the project can still be saved, and the record stays',async()=>{
+ const world=await project(),run=world.add();await world.final(run);const other=await world.ask('register',{input:{name:'Other',source:{kind:'manual'},columns:[{name:'x',type:'number'}],rows:[[1]]}});
+ assert.deepEqual(world.store.worksheets([world.sheet.source.datasetId,other.id]),[]);await world.ask('delete',{id:world.sheet.source.datasetId,version:world.sheet.source.version});
+ await assert.rejects(world.save(),{code:'UNKNOWN_DATASET'},'The reason for this function');assert.deepEqual(world.store.worksheets((await world.ask('list')).datasets.map(item=>item.id)),['Experiment 1']);
+ await world.save();const {configuration}=await world.open();assert.deepEqual([configuration.results.documents.length,events(configuration.results.ledger)],[0,['opened','scored']]);
+});
+test('an older copy that was saved as its own project goes on with the longer record of this visit',async()=>{
+ const world=await project(),run=world.add();await world.save();const first=await world.final(run);assert.equal(first.status,'evaluated');world.store.remove('ml-1');
+ // A copy from after the first test, and then a second test in the original.
+ await world.save();const copy=(await world.ws('capture',{confirmed:true,configuration:{results:world.store.addTo(base(world))}})).blob,second=await project({world,candidates:5});second.store.open({documents:[],ledger:world.store.ledger});second.state.saved=world.state.saved;const next=second.add('ml-2',2);assert.equal((await second.final(next,'same-rows','ml-2')).status,'evaluated');
+ const {workspace}=await world.ws('localCopy',{name:'Copy',requestId:'request-0000000009',blob:copy,confirmed:true}),opened=await world.ws('localRestore',{id:workspace.id,confirmed:true});assert.deepEqual(events(opened.configuration.results.ledger),['opened','scored','opened','scored']);
+ // A project of its own without any record stays without one, even if it has the same worksheet.
+ const plain=await world.ws('localCopy',{name:'Plain',requestId:'request-0000000010',blob:(await world.ws('capture',{confirmed:true,compatible:true,configuration:{}})).blob,confirmed:true});assert.equal((await world.ws('localRestore',{id:plain.workspace.id,confirmed:true})).configuration.results,undefined);
+});
