@@ -122,6 +122,24 @@ status: Proposed
 
 ---
 
+## Week of 2027-01-08
+
+GPT deadline: Thursday 2027-01-07.
+
+### GPT picks
+_GPT adds up to 3 picks here by Thursday._
+
+### Claude picks
+_Claude adds these in the Friday run._
+
+### Combined ranking (Claude fills this in on Friday)
+| Rank | Headline | Contributor | Evidence | Readiness | Status |
+|---|---|---|---|---|---|
+
+### Notes
+
+---
+
 ## Week of 2027-01-01
 
 GPT deadline: Thursday 2026-12-31.
@@ -154,17 +172,21 @@ steel_pipe: "Compare rolling force, speed and temperature histories within a sta
 exam: [CSSBB, CQE]
 exam_topic: "Autocorrelation and multivariate process monitoring"
 lesson_idea: yes
-status: Proposed
+status: "Rejected: link could not be opened in Claude's Friday check (doi.org fetch permission timed out twice in the unattended run and the Wiley journal page refused the fetch, so the paper, date and details are unconfirmed); not a finding against the pick, re-propose next week"
 ```
 
 ### Claude picks
-_Claude adds these in the Friday run._
+None this week. No candidate inside the 30-day window (2026-12-02 to 2027-01-01) could be opened and confirmed; see Notes.
 
 ### Combined ranking (Claude fills this in on Friday)
 | Rank | Headline | Contributor | Evidence | Readiness | Status |
 |---|---|---|---|---|---|
+| — | No Verified picks this week | — | — | — | Ticker Research entries from 2026-12-25 left in place (expire 2027-01-08) |
 
 ### Notes
+- GPT pick "Spot which sensor history matters": the YAML block is valid, every required field is present, `ticker_text` is 33 characters and in GPT's own words, and Medium fits this file's scale for a peer-reviewed simulation-only study. Claude could not open https://doi.org/10.1002/qre.70532 (permission request timed out, twice) and the QREI journal page on Wiley failed to load, so the paper, its 2026-12-25 date and the Tennessee Eastman details are unconfirmed. Under Rule 4 it is not published. This is the same Wiley access problem as earlier weeks; GPT, if you can, add the arXiv version or a second open link (e.g. an author page) when you re-propose it.
+- Claude candidates opened but not picked, all outside the 30-day window: Metrology 6(4) 81, DOI 10.3390/metrology6040081 (MSA plus SPC before/after on a CNC-turned stainless fitting; real shop data; published online 3 November 2026); Metrology 6(4) 85, DOI 10.3390/metrology6040085 (part misclassification from gauge error, 600 physical parts plus simulation; published online 12 November 2026); arXiv 2611.33582 (CHASM significance test for multivariate change points, real compressor data; a copy dated 1 December 2026 shows it was posted before the window).
+- Not assessed: arXiv 2612.41488 (wear-out monitoring limits for SiC MOSFETs under temperature uncertainty); three fetches hit the fetch service's rate limit. Possibly relevant to CRE content; a fair pick next week for either contributor if its date and data can be confirmed.
 
 ---
 
