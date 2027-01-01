@@ -31,14 +31,16 @@ export const CHECKS={
   }
  },
  sealed(value){assert.deepEqual(value,['linear-all','ridge-rare-mean-unscaled','baseline-median'].map(name=>({name,hidden:true,same:true,finalDiffers:true})));},
- scales({found,zeros,smallest,huge,far,held}){
+ scales({found,zeros,smallest,huge,far,close,units,held}){
   assert.deepEqual(Object.keys(found),Object.keys(reference.scaled));assert.equal(held,8);
   for(const [name,value] of Object.entries(found)){for(const key of ['folds','foldPredictions','final','finalPredictions'])assert.ok(value[key]<=reference.tolerance,`${name} ${key}: ${JSON.stringify(value)}`);assert.ok(value.scores.rmse>0&&value.scores.mae>0&&value.scores.r2<.9,name);}
   const near=(actual,expected)=>assert.ok(Math.abs(actual/expected-1)<1e-12,`${actual} is not ${expected}`),small='The model is not perfect, but this score is too small to be written as a number',large='This score is too large to be written as a number';
   assert.deepEqual(zeros.map(item=>item[2]),[null,null,null]);near(zeros[0][1],Math.sqrt(2.5)*1e-200);near(zeros[1][1],1.5e-200);near(zeros[2][1],-9);
   // One error of the smallest number there is, divided among 8 rows, rounds to 0. That is not a perfect model.
   assert.deepEqual(smallest.slice(0,2),[['rmse',null,small],['mae',null,small]]);near(smallest[2][1],-1/7);
-  near(huge[0][1],1.5e308);near(huge[1][1],1.5e308);assert.ok(Math.abs(huge[2][1])<1e-12);near(far[0][1],1);assert.deepEqual(far[2],['r2',null,large]);
+  near(huge[0][1],1.5e308);near(huge[1][1],1.5e308);assert.ok(Math.abs(huge[2][1])<1e-12);near(far[0][1],1);assert.ok(units<=reference.tolerance,String(units));
+  // Two neighbouring numbers. Their average is not a number of its own, and R² is still -1.
+  near(close[0][1],Math.SQRT1_2*2**-52);near(close[1][1],2**-53);near(close[2][1],-1);assert.deepEqual(far[2],['r2',null,large]);
  },
  transfers({out,train,held,workers}){
   assert.equal(workers,1);assert.deepEqual(out.map(item=>item.name),['linear-all','ridge-rare-mean-unscaled','baseline-median']);
@@ -51,6 +53,8 @@ export const CHECKS={
   const none={state:null,trials:null},text=JSON.stringify(value);
   assert.deepEqual(value.sameTarget,{status:'failed',code:'UNSUPPORTED',message:'R² cannot be worked out for fold 3, because all its actual values are the same. Choose another measure, or fewer folds',...none});
   for(const name of ['hugeTarget','hugePredictor'])assert.deepEqual(value[name],{status:'failed',code:'FIT_FAILED',message:'A chosen column holds numbers above 1e100. Such numbers cannot be used for training',...none},text);
+  for(const name of ['tinyRidge','tinyLinear','tinyInOneFold'])assert.deepEqual(value[name],{status:'failed',code:'FIT_FAILED',message:'The values of a number column are less than 1e-140 apart, which is too close to put them on one scale. Use a smaller unit for that column',...none},name);
+  for(const name of ['tinyBaseline','tinyUnscaled','tinyConstant'])assert.deepEqual([value[name].status,value[name].state],['completed','selected'],name);
   assert.deepEqual([value.tooManyColumns.code,value.tooManyColumns.trials],['UNSUPPORTED',null]);assert.match(value.tooManyColumns.message,/^The table has 3200 training rows and \d+ columns after encoding, which is over the limit/);assert.doesNotMatch(text,/1\.2345|e\+?200|e\+?307|Line \d|X52|Traceback|Error/);
   assert.deepEqual([value.next.status,value.next.state],['completed','selected']);assert.deepEqual(value.finalScores,[['rmse','number'],['mae','number'],['r2','All actual values are the same, so R² cannot be worked out']]);
  },

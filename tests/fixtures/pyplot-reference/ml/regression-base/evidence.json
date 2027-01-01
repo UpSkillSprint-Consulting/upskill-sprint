@@ -1,9 +1,9 @@
 {
  "schemaVersion": 1,
  "assets": "f6ac1fb009efe3a5adc35b8ba6c089d7023c958e516a1886d3b17028f0a12a67",
- "code": "184b4cceae708cfd5df9de9bd7db708e2915ab8e6f97230bd4c815182865ede9",
+ "code": "6c4a4e83d5bb4ab65e26ed7ea88c256a00da59e98b29c7eb56d22a11298c2007",
  "commit": null,
- "finishedAt": "2027-01-01T22:08:02.564Z",
+ "finishedAt": "2027-01-01T23:09:22.784Z",
  "results": [
   {
    "engine": "chromium",
@@ -46,7 +46,7 @@
       },
       "ridge-weak-unscaled": {
        "sameSplit": true,
-       "folds": 6.117328865684613e-14,
+       "folds": 6.128431095930864e-14,
        "foldPredictions": 2.729011329972042e-14,
        "final": 2.325904472559515e-12,
        "finalPredictions": 1.9258787421779688e-13,
@@ -97,7 +97,7 @@
        "sameSplit": true,
        "folds": 9.291021283228208e-16,
        "foldPredictions": 6.986929868230008e-16,
-       "final": 1.9984014443252818e-15,
+       "final": 1.7763568394002505e-15,
        "finalPredictions": 7.987622272263571e-16,
        "features": true,
        "warnings": [
@@ -109,7 +109,7 @@
        "sameSplit": true,
        "folds": 5.425655411617246e-16,
        "foldPredictions": 3.705555178320278e-16,
-       "final": 4.440892098500626e-15,
+       "final": 4.6629367034256575e-15,
        "finalPredictions": 3.70008643639434e-16,
        "features": true,
        "warnings": [
@@ -141,6 +141,7 @@
      }
     ],
     "scales": {
+     "units": 1.9558503096448516e-15,
      "found": {
       "linear-tiny": {
        "folds": 6.661338147750939e-16,
@@ -150,7 +151,7 @@
        "scores": {
         "rmse": 5.52422894955149e-200,
         "mae": 4.5384054829352353e-200,
-        "r2": 0.6269857823617065
+        "r2": 0.6269857823617067
        }
       },
       "ridge-tiny": {
@@ -161,18 +162,18 @@
        "scores": {
         "rmse": 5.544601738609443e-200,
         "mae": 4.541136994586276e-200,
-        "r2": 0.6242294328932858
+        "r2": 0.6242294328932859
        }
       },
       "baseline-tiny": {
        "folds": 0,
        "foldPredictions": 0,
-       "final": 0,
+       "final": 4.440892098500626e-16,
        "finalPredictions": 0,
        "scores": {
         "rmse": 1.1799564083368858e-199,
         "mae": 9.730461538461554e-200,
-        "r2": -0.7018213710886771
+        "r2": -0.7018213710886767
        }
       },
       "linear-small": {
@@ -183,7 +184,7 @@
        "scores": {
         "rmse": 5.5242289495514976e-160,
         "mae": 4.538405482935243e-160,
-        "r2": 0.6269857823617053
+        "r2": 0.6269857823617055
        }
       },
       "ridge-small": {
@@ -194,18 +195,18 @@
        "scores": {
         "rmse": 5.544601738609451e-160,
         "mae": 4.5411369945862784e-160,
-        "r2": 0.6242294328932848
+        "r2": 0.6242294328932849
        }
       },
       "baseline-small": {
        "folds": 0,
        "foldPredictions": 0,
-       "final": 2.220446049250313e-16,
+       "final": 4.440892098500626e-16,
        "finalPredictions": 0,
        "scores": {
         "rmse": 1.1799564083368775e-159,
         "mae": 9.730461538461475e-160,
-        "r2": -0.7018213710886532
+        "r2": -0.7018213710886525
        }
       },
       "linear-large": {
@@ -227,18 +228,18 @@
        "scores": {
         "rmse": 5.544601738609442e+97,
         "mae": 4.54113699458627e+97,
-        "r2": 0.6242294328932856
+        "r2": 0.6242294328932857
        }
       },
       "baseline-large": {
        "folds": 0,
        "foldPredictions": 0,
-       "final": 3.3306690738754696e-16,
+       "final": 5.551115123125783e-16,
        "finalPredictions": 0,
        "scores": {
         "rmse": 1.1799564083368834e+98,
         "mae": 9.730461538461539e+97,
-        "r2": -0.7018213710886727
+        "r2": -0.7018213710886725
        }
       }
      },
@@ -308,6 +309,23 @@
        "r2",
        null,
        "This score is too large to be written as a number"
+      ]
+     ],
+     "close": [
+      [
+       "rmse",
+       1.5700924586837752e-16,
+       null
+      ],
+      [
+       "mae",
+       1.1102230246251565e-16,
+       null
+      ],
+      [
+       "r2",
+       -1,
+       null
       ]
      ],
      "held": 8
@@ -468,7 +486,7 @@
        "columns": 28,
        "grewMB": 48,
        "allowedMB": 88,
-       "longestSeconds": 0.16,
+       "longestSeconds": 0.15,
        "allowedSeconds": 1.39
       },
       {
@@ -477,7 +495,7 @@
        "columns": 82,
        "grewMB": 31,
        "allowedMB": 121,
-       "longestSeconds": 0.27,
+       "longestSeconds": 0.24,
        "allowedSeconds": 4.53
       },
       {
@@ -495,7 +513,7 @@
        "columns": 416,
        "grewMB": 0,
        "allowedMB": 125,
-       "longestSeconds": 0.88,
+       "longestSeconds": 0.87,
        "allowedSeconds": 18.81
       },
       {
@@ -504,7 +522,7 @@
        "columns": 884,
        "grewMB": 0,
        "allowedMB": 156,
-       "longestSeconds": 0.47,
+       "longestSeconds": 0.5,
        "allowedSeconds": 38.8
       }
      ],
@@ -532,6 +550,48 @@
       "message": "A chosen column holds numbers above 1e100. Such numbers cannot be used for training",
       "state": null,
       "trials": null
+     },
+     "tinyRidge": {
+      "status": "failed",
+      "code": "FIT_FAILED",
+      "message": "The values of a number column are less than 1e-140 apart, which is too close to put them on one scale. Use a smaller unit for that column",
+      "state": null,
+      "trials": null
+     },
+     "tinyLinear": {
+      "status": "failed",
+      "code": "FIT_FAILED",
+      "message": "The values of a number column are less than 1e-140 apart, which is too close to put them on one scale. Use a smaller unit for that column",
+      "state": null,
+      "trials": null
+     },
+     "tinyInOneFold": {
+      "status": "failed",
+      "code": "FIT_FAILED",
+      "message": "The values of a number column are less than 1e-140 apart, which is too close to put them on one scale. Use a smaller unit for that column",
+      "state": null,
+      "trials": null
+     },
+     "tinyBaseline": {
+      "status": "completed",
+      "code": null,
+      "message": null,
+      "state": "selected",
+      "trials": 1
+     },
+     "tinyUnscaled": {
+      "status": "completed",
+      "code": null,
+      "message": null,
+      "state": "selected",
+      "trials": 1
+     },
+     "tinyConstant": {
+      "status": "completed",
+      "code": null,
+      "message": null,
+      "state": "selected",
+      "trials": 1
      },
      "tooManyColumns": {
       "status": "failed",
@@ -618,7 +678,7 @@
       },
       "ridge-weak-unscaled": {
        "sameSplit": true,
-       "folds": 6.117328865684613e-14,
+       "folds": 6.128431095930864e-14,
        "foldPredictions": 2.729011329972042e-14,
        "final": 2.325904472559515e-12,
        "finalPredictions": 1.9258787421779688e-13,
@@ -669,7 +729,7 @@
        "sameSplit": true,
        "folds": 9.291021283228208e-16,
        "foldPredictions": 6.986929868230008e-16,
-       "final": 1.9984014443252818e-15,
+       "final": 1.7763568394002505e-15,
        "finalPredictions": 7.987622272263571e-16,
        "features": true,
        "warnings": [
@@ -681,7 +741,7 @@
        "sameSplit": true,
        "folds": 5.425655411617246e-16,
        "foldPredictions": 3.705555178320278e-16,
-       "final": 4.440892098500626e-15,
+       "final": 4.6629367034256575e-15,
        "finalPredictions": 3.70008643639434e-16,
        "features": true,
        "warnings": [
@@ -713,6 +773,7 @@
      }
     ],
     "scales": {
+     "units": 1.9558503096448516e-15,
      "found": {
       "linear-tiny": {
        "folds": 6.661338147750939e-16,
@@ -722,7 +783,7 @@
        "scores": {
         "rmse": 5.52422894955149e-200,
         "mae": 4.5384054829352353e-200,
-        "r2": 0.6269857823617065
+        "r2": 0.6269857823617067
        }
       },
       "ridge-tiny": {
@@ -733,18 +794,18 @@
        "scores": {
         "rmse": 5.544601738609443e-200,
         "mae": 4.541136994586276e-200,
-        "r2": 0.6242294328932858
+        "r2": 0.6242294328932859
        }
       },
       "baseline-tiny": {
        "folds": 0,
        "foldPredictions": 0,
-       "final": 0,
+       "final": 4.440892098500626e-16,
        "finalPredictions": 0,
        "scores": {
         "rmse": 1.1799564083368858e-199,
         "mae": 9.730461538461554e-200,
-        "r2": -0.7018213710886771
+        "r2": -0.7018213710886767
        }
       },
       "linear-small": {
@@ -755,7 +816,7 @@
        "scores": {
         "rmse": 5.5242289495514976e-160,
         "mae": 4.538405482935243e-160,
-        "r2": 0.6269857823617053
+        "r2": 0.6269857823617055
        }
       },
       "ridge-small": {
@@ -766,18 +827,18 @@
        "scores": {
         "rmse": 5.544601738609451e-160,
         "mae": 4.5411369945862784e-160,
-        "r2": 0.6242294328932848
+        "r2": 0.6242294328932849
        }
       },
       "baseline-small": {
        "folds": 0,
        "foldPredictions": 0,
-       "final": 2.220446049250313e-16,
+       "final": 4.440892098500626e-16,
        "finalPredictions": 0,
        "scores": {
         "rmse": 1.1799564083368775e-159,
         "mae": 9.730461538461475e-160,
-        "r2": -0.7018213710886532
+        "r2": -0.7018213710886525
        }
       },
       "linear-large": {
@@ -799,18 +860,18 @@
        "scores": {
         "rmse": 5.544601738609442e+97,
         "mae": 4.54113699458627e+97,
-        "r2": 0.6242294328932856
+        "r2": 0.6242294328932857
        }
       },
       "baseline-large": {
        "folds": 0,
        "foldPredictions": 0,
-       "final": 3.3306690738754696e-16,
+       "final": 5.551115123125783e-16,
        "finalPredictions": 0,
        "scores": {
         "rmse": 1.1799564083368834e+98,
         "mae": 9.730461538461539e+97,
-        "r2": -0.7018213710886727
+        "r2": -0.7018213710886725
        }
       }
      },
@@ -880,6 +941,23 @@
        "r2",
        null,
        "This score is too large to be written as a number"
+      ]
+     ],
+     "close": [
+      [
+       "rmse",
+       1.5700924586837752e-16,
+       null
+      ],
+      [
+       "mae",
+       1.1102230246251565e-16,
+       null
+      ],
+      [
+       "r2",
+       -1,
+       null
       ]
      ],
      "held": 8
@@ -1040,7 +1118,7 @@
        "columns": 28,
        "grewMB": 48,
        "allowedMB": 88,
-       "longestSeconds": 0.23,
+       "longestSeconds": 0.22,
        "allowedSeconds": 1.39
       },
       {
@@ -1049,7 +1127,7 @@
        "columns": 82,
        "grewMB": 31,
        "allowedMB": 121,
-       "longestSeconds": 0.35,
+       "longestSeconds": 0.32,
        "allowedSeconds": 4.53
       },
       {
@@ -1058,7 +1136,7 @@
        "columns": 416,
        "grewMB": 0,
        "allowedMB": 125,
-       "longestSeconds": 0.29,
+       "longestSeconds": 0.26,
        "allowedSeconds": 18.81
       },
       {
@@ -1067,7 +1145,7 @@
        "columns": 416,
        "grewMB": 0,
        "allowedMB": 125,
-       "longestSeconds": 1.06,
+       "longestSeconds": 1.1,
        "allowedSeconds": 18.81
       },
       {
@@ -1076,7 +1154,7 @@
        "columns": 884,
        "grewMB": 0,
        "allowedMB": 156,
-       "longestSeconds": 0.54,
+       "longestSeconds": 0.49,
        "allowedSeconds": 38.8
       }
      ],
@@ -1104,6 +1182,48 @@
       "message": "A chosen column holds numbers above 1e100. Such numbers cannot be used for training",
       "state": null,
       "trials": null
+     },
+     "tinyRidge": {
+      "status": "failed",
+      "code": "FIT_FAILED",
+      "message": "The values of a number column are less than 1e-140 apart, which is too close to put them on one scale. Use a smaller unit for that column",
+      "state": null,
+      "trials": null
+     },
+     "tinyLinear": {
+      "status": "failed",
+      "code": "FIT_FAILED",
+      "message": "The values of a number column are less than 1e-140 apart, which is too close to put them on one scale. Use a smaller unit for that column",
+      "state": null,
+      "trials": null
+     },
+     "tinyInOneFold": {
+      "status": "failed",
+      "code": "FIT_FAILED",
+      "message": "The values of a number column are less than 1e-140 apart, which is too close to put them on one scale. Use a smaller unit for that column",
+      "state": null,
+      "trials": null
+     },
+     "tinyBaseline": {
+      "status": "completed",
+      "code": null,
+      "message": null,
+      "state": "selected",
+      "trials": 1
+     },
+     "tinyUnscaled": {
+      "status": "completed",
+      "code": null,
+      "message": null,
+      "state": "selected",
+      "trials": 1
+     },
+     "tinyConstant": {
+      "status": "completed",
+      "code": null,
+      "message": null,
+      "state": "selected",
+      "trials": 1
      },
      "tooManyColumns": {
       "status": "failed",

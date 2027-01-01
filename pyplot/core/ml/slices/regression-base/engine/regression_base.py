@@ -20,6 +20,8 @@ TOO_LARGE = 'This score is too large to be written as a number'
 TOO_SMALL = 'The model is not perfect, but this score is too small to be written as a number'
 # Squares of numbers above about 1e150 are too large for a computer. The library would then drop a column without a word.
 LARGEST = 1e100
+# Scaling squares how far the values of a column are apart. Below about 1e-155 the squares are lost, and the library takes the column for a constant one.
+CLOSEST = 1e-140
 
 
 class TooLarge(Exception):
@@ -84,9 +86,11 @@ def score(name, actual, found):
         return grow(np.abs(error).mean(), power)
     if name == 'rmse':
         return grow(np.sqrt((error ** 2).mean()), power)
+    # Distances from one of the values are exact enough even if all values are nearly the same. An average of the values themselves is not.
     actual, own = shrink(actual)
+    apart, extra = shrink(actual - actual[0])
     with np.errstate(all='ignore'):
-        lost = float(np.ldexp((error ** 2).sum() / ((actual - actual.mean()) ** 2).sum(), 2 * (power - own)))
+        lost = float(np.ldexp((error ** 2).sum() / ((apart - apart.mean()) ** 2).sum(), 2 * (power - own - extra)))
     return [1 - lost, None] if np.isfinite(lost) else [None, TOO_LARGE]
 
 
@@ -112,12 +116,22 @@ class Run:
         lanes = [(lane, Pipeline([(f'step-{index}', make_step(step['method'], step['settings'])) for index, step in enumerate(self.lanes[lane])] or [('same', 'passthrough')]), self.columns[lane])
                  for lane in ('numeric', 'category') if self.columns[lane]]
         steps, x = ColumnTransformer(lanes, sparse_threshold=0), self.x[rows]
+        self.can_scale(x)
         table = steps.fit_transform(x)
         if table.shape[0] * table.shape[1] > self.most:
             raise TooLarge(f'The table has {table.shape[0]} training rows and {table.shape[1]} columns after encoding, which is over the limit of this model')
         numbers = x[:, self.columns['numeric']]
         same = (np.nanmin(numbers, axis=0) == np.nanmax(numbers, axis=0)).sum() if numbers.shape[1] else 0
         return steps, table, {'same': int(same), 'wide': self.model['method'] == 'linear' and table.shape[1] >= table.shape[0]}
+
+    def can_scale(self, x):
+        """Refuses a column that is not constant, but whose values are too close together to be put on one scale."""
+        numbers = x[:, self.columns['numeric']]
+        if not numbers.size or all(step['method'] != 'standardize' for step in self.lanes['numeric']):
+            return
+        apart = np.nanmax(numbers, axis=0) - np.nanmin(numbers, axis=0)
+        if ((apart > 0) & (apart < CLOSEST)).any():
+            raise NotTrained('The values of a number column are less than 1e-140 apart, which is too close to put them on one scale. Use a smaller unit for that column')
 
     def check(self, train):
         """Refuses before any training what would fail later: numbers that are too large, or a table that is. The largest table is the one of all training rows."""

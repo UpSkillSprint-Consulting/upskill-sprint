@@ -76,7 +76,9 @@ const scenarios={
   }
   // Nothing but zeros to learn from, and held-back values of 1e-200 and 2e-200. Every prediction is 0, which is far from perfect.
   const held=given.splits.small.test,ask1=async(value,learned=0)=>{const sheet={...given.sheets.small,rows:given.sheets.small.rows.map((row,index)=>[...row.slice(0,-1),held.includes(index)?value(held.indexOf(index)):learned])},input=await prepare(ask,{...caseOf('baseline-mean'),sheet:'small',predictors:[['width','numeric']],category:[]},await enter(ask,sheet)),tested=await finalTest(session,input,await train(session,input));return tested.event.scores.map(({measure,score})=>[measure,score.value,score.reason]);};
-  const value={found,zeros:await ask1(index=>index%2?2e-200:1e-200),smallest:await ask1(index=>index?0:5e-324),huge:await ask1(index=>index%2?1.5e308:-1.5e308),far:await ask1(index=>index%2?2e-200:1e-200,1),held:held.length};session.dispose();return value;
+  // A predictor in a unit that is 1e130 times as large gives the same answers after scaling.
+  const unit=async factor=>{const sheet={...given.sheets.steel,rows:given.sheets.steel.rows.map(row=>[row[0],row[1]*factor,...row.slice(2)])},out=[];for(const name of ['linear-all','ridge-all']){const input=await prepare(ask,caseOf(name),await enter(ask,sheet)),done=await train(session,input),tested=await finalTest(session,input,done);out.push(...done.outcome.result.trials[0].folds.map(fold=>fold.value),...tested.event.scores.map(({score})=>score.value));}return out;};
+  const value={units:difference(await unit(1),await unit(1e-130)),found,zeros:await ask1(index=>index%2?2e-200:1e-200),smallest:await ask1(index=>index?0:5e-324),huge:await ask1(index=>index%2?1.5e308:-1.5e308),far:await ask1(index=>index%2?2e-200:1e-200,1),close:await ask1(index=>index%2?1+2**-52:1,1),held:held.length};session.dispose();return value;
  },
  /** Everything that crosses into Python, seen from inside the worker. The held-back rows have targets and predictors that no other row has. */
  async transfers(){
@@ -142,6 +144,12 @@ const scenarios={
   await ask1('sameTarget',edit((row,index)=>{if(check.has(index))row[9]=500;return row;}),{...item,measure:'r2'});
   await ask1('hugeTarget',edit((row,index)=>{row[9]=(index%2?1:-1)*1.2345e200;return row;}),item);
   await ask1('hugePredictor',edit((row,index)=>{row[1]=(index%2?1:-1)*1.2345e307;return row;}),{...item,numeric:[item.numeric[0]]});
+  const tiny=factor=>edit(row=>{row[1]*=factor;return row;});
+  await ask1('tinyRidge',tiny(1e-170),item);await ask1('tinyLinear',tiny(1e-170),caseOf('linear-all'));
+  // All training rows together are fine. Without the rows that the third fold checks, the column is too close.
+  await ask1('tinyInOneFold',edit((row,index)=>{if(!check.has(index))row[1]*=1e-170;return row;}),item);
+  // Nothing is scaled here, or the column is constant, so there is nothing to refuse.
+  await ask1('tinyBaseline',tiny(1e-170),caseOf('baseline-mean'));await ask1('tinyUnscaled',tiny(1e-170),{...item,numeric:[item.numeric[0]]});await ask1('tinyConstant',edit(row=>{row[6]=7e-170;return row;}),item);
   await ask1('tooManyColumns',wide(4000,0,3,90),wideCase(0,3,'ridge',{alpha:1}));
   await ask1('next',sheet,item);
   const entered=await enter(ask,edit((row,index)=>{if(given.splits.steel.test.includes(index))row[9]=500;return row;})),input=await prepare(ask,item,entered),tested=await finalTest(session,input,await train(session,input));out.finalScores=tested.event.scores.map(({measure,score})=>[measure,score.value===null?score.reason:typeof score.value]);
