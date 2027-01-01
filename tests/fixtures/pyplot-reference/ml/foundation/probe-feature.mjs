@@ -7,6 +7,9 @@ const manifest=probeManifest(RUNTIME),proof='tests/fixtures/pyplot-reference/ml/
 /** Runs in the browser. There are no Python files yet, so nothing of it may be switched on. */
 export const MODES={browser:{evidence:proof,reason:null},script:{evidence:null,reason:later},notebook:{evidence:null,reason:later}};
 export const BOTH={browser:{evidence:proof,reason:null},script:{evidence:'test only',reason:null},notebook:{evidence:'test only',reason:null}};
+/** The ML04 engine spaces its values evenly, whatever the search is called and whatever the seed is. So nothing proves a random search. */
+const none={evidence:null,reason:'The test model has no random search. ML15 brings and proves one'};
+export const NO_RANDOM={browser:none,script:none,notebook:none};
 const chart=(id,title,group,order,rest={})=>({entry:{id,version:1,title,group,order,recommended:true,tasks:['regression'],models:null,needs:['fold-predictions'],extra:null,...rest},modes:MODES});
 const step=(id,method,settings={},tune={})=>({id,method,methodVersion:1,settings,tune});
 const recipe=(alpha,tune,search)=>({pipeline:{numeric:[step('fill','fill-number',{strategy:'median'}),step('scale','standardize')],category:[step('blank','fill-category',{label:'Missing'}),step('encode','one-hot',{minRows:1,dense:false})],features:[],model:step('model','ridge',{alpha},tune),targetTransform:null},search});
@@ -17,7 +20,7 @@ const agreement=({actual,predicted},name)=>{
 };
 export const PROBE={manifest:{kind:'ml-feature',schemaVersion:1,id:'ridge-probe',version:1,package:'ML04',
  methods:manifest.methods.map(({evidence:_,...method})=>({method,local:null,modes:MODES})),measures:manifest.measures.map(measure=>({measure,modes:MODES})),
- splits:manifest.splits.map(split=>({split,modes:MODES})),searches:['fixed','random','grid'].map(search=>({search,modes:MODES})),
+ splits:manifest.splits.map(split=>({split,modes:MODES})),searches:['fixed','random','grid'].map(search=>({search,modes:search==='random'?NO_RANDOM:MODES})),
  charts:[
   chart('probe-agreement','Actual and predicted (folds)','performance',1),
   chart('probe-final-agreement','Actual and predicted (final test)','performance',2,{needs:['final-test-predictions']}),

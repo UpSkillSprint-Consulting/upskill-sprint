@@ -1,6 +1,6 @@
-# ML06: data, splits, saved results and charts
+# ML06: data, splits, saved results, charts and Python files
 
-Part 1 comes first. [Part 2](#part-2-saved-results) and [Part 3](#part-3-charts-and-results) are below.
+Part 1 comes first. [Part 2](#part-2-saved-results), [Part 3](#part-3-charts-and-results) and [Part 4](#part-4-python-files) are below.
 
 How a worksheet becomes the typed columns and the split that the ML worker takes. ML Studio is switched off, and nothing in PyPlot starts this code.
 
@@ -10,7 +10,7 @@ How a worksheet becomes the typed columns and the split that the ML worker takes
 | `pyplot/core/ml/data/repeats.mjs` | Finds repeated rows by the key columns that a person chose |
 | `pyplot/core/ml/data/worksheet-rows.mjs` | Chooses the usable rows, counts every other row with a reason, and builds the columns |
 | `pyplot/core/ml/splits/split-planner.mjs` | Makes the final test and the folds. The contract then proves the plan |
-| `pyplot/core/ml/integration/data-service.mjs` | The worker operation `mlData`: check, prepare, profile and release |
+| `pyplot/core/ml/integration/data-service.mjs` | The worker operation `mlData`: check, prepare, identify, profile and release |
 | `pyplot/core/ml/integration/worksheet-entry.mjs` | A separate worksheet worker that has the operation. The live one does not |
 
 ## Rules
@@ -40,6 +40,7 @@ How a worksheet becomes the typed columns and the split that the ML worker takes
 - `results.mjs` makes finished runs without a model, a session that scores without one, and project storage in memory, for the Node tests.
 - `make_old_projects.mjs` made `old-projects.json`, with the code from before ML results existed.
 - `probe-feature.mjs` describes the ML04 test model as a feature, with test charts and a preset. `page-entry.mjs` adds it to the real page in one browser check.
+- `python-probe.mjs` adds the Python version of the test model, and makes a saved run from `planned-split.json`.
 - `harness.mjs` is the page for `scripts/pyplot-ml-foundation-browser.mjs`.
 
 ## Part 2: saved results
@@ -101,13 +102,13 @@ The live page does not show ML results and does not carry them when it saves. Pa
 ### Rules
 
 - **One list.** The ML worker gets its capability record from the feature list. A test compares it with the record that ML04 proved.
-- **Three modes.** An item is Browser + Local, Local only or Not qualified. Without proof for both the .py and the .ipynb file it is Not qualified, also when it runs in the browser. The weakest part decides for a whole recipe, and each blocking part is named. The test model is therefore Not qualified until Part 4.
+- **Three modes.** An item is Browser + Local, Local only or Not qualified. Without proof for both the .py and the .ipynb file it is Not qualified, also when it runs in the browser. The weakest part decides for a whole recipe, and each blocking part is named. The test model of Part 3 stays Not qualified. `python-probe.mjs` holds the same model with the proof of Part 4.
 - **A preset is ordinary steps.** Its recipe has the same identity as the same steps chosen by hand. A preset gives a new configuration to look at; it does not change a draft or start a run.
 - **A chart is numbers.** A slice cannot send markup, code or settings for the drawing library. A value that could not be worked out is a gap, named in the table, and never zero.
 - **Held-back rows are not shown before the final test.** What a chart gets does not contain them, nor which rows they are.
 - **The evaluation always stays:** the state, the scores, the rows, the split, both identities and every warning, whatever charts are hidden.
 - **Looks are only looks.** The choice, order and theme are saved beside the experiment. They change no recipe, score, hash or record of final tests, and start nothing.
-- **A chart is drawn here only with proof for the browser.** One that is proved only as Python files is "Local only": it stays in the plan and in the saved choice, says why, and is not drawn. The reason tells the drawing of saved numbers from a calculation of the chart's own. The function that makes a chart cannot be reached around this check, and the check is repeated for the exact result that is drawn.
+- **A chart is drawn here only with proof for the browser.** One that is proved only as Python files is "Local only": it stays in the plan and in the saved choice, says why, and is not drawn. The reason tells the drawing of saved numbers from a calculation of the chart's own. The function that makes a chart cannot be reached around this check, and the check is repeated for the exact result that is drawn, with its task and model (`ML06-P3-04`).
 - **A chart cannot change what it gets.** Each result gives one copy that is frozen all the way down, shared by its charts.
 - **A chart that needs its own calculation is never made by choosing it.** It is listed with its cost. The slice that owns it adds the button.
 - **Themes are PyPlot's own:** the whole theme list and the person's saved themes, for all charts or one. A saved theme is stored whole, so it survives its deletion. Guide lines keep the text colour and a dashed line.
@@ -116,5 +117,59 @@ The live page does not show ML results and does not carry them when it saves. Pa
 
 - The charts here belong to the test model. The product has none until ML09 adds them, so an ML result would show its evaluation and say that there are no charts.
 - Charts can hold points, lines and bars. Heatmaps, such as a confusion matrix, need a second version of the chart record; the slice that needs one asks for it.
-- Pictures, tables and Python files cannot be downloaded from an ML result yet. Part 4 makes the Python files, and ML09 adds the downloads.
+- Pictures and tables cannot be downloaded from an ML result yet. Part 4 makes the Python files, and ML09 adds the buttons.
 - An ML result cannot be duplicated, and there is no "Edit analysis": the builder is ML05.
+
+## Part 4: Python files
+
+| File | What it does |
+|---|---|
+| `pyplot/core/ml/integration/python-export.mjs` | Checks what can be written, describes it as plain data, and writes the files |
+| `pyplot/core/ml/integration/python-source.mjs` | The Python that every export shares. Fixed text |
+| `pyplot/core/ml/integration/python-code.mjs` | Writes values and library calls as Python |
+| `pyplot/core/ml/data/source-identity.mjs` | One hash over everything in the worksheet that decides an analysis. The worksheet worker makes it (`mlData`, identify) |
+| `pyplot/core/ml/integration/zip-files.mjs` | One ZIP of the same files |
+| `scripts/pyplot-ml-foundation-python.mjs` | Runs the exported files for real, offline, and compares every number |
+
+An export has `analysis.py`, `analysis.ipynb`, `requirements.txt`, `requirements-notebook.txt` and `README.md`. The script and the notebook are made from the same sections.
+
+### Three kinds
+
+| | When | What it does |
+|---|---|---|
+| Exact replay | A finished or stopped run, its worksheet, and the person agrees that the files say which rows were used | Checks that the file is the same data, chooses the rows again, repeats the recorded combinations, and compares each score |
+| Template | Any run | Trains again on the data that it is given, with a new split. It carries no old score |
+| Planned | A draft that was never trained | The same as a template. No run, model or worker is needed |
+
+### Rules
+
+- **Making the files trains and scores nothing.** It only writes text, and works without the ML worker.
+- **The whole recipe or nothing.** A step, measure, search or column without proof or without Python stops the export, by name. A chart that cannot go in is named in the README with its reason.
+- **The final test stays closed.** `RUN_FINAL_TEST` is False in every file. A replay can only repeat a final test that PyPlot has already done. PyPlot's record does not change.
+- **No data in the files:** no cell, row label or prediction. They hold column names and the worksheet settings of those columns. Only an agreed replay holds which rows were used, hidden and held back, by their place, and the recorded scores.
+- **The same data means every row and every column that mattered** (`ML06-P4-01`): target, predictors, group, time, repeat keys and the filter's columns, also in hidden and left-out rows, and the order of the rows. The worksheet worker says what they were; without that, or with a filter column that the file cannot read, there is no exact replay but still a template. Python then chooses the rows again and must get the recorded rows, counts and repeats. One more hash ties the row lists and the split together.
+- **The columns of a filter must hold the same cells, written in the same way** (`ML06-P4-07`). A filter compares what is stored and not what it means: for it, "NA" is not "N/A", also if both mean that a value is missing. So these columns go into the hash a second time, by what is stored and its kind. Equal cells and the same filter always show the same rows, so the file needs to name only the column, and not what the filter looks for. Blank and empty text are one choice, as in the filter. If a file cannot show what is stored, such as the text "5" beside the number 5, there is no exact replay but still a template.
+- **Every step asks for the ones before it** (`ML06-P4-08`). A notebook keeps what earlier runs made. So a step starts only if all before it have finished in the same run, with the same settings and the same file, byte by byte. Otherwise it stops. A step that starts first throws away what it and all later steps made, and the saved results. A cell that Python cannot read, such as one with a missing quote, never starts, so Jupyter is asked to tell about it: it ends the run as well, whichever cell it is (`ML06-P4-09`). Running only later cells again still works while nothing has changed. The script has the same checks, because both files are made from the same sections.
+- **Scores are compared before the final test** (`ML06-P4-02`): every fold score, every average, the number of combinations and the chosen one. If one differs, the held-back rows are not scored and nothing is saved. A run first removes the results of the run before it. The last line says whether the recorded final test was repeated, was not run, or never existed. The same holds if somebody runs the cells of the notebook one by one.
+- **Each chart gets its own copy of the numbers** (`ML06-P4-03`), made after everything is fixed. What a chart does to it reaches neither the results nor another chart.
+- **Each chart has its own function and files** (`ML06-P4-04`), also if two IDs differ only in a dash.
+- **Date cells of Excel are read as at import** (`ML06-P4-05`), in the time zone of the column, and so is text without a time zone. What the import refuses stops the file, with the line: a time that the clocks skip or repeat, a time in a column of dates, a time of day, a duration, a plain number, or a date in a column of numbers or text.
+- **No random search** (`ML06-P4-06`). The ML04 test model spaces its values evenly whatever the seed is, so nothing proves one. Python is listed for each way of searching, and one without it stops the export. ML15 owns random search.
+- **Names are data.** Every name is written as one Python string, and never into a comment, the guide or a file name. Steps can use only scikit-learn, NumPy and SciPy.
+- **Cells, rows, repeats and splits follow PyPlot.** The same file, settings and seed give the same split. The check compares thousands of cells and every way of splitting for amounts.
+- **Nothing is guessed.** Other data, a missing column, a missing package or other versions stop the file with a plain message.
+- **Access is checked before and after the files are made,** for the same account.
+
+### Limits
+
+- Amounts only. Classes, row weights, a changed target, and columns with a time of day or a duration are refused by name.
+- The Python versions of the steps, measures and charts belong to the test model. ML08 and ML09 bring the real ones, and the download button. Nothing in the product can be exported until then.
+- Half of a detection limit is used as its name says. No engine in PyPlot does this yet, so ML08 must compare it.
+- PyPlot cannot save a whole worksheet as a file yet. A worksheet that was changed after its import needs that, or the changes made by hand in the original file. An exact replay refuses a file that is not the same.
+- An exact replay is strict about the columns of a filter. An Excel file with the number 5 where PyPlot holds the text "5", or a cell "NA" that became empty at import, is refused, although the import would make the same of it.
+- The steps notice changed settings, a changed file and cells out of order. They do not notice somebody who changes the numbers in memory by hand between two cells. In a replay, the comparison of the scores still does.
+- Results of another export in the same folder, with other charts, are not removed. `results.json` names the charts that belong to it.
+- Days before 1 March 1900 in a workbook that counts from 1900 are refused, because Excel counts them differently. Write them as text.
+- A date and time without a time zone that was typed into a worksheet by hand is not valid in PyPlot, but it is read at import and here. An exact replay of such a worksheet refuses the file.
+- The hash of the data cannot be turned back into values. But somebody who has all other values could try out a missing one, as with any such hash, so the agreement to share covers it.
+- Tested with Python 3.14 on Linux. The packages are also published for Windows and macOS; that is not tested here.

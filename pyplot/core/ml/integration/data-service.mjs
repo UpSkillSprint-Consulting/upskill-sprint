@@ -1,19 +1,22 @@
 // The ML Studio operation of the worksheet worker. It looks at the rows, prepares one run, and lets the Data Profiler see training rows only.
-// Actions: check (counts before a split exists), prepare (typed columns and a proven split), profile, and release.
+// Actions: check (counts before a split exists), prepare (typed columns and a proven split), identify (hashes for an exact replay), profile, release.
 import {executionCheckpoint} from '../../analysis-data-projection.mjs';
 import {datasetReader} from '../../dataset.mjs';
 import {checkFields} from '../../validation-policy.mjs';
 import {fingerprint} from '../contracts/base.mjs';
 import {configHash,readMLConfig} from '../contracts/config.mjs';
 import {splitFingerprint} from '../contracts/split-plan.mjs';
-import {CELL,matchProjection,matchRowRules,readMLRowRules} from '../contracts/projection.mjs';
+import {packRows} from '../persistence/row-bits.mjs';
+import {rowIdsHash} from '../persistence/saved-experiment.mjs';
+import {identityColumns,readFilterColumns,sourceDigest} from '../data/source-identity.mjs';
+import {CELL,projectionFingerprint,matchProjection,matchRowRules,readMLRowRules} from '../contracts/projection.mjs';
 import {refuseData} from '../data/cells.mjs';
 import {chooseRows,projectRows,REASONS} from '../data/worksheet-rows.mjs';
 import {planSplit} from '../splits/split-planner.mjs';
 
 /** Prepared runs that are remembered, so that their training rows can be profiled: one for each worksheet. The oldest is forgotten first. */
 export const MAX_PREPARED=3;
-const ACTIONS={check:['action','config','rules'],prepare:['action','config','rules','confirm'],profile:['action','handle','request'],release:['action','handle']};
+const ACTIONS={check:['action','config','rules'],prepare:['action','config','rules','confirm'],identify:['action','config','rules'],profile:['action','handle','request'],release:['action','handle']};
 const NO_RULES={kind:'ml-row-rules',schemaVersion:1,duplicates:null},EXAMPLES=5;
 /** Names the exact rows that would be removed, so that a "yes" given for one set of rows cannot be used for another. */
 const confirmation=(config,rules,{removed})=>fingerprint({contract:'ml-remove-repeats',source:config.source,rules},[removed]);
@@ -90,6 +93,17 @@ export function createMLDataService({registry,analysisData}){
      for(const index of train)if(flags[index]===CELL.missing)counts.missing++;else if(flags[index]===CELL.invalid)counts.invalid++;else if(flags[index]!==CELL.value)counts.limits++;
      return {columnId,...counts};
     })}};
+  },
+  /**
+   * Who this data is, for an exact replay in Python: hashes, counts and the places of the rows, and no value. It reads the exact worksheet version,
+   * chooses the rows again by the same code, and opens no split.
+   */
+  async identify(args,signal,onProgress){
+   const {dataset,reader,config,rules,chosen,checkpoint}=await look(args,signal,onProgress),projection=matchProjection(await projectRows({dataset,reader,config,rules,chosen,checkpoint}),config);
+   const columns=identityColumns(config,rules,dataset.rowFilter),filterColumns=await readFilterColumns({dataset,reader,checkpoint}),digest=await sourceDigest({dataset,reader,columnIds:columns,filterColumns,checkpoint}),at=test=>packRows(Array.from(chosen.reasons.keys()).filter(row=>test(chosen.reasons[row])),dataset.rowCount);
+   registry.get(dataset.id,dataset.version);
+   return {kind:'ml-source-identity',schemaVersion:1,source:{...config.source},config:configHash(config),rules:fingerprint(rules),projection:projectionFingerprint(projection),rowIds:rowIdsHash(projection.source,projection.rowIds),filter:projection.filter,
+    rowCount:dataset.rowCount,used:at(reason=>!reason),hidden:at(reason=>reason===1),excluded:projection.excluded,repeats:projection.repeats,columns,filterColumns,digest};
   },
   /** Hands a Data Profiler request to PyPlot's own provider, for the training rows and nothing else. Its answer is read page by page as usual. */
   async profile({handle,request},signal,onProgress){
