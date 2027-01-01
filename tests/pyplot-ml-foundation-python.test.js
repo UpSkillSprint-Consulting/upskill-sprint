@@ -1,0 +1,108 @@
+const {test}=require('node:test'),assert=require('node:assert/strict'),{readFile}=require('node:fs/promises'),{join}=require('node:path');
+const root=join(__dirname,'..'),load=path=>import('../'+path),CORE='pyplot/core/',FOLDER='tests/fixtures/pyplot-reference/ml/foundation/',json=async path=>JSON.parse(await readFile(join(root,path),'utf8'));
+let parts;
+const all=()=>parts??=(async()=>{
+ const names=['worker-service','zip-container','page-colors','theme-catalog','ml/integration/data-service','ml/integration/features','ml/integration/feature-list','ml/integration/charts','ml/integration/python-export','ml/integration/python-code','ml/integration/zip-files','ml/contracts/config','ml/runtime/asset-list','ml/persistence/saved-experiment'];
+ const lib=Object.assign({},...await Promise.all(names.map(name=>load(CORE+name+'.mjs'))),{PYTHON_SOURCE:await load(CORE+'ml/integration/python-source.mjs')},await load(FOLDER+'worksheet.mjs'),await load(FOLDER+'results.mjs'),await load(FOLDER+'probe-feature.mjs'),await load(FOLDER+'python-probe.mjs'));
+ const fixture=lib.fixture=await json('tests/fixtures/pyplot-reference/ml/runtime/ridge-probe.json');lib.planned=await json(FOLDER+'planned-split.json');lib.addWorkerOperation('mlData',lib.createMLDataService);
+ const dispatch=lib.createWorkerService(),ask=lib.ask=async(...args)=>dispatch(...args),sheet=lib.sheet=await lib.enterWorksheet(ask,lib.buildWorksheet(fixture).input),config=lib.configFor(fixture,sheet),rules=lib.rules=lib.rulesFor(sheet.id),{confirm}=await ask('mlData',{action:'check',config,rules});
+ lib.prepared={config,...await ask('mlData',{action:'prepare',config,rules,confirm})};const {columns,validationPolicy}=await ask('metadata',sheet.source);
+ lib.base={features:lib.createFeatures([lib.PROBE_LOCAL]),runtime:lib.RUNTIME,columns,validationPolicy,graph:lib.GRAPH};lib.evaluated=await lib.referenceRun(lib.prepared,lib.planned);
+ lib.draft={...lib.base,config,rules,filtered:true};lib.replay={...lib.base,mode:'replay',experiment:lib.evaluated,projection:lib.prepared.projection,shareRows:true};
+ lib.fileOf=(made,name)=>made.files.find(file=>file.name===name).text;return lib;
+})();
+const clone=value=>structuredClone(value);
+
+test('ML06-P3-04: a chart state of one model or task cannot draw a result of another',async()=>{
+ const {createFeatures,PROBE,chartStates,drawChart,evaluated}=await all(),built=[],manifest=clone(PROBE.manifest),names=['probe-alpha','probe-classes'];
+ manifest.charts=manifest.charts.filter(item=>names.includes(item.entry.id));const make=id=>()=>{built.push(id);return {kind:'ml-chart',schemaVersion:1,x:{title:'x',type:'number'},y:{title:'y',type:'number'},series:[{name:'s',type:'points',role:'data',x:[1],y:[1]}],notes:[]};};
+ const features=createFeatures([{manifest,charts:Object.fromEntries(names.map(id=>[id,make(id)]))}]),{config,result}=evaluated,model=method=>({...config,pipeline:{...config.pipeline,model:{...config.pipeline.model,method}}}),classes={...config,task:'classification'};
+ const [ridge]=chartStates(features.charts,{config,result}),[,wrong]=[0,chartStates(features.charts,{config:classes,result}).find(item=>item.id==='probe-classes')];assert.deepEqual([ridge.id,ridge.status,wrong.status],['probe-alpha','available','available']);
+ // Made for a ridge model, used for a forest. Made for classes, used for an amount, and the other way round.
+ assert.deepEqual(drawChart(ridge,{config:model('forest'),result}),{chart:null,reason:'This chart is not for this kind of model'});
+ assert.deepEqual(drawChart(wrong,{config,result}),{chart:null,reason:'This chart is not for this kind of target'});assert.deepEqual(drawChart(ridge,{config:classes,result}),{chart:null,reason:'This chart is not for this kind of target'});
+ assert.deepEqual(built,[]);assert.ok(drawChart(ridge,{config,result}).chart);assert.ok(drawChart(wrong,{config:classes,result}).chart);assert.deepEqual(built,names);
+});
+test('a draft without any run, model or worker gives both files, made from the same sections',async()=>{
+ const {exportPython,draft,fileOf,ENVIRONMENT}=await all(),made=exportPython(draft);
+ assert.deepEqual([made.mode,made.label,made.files.map(file=>file.name)],['template','Planned Analysis (untrained template)',['analysis.py','analysis.ipynb','requirements.txt','requirements-notebook.txt','README.md']]);
+ const script=fileOf(made,'analysis.py'),book=JSON.parse(fileOf(made,'analysis.ipynb')),code=book.cells.filter(cell=>cell.cell_type==='code');
+ assert.deepEqual([book.nbformat,book.nbformat_minor,new Set(book.cells.map(cell=>cell.id)).size],[4,5,book.cells.length]);for(const cell of code){assert.deepEqual([cell.outputs,cell.execution_count],[[],null]);assert.ok(script.includes(cell.source.join('').trimEnd()),'The notebook has the code of the script');}
+ assert.equal(code.length,10);assert.match(script,/^RUN_FINAL_TEST = False$/m);assert.match(script,/"rows": None/);assert.match(script,/"recorded": None/);assert.doesNotMatch(script,/TODO|import pyplot|upskillsprint|https?:/i);
+ assert.deepEqual(exportPython(draft).files,made.files);assert.equal(fileOf(made,'requirements.txt'),Object.entries(ENVIRONMENT.packages).map(item=>item.join('==')+'\n').join(''));
+});
+test('the files use the package versions of the browser',async()=>{const {ENVIRONMENT,RUNTIME}=await all();for(const name of ['numpy','scipy','scikit-learn','joblib','threadpoolctl'])assert.equal(ENVIRONMENT.packages[name],RUNTIME.packages[name],name);assert.ok(RUNTIME.packages.python.startsWith(ENVIRONMENT.python+'.'));});
+test('no file holds a value, a label or a prediction, and only an agreed replay says which rows were held back',async()=>{
+ const {exportPython,draft,replay,base,evaluated,prepared,fixture,planned,PROBE_LOCAL}=await all(),secrets=[...fixture.columns.strength.filter(Boolean).filter(value=>!Number.isInteger(value)).slice(0,60).map(String),...fixture.columns.heat.slice(0,40),...planned.foldPredictions.slice(0,40).map(value=>String(value).slice(0,9)),...planned.finalTest.predicted.slice(0,40).map(value=>String(value).slice(0,9)),...prepared.projection.rowIds.slice(0,40),'Line 1','Line 4','S17'];
+ const template=exportPython({...base,experiment:evaluated}),again=exportPython(replay);assert.ok(PROBE_LOCAL&&secrets.length>200);
+ for(const made of [exportPython(draft),template,again])for(const {name,text} of made.files)for(const secret of secrets)assert.ok(!new RegExp(`(?<![\\w.])${secret.replace(/[.\-]/g,'\\$&')}(?![\\w])`).test(text),`${name}: ${secret}`);
+ const {holdout}=prepared.split;for(const {text} of template.files){assert.ok(!text.includes(evaluated.split.test));assert.ok(!text.includes(evaluated.data.used));}assert.ok(again.files[0].text.includes(evaluated.split.test)&&holdout.test.length);
+ // A template carries no score of the old run, and says what it is.
+ assert.equal(template.label,'Reusable Analysis Template');assert.ok(!template.files[0].text.includes(String(planned.finalTest.rmse)));
+ for(const shareRows of [false,undefined,'yes'])assert.throws(()=>exportPython({...replay,shareRows}),/Agree to that first/);
+});
+test('an exact replay is refused when the run, the data or the versions are not those of the original',async()=>{
+ const {exportPython,replay,prepared,ask,evaluated,base}=await all();
+ assert.throws(()=>exportPython({...replay,experiment:undefined,config:prepared.config}),/Only a finished or stopped run/);assert.throws(()=>exportPython({...replay,projection:null}),/needs the worksheet of the original analysis/);
+ const other=await ask('mlData',{action:'prepare',config:prepared.config});assert.throws(()=>exportPython({...replay,projection:other.projection}),/not the data of the original analysis/);
+ const swapped=clone(evaluated);swapped.data.repeats.sets++;assert.throws(()=>exportPython({...base,mode:'template',experiment:swapped}));
+ const config=clone(prepared.config);config.split.seed++;assert.throws(()=>exportPython({...replay,config}),/another configuration/);
+});
+test('a part without proof or without Python stops the whole export, by name, and nothing is left out',async()=>{
+ const {exportPython,draft,createFeatures,PROBE,PROBE_LOCAL,PYTHON,withModes,LOCAL_MODES,pythonProblems,FEATURES,readMLConfig}=await all(),use=part=>({...draft,features:createFeatures([part])});
+ assert.throws(()=>exportPython(use(PROBE)),/ridge\. ML06 Part 4 makes and proves the Python files/);assert.throws(()=>exportPython({...draft,features:FEATURES}),/cannot be written as Python/);
+ const less={...PYTHON,steps:{...PYTHON.steps}};delete less.steps.standardize;assert.throws(()=>exportPython(use({...PROBE_LOCAL,python:less})),/This step has no Python version: standardize/);
+ assert.throws(()=>exportPython(use(withModes(LOCAL_MODES,copy=>{copy.methods[1].modes.notebook={evidence:null,reason:'Not run as a notebook'};}))),/standardize\. Not run as a notebook/);
+ const change=edit=>{const config=clone(draft.config);edit(config);return pythonProblems({...draft,rows:500,config}).map(item=>item.message).join();},time=draft.columns.find(column=>column.name==='carbon').id;
+ assert.match(change(config=>{config.roles.weight=time;}),/Row weights/);assert.match(change(config=>{config.pipeline.targetTransform={id:'t',method:'log',methodVersion:1,settings:{},tune:{}};}),/changed target/);assert.match(change(config=>{config.task='classification';}),/classes are not ready/);
+ const columns=draft.columns.map(column=>column.name==='heat'?{...column,type:'duration'}:column);assert.throws(()=>exportPython({...draft,columns}),/type "duration" cannot be read/);assert.throws(()=>exportPython({...draft,columns:columns.slice(1)}),/no longer in the worksheet/);
+ const tuned=clone(draft.config);tuned.pipeline.category[1].tune={minRows:[1,5]};assert.throws(()=>exportPython({...draft,config:readMLConfig(tuned)}));
+});
+test('chosen charts go in with their order and look, and the others are named with a reason',async()=>{
+ const {describePython,draft,exportPython,fileOf,createFeatures,PROBE_LOCAL,MODES,listThemes}=await all(),view={kind:'ml-chart-view',schemaVersion:1,choice:'custom',charts:['probe-residuals','probe-learning','probe-gone','probe-alpha','probe-agreement'],appearance:{presetId:'projector-dark'},panels:{'probe-alpha':{title:'Mine',xScale:'log'}}};
+ const manifest=clone(PROBE_LOCAL.manifest);manifest.charts.find(item=>item.entry.id==='probe-agreement').modes=clone(MODES);const features=createFeatures([{...PROBE_LOCAL,manifest}]),{description,left}=describePython({...draft,features,view});
+ assert.deepEqual(description.charts.map(item=>item.id),['probe-residuals','probe-alpha']);assert.deepEqual(left.map(item=>item.id),['probe-learning','probe-gone','probe-agreement']);assert.match(left[2].reason,/Not proved as a Python file: ML06 Part 4/);
+ const dark=listThemes().find(theme=>theme.id==='projector-dark');assert.equal(description.charts[0].look.layout.paper_bgcolor,dark.colors.paper);assert.deepEqual(description.charts[1].look.panel,{title:'Mine',xScale:'log'});
+ const made=exportPython({...draft,features,view});assert.match(fileOf(made,'README.md'),/probe-learning: It has no Python version yet/);assert.ok(fileOf(made,'analysis.py').indexOf('def chart_probe_residuals')<fileOf(made,'analysis.py').indexOf('def chart_probe_alpha'));
+ // A chart that is only proved as Python belongs in the file too.
+ const local=clone(PROBE_LOCAL.manifest);local.charts.find(item=>item.entry.id==='probe-alpha').modes.browser={evidence:null,reason:'x'};assert.ok(describePython({...draft,view,features:createFeatures([{...PROBE_LOCAL,manifest:local}])}).description.charts.some(item=>item.id==='probe-alpha'));
+});
+test('a dark page does not change the files',async()=>{
+ const {exportPython,draft,GRAPH,watchPageColors,DEFAULT_THEME_ID}=await all(),{JSDOM}=require('jsdom'),graph={...GRAPH,presetId:DEFAULT_THEME_ID,overrides:{}},light=exportPython({...draft,graph}).files[0].text,{window}=new JSDOM('<html data-theme="dark"></html>'),stop=watchPageColors(window.document,()=>{});
+ assert.equal(exportPython({...draft,graph}).files[0].text,light);stop();window.document.documentElement.dataset.theme='light';watchPageColors(window.document,()=>{})();window.close();
+});
+test('names from a worksheet stay names: in one Python string, and never in a comment, a guide or a file name',async()=>{
+ const {exportPython,draft,literal,fileOf}=await all(),evil='"""\n\\"); import os  # \u2028{x}\u0085\u0000\'é😀',columns=draft.columns.map(column=>column.name==='carbon'?{...column,name:evil}:column),made=exportPython({...draft,columns}),script=fileOf(made,'analysis.py');
+ assert.equal(script.split(literal(evil)).length,2);assert.ok(!script.includes('\nimport os')&&!script.includes('\n\\");')&&!script.includes('\u2028')&&!script.includes('\u0085'));assert.ok(!fileOf(made,'README.md').includes('import os'));assert.equal(script.split('\n').length,exportPython(draft).files[0].text.split('\n').length);
+ // The header text is what Python will compare with, character by character.
+ assert.equal(JSON.parse(literal(evil)),evil);const twice=draft.columns.map(column=>['carbon','finish'].includes(column.name)?{...column,name:'same'}:column);assert.match(fileOf(exportPython({...draft,columns:twice}),'analysis.py'),/"same_header": 2,\s+"occurrence": 1/);
+});
+test('steps may use only approved libraries, and a chart only its own numbers',async()=>{
+ const {call,use,setting,expression,chartBody,literal,createFeatures,PROBE_LOCAL,PYTHON}=await all(),imports=new Map();
+ assert.equal(expression(call('sklearn.linear_model','Ridge',{alpha:setting('model','alpha'),parts:[1,null,true,'a"b']}),imports),'Ridge(alpha=settings["model"]["alpha"], parts=[1, None, True, "a\\"b"])');assert.deepEqual([...imports],[['Ridge','sklearn.linear_model']]);
+ for(const bad of [call('os','system'),call('sklearn.x;import os','A'),call('builtins','eval'),call('sklearn','A(1)'),call('sklearn','lambda'),call('sklearn','A',{'x=1,y':2}),use('subprocess','run'),call('sklearn.__init__','A')])assert.throws(()=>expression(bad,new Map()),/not allowed/);assert.throws(()=>expression(call('scipy','Ridge'),imports),/different "Ridge"/);
+ assert.match(chartBody('x = 1\nreturn chart(x)'),/^ {4}x = 1\n {4}return chart\(x\)$/);for(const bad of ['import os\nreturn chart()','return 1','return chart(open("x"))','return chart(TARGET)','return chart(().__class__)',' return chart()','return chart("é")',7])assert.throws(()=>chartBody(bad));
+ for(const bad of [NaN,Infinity,undefined,()=>1,new Map()])assert.throws(()=>literal(bad));assert.equal(literal(-0),'-0.0');assert.equal(literal({a:[1,{b:null}]}),'{"a": [1, {"b": None}]}');
+ assert.throws(()=>createFeatures([{...PROBE_LOCAL,python:{...PYTHON,steps:{forest:()=>{}}}}]),/does not list: forest/);assert.throws(()=>createFeatures([{...PROBE_LOCAL,python:{other:{x:1}}}]),/does not list/);
+});
+test('the ZIP holds the same files, in one folder, with names that are safe to unpack',async()=>{
+ const {exportPython,draft,zipFiles,inspectZip,readZipEntry}=await all(),made=exportPython(draft),archive=await inspectZip(new Blob([made.zip]),{maxSourceBytes:5e6,maxExpandedBytes:5e6,maxEntries:20,maxEntryRatio:100}),entries=[...(archive.entries.values?.()??archive.entries)];
+ assert.deepEqual(entries.map(entry=>entry.name),made.files.map(file=>'pyplot-ml-analysis/'+file.name));assert.ok(readZipEntry);assert.deepEqual(exportPython(draft).zip,made.zip);
+ const {writeFile,mkdtemp,rm}=require('node:fs/promises'),folder=await mkdtemp(join(require('node:os').tmpdir(),'zip-')),path=join(folder,'a.zip');await writeFile(path,made.zip);
+ const listed=require('node:child_process').spawnSync('python3',['-c','import sys,zipfile,json\nz=zipfile.ZipFile(sys.argv[1]);assert z.testzip() is None;print(json.dumps({n:z.read(n).decode() for n in z.namelist()}))',path],{encoding:'utf8',maxBuffer:1e7});await rm(folder,{recursive:true});
+ if(!listed.error)assert.deepEqual(Object.values(JSON.parse(listed.stdout)),made.files.map(file=>file.text));
+ for(const name of ['../x','a/b','/x','..','.x','x\\y','','a..b'])assert.throws(()=>zipFiles([{name,text:''}],'folder'),/not allowed/);assert.throws(()=>zipFiles([{name:'a',text:''},{name:'a',text:''}],'f'),/share a name/);
+});
+test('a download checks access before and after, and for the same account',async()=>{
+ const {createPythonDownload,draft,features:_,base,RUNTIME}=await all();let owner='a',permitted=true,asked=0;const make=authorize=>createPythonDownload({features:base.features,runtime:RUNTIME,getOwner:()=>owner,authorize}),ok=make(async()=>{asked++;return ()=>permitted;});
+ assert.equal((await ok(draft)).mode,'template');assert.equal(asked,1);permitted=false;await assert.rejects(ok(draft),/no longer have access/);permitted=true;
+ await assert.rejects(make(async()=>{owner='b';return ()=>true;})(draft),/no longer have access/);owner=null;await assert.rejects(ok(draft),/no longer have access/);assert.equal(asked,2);owner='a';let calls=0;await assert.rejects(make(async()=>()=>++calls<2)(draft),/no longer have access/);
+});
+test('an export leaves the saved run as it was and asks nothing of a model or a worker',async()=>{
+ const {exportPython,replay,evaluated,base}=await all(),before=JSON.stringify(evaluated);exportPython(replay);exportPython({...base,experiment:evaluated});assert.equal(JSON.stringify(evaluated),before);
+ for(const name of ['python-export','python-code','python-source','zip-files']){const text=await readFile(join(root,CORE,'ml/integration',name+'.mjs'),'utf8');assert.doesNotMatch(text,/runML|finalTestML|new Worker|postMessage|fetch\(|XMLHttpRequest|createObjectURL/,name);}
+});
+test('the shared Python is fixed text that neither reaches the network nor runs other programs',async()=>{
+ const {PYTHON_SOURCE}=await all();for(const [name,text] of Object.entries(PYTHON_SOURCE)){assert.doesNotMatch(text,/\b(?:eval|exec|__import__|subprocess|socket|urllib|requests|pickle|joblib|os\.)\b|\$\{|[^\n\x20-\x7e]/,name);}
+ assert.ok(Object.values(PYTHON_SOURCE).join('').includes('if not RUN_FINAL_TEST:'));
+});

@@ -9,6 +9,8 @@ import {addChartPicker} from './chart-picker.mjs';
 import {addChart} from './chart-plot.mjs';
 import {chartStates,chosenCharts,drawChart} from './charts.mjs';
 import {builder,shown} from './dom.mjs';
+import {createPythonDownload} from './python-export.mjs';
+import {RUNTIME} from '../runtime/asset-list.mjs';
 
 const count=(value,one,many=one+'s')=>`${value.toLocaleString('en')} ${value===1?one:many}`;
 const REUSE={unused:'Final test done once, on held-back rows that this project had not used before.',
@@ -32,9 +34,9 @@ export function evaluationOf({config,data,result},{incomplete=false}={}){
 }
 /**
  * Makes the view that `addResultView` takes. `features` is the one list of charts. `onReady` gets the controls for the rest of ML Studio:
- * {store, connect({session, save, history}), record(run), finalTest(id, input)}. `history` asks the worksheet worker for `finalTestRecord`. Until `connect` is called nothing can be trained or scored.
+ * {store, connect({session, save, history}), record(run), finalTest(id, input), python(id, input)}. `history` asks the worksheet worker for `finalTestRecord`. Until `connect` is called nothing can be trained or scored.
  */
-export function createMLResultView({features,onReady=()=>{}}){
+export function createMLResultView({features,runtime=RUNTIME,onReady=()=>{}}){
  return({document,host,authorize,getOwner,themeStore,changed,sync,others})=>{
   let live=null,worksheets=null,current=null;
   const need=()=>live??refuse('state','ML Studio is not running');
@@ -91,6 +93,7 @@ export function createMLResultView({features,onReady=()=>{}}){
   }
   /** Drops results whose worksheet is gone. While a final test runs this waits until it has ended. */
   const drop=()=>worksheets!==null&&attempt(()=>store.worksheets(worksheets))===true;
+  const download=createPythonDownload({features,runtime,authorize,getOwner});
   onReady(Object.freeze({store,
    connect(next){live=next;},
    /** Adds one finished or stopped run and opens it. It takes one of the places for results, however many combinations it tried. */
@@ -98,6 +101,11 @@ export function createMLResultView({features,onReady=()=>{}}){
     store.add(run,others());changed();sync(run.id);
     // An ordinary project may hold a worksheet whose held-back rows were used before. If nobody can answer, the status stays "unknown".
     return store.consult().then(()=>sync(),()=>{});
+   },
+   /** The Python files of one saved result, with its charts and look. `input` has the mode and what only the worksheet knows. */
+   async python(id,input){
+    const saved=documentOf(id)??refuse('state','This ML result is no longer in the project');
+    return download({...input,experiment:saved.experiment,view:saved.chartView,graph:saved.graph});
    },
    async finalTest(id,input){
     try{return await store.finalTest(id,input);}

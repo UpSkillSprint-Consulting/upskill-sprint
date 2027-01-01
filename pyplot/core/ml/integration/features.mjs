@@ -60,10 +60,16 @@ export const readMLFeature=contract('ml-feature',{1:record({
 })});
 const KINDS={methods:['A method',item=>item.method.id],measures:['A measure',item=>item.measure.id],splits:['A split',item=>item.split],searches:['A search',item=>item.search],charts:['A chart',item=>item.entry.id],presets:['A preset',item=>item.id]};
 
-/** Joins the features of all slices. `parts` is a list of {manifest, charts}, where `charts` has one function for each chart in the manifest. */
+const PYTHON_PARTS={steps:'methods',measures:'measures',candidates:'methods',charts:'charts'};
+/**
+ * Joins the features of all slices. `parts` is a list of {manifest, charts, python}, where `charts` has one function for each chart in the manifest.
+ * `python` is how the same things are written in a Python file, each by its name in the manifest:
+ * - steps: ({setting, fixed}) => a tree of library calls. - measures: the library function that scores (actual, predicted).
+ * - candidates: config => the combinations to try, for a model. - charts: the lines of Python that work out the numbers of a chart.
+ */
 export function createFeatures(parts){
- const all=Object.fromEntries(Object.keys(KINDS).map(key=>[key,new Map()])),builders=new Map(),names=new Set();
- for(const {manifest:value,charts={}} of parts){
+ const all=Object.fromEntries(Object.keys(KINDS).map(key=>[key,new Map()])),builders=new Map(),names=new Set(),python=Object.fromEntries(Object.keys(PYTHON_PARTS).map(part=>[part,new Map()]));
+ for(const {manifest:value,charts={},python:written={}} of parts){
   const manifest=readMLFeature(value);
   if(names.has(manifest.id))refuse('invalid',`The feature "${manifest.id}" is listed twice`);names.add(manifest.id);
   for(const [key,[label,name]] of Object.entries(KINDS))for(const item of manifest[key]){
@@ -73,6 +79,10 @@ export function createFeatures(parts){
   const listed=manifest.charts.map(item=>item.entry.id);
   if(Object.keys(charts).length!==listed.length||listed.some(key=>!Object.hasOwn(charts,key)||typeof charts[key]!=='function'))refuse('invalid',`The charts of "${manifest.id}" do not match its list`);
   for(const key of listed)builders.set(key,charts[key]);
+  for(const [part,items] of Object.entries(written))for(const [name,item] of Object.entries(items)){
+   if(!Object.hasOwn(PYTHON_PARTS,part)||!manifest[PYTHON_PARTS[part]].some(entry=>KINDS[PYTHON_PARTS[part]][1](entry)===name))refuse('invalid',`"${manifest.id}" has Python for something that it does not list: ${name}`);
+   python[part].set(name,item);
+  }
  }
  if(all.charts.size>MAX_CHARTS)refuse('limit',`There are more than ${MAX_CHARTS} charts`);
  const works={browser:modes=>modes.browser.evidence!==null,local:modes=>modes.script.evidence!==null&&modes.notebook.evidence!==null};
@@ -115,6 +125,10 @@ export function createFeatures(parts){
     run:Object.freeze(mode!=='browser-and-local'?{allowed:false,reason:(browser.problems[0]??local.problems[0]).message}:running?{allowed:true,reason:null}:{allowed:false,reason:'The ML worker is not available right now'})});
   },
   charts:Object.freeze([...all.charts.values()].map(({entry,modes})=>listChart(entry,modes,builders.get(entry.id)))),
+  /** What the Python export needs from this list. */
+  python:Object.freeze({...python,better:new Map([...all.measures.values()].map(({measure})=>[measure.id,measure.better])),
+   /** Every measure of a task that is proved as Python. A final test gives all of them. */
+   measuresFor:task=>[...all.measures.values()].filter(({measure,modes})=>measure.task===task&&works.local(modes)&&python.measures.has(measure.id)).map(({measure})=>measure.id)}),
   presets:Object.freeze([...all.presets.values()]),
   /**
    * The ordinary configuration that a preset stands for, to look at first. The given configuration is not changed, and nothing is trained.

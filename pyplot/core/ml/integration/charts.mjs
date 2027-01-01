@@ -67,14 +67,18 @@ export function chartInput({config,result}){
 const makers=new WeakMap(),origins=new WeakMap();
 /** Called by the feature list for each chart that passed its checks. */
 export function listChart(entry,modes,make){const chart=Object.freeze({entry,modes});makers.set(chart,make);return chart;}
+const fits=({entry},{task,pipeline})=>entry.tasks.includes(task)&&(entry.models===null||entry.models.includes(pipeline.model.method));
 /**
  * What can be said about one chart for one result, or without a result in a plan. Drawing here needs proof for the browser: for the drawing of
  * saved numbers, or for the chart's own calculation (`uses` says which). A chart that is proved only as a Python file is "local-only": it can be
  * chosen for the export, and is not drawn here.
  */
-function stateOf({entry,modes},{config,result}){
+function stateOf(chart,{config,result}){
+ const {entry,modes}=chart;
  const {id,title,group,recommended,extra}=entry,uses=extra?'calculation':'saved-numbers',local=modes.script.evidence!==null&&modes.notebook.evidence!==null,browser=modes.browser.evidence!==null;
  const item=(status,reason=null)=>({id,title,group,recommended,status,reason,extra,uses,mode:browser&&local?'browser-and-local':local?'local-only':'not-qualified'});
+ // Checked again for every drawing: a state that was made for one model or task may not be used for another (ML06-P3-04).
+ if(!fits(chart,config))return item('unavailable',entry.tasks.includes(config.task)?'This chart is not for this kind of model':'This chart is not for this kind of target');
  const unproved=`${extra?'Its own calculation is':'Drawing these saved numbers is'} not proved in the browser: ${modes.browser.reason}`;
  if(!browser&&!local)return item('unavailable',unproved);
  if(!result)return item('planned',browser?'Drawn once there is a result':`Local only, so it can be in the Python files and is not drawn here. ${unproved}`);
@@ -89,7 +93,7 @@ function stateOf({entry,modes},{config,result}){
  */
 export function chartStates(charts,{config,result=null}){
  const groups=Object.keys(CHART_GROUPS);if(charts.some(chart=>!makers.has(chart)))refuse('invalid','A chart must come from the feature list');
- return charts.filter(({entry})=>entry.tasks.includes(config.task)&&(entry.models===null||entry.models.includes(config.pipeline.model.method)))
+ return charts.filter(chart=>fits(chart,config))
   .sort((a,b)=>groups.indexOf(a.entry.group)-groups.indexOf(b.entry.group)||a.entry.order-b.entry.order||(a.entry.id<b.entry.id?-1:1))
   .map(chart=>{const state=Object.freeze(stateOf(chart,{config,result}));origins.set(state,chart);return state;});
 }
@@ -104,6 +108,21 @@ export function chosenCharts(states,view){
   else missing.push({id,title:item?.title??id,reason:item?.reason??'This release of PyPlot does not have this chart, or it does not fit this result'});
  }
  return {shown,missing};
+}
+/**
+ * The charts for a Python file, from the states of a plan: {included, left}. A chart goes in when it was chosen, is proved in both kinds of file and
+ * has its Python. Every other chosen chart is named with its reason.
+ */
+export function exportedCharts(states,view,{python}){
+ const known=new Map(states.map(item=>[item.id,item])),wanted=view.choice==='custom'?view.charts:states.filter(item=>view.choice==='all'||item.recommended).map(item=>item.id),included=[],left=[];
+ for(const id of wanted){
+  const state=known.get(id),chart=origins.get(state);
+  if(!chart)left.push({id,reason:'This release of PyPlot does not have this chart, or it does not fit this analysis'});
+  else if(state.mode==='not-qualified')left.push({id,reason:`Not proved as a Python file: ${chart.modes.script.reason??chart.modes.notebook.reason}`});
+  else if(chart.entry.extra||!python.charts.has(id))left.push({id,reason:'It has no Python version yet'});
+  else included.push({entry:chart.entry,title:state.title});
+ }
+ return {included,left};
 }
 /**
  * Makes the numbers of one chart, for a state that `chartStates` returned. Whether it may be drawn is worked out again for exactly this result, so
