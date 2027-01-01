@@ -572,7 +572,7 @@ test('two packages at once need proof that GitHub enforces claims, and one packa
   const prove = value => { const [gate, item] = parts(value); gate.status = 'verified'; for (const part of item.conditions) part.evidence = 'https://github.com/example/repository/pull/1'; };
   // One authorized package may go on. Its own name and the records package do not count as a second one.
   for (const alone of [[], ['ML07'], ['ML00']]) assert.equal(ask('ML07', alone).state, 'eligible', alone.join());
-  const refusal = ask('ML07', ['ML08']); assert.equal(refusal.state, 'blocked');
+  const refusal = ask('ML07', ['ML08'], value => { for (const part of parts(value)[1].conditions) part.evidence = null; }); assert.equal(refusal.state, 'blocked');
   assert.match(refusal.blockers.find(item => item.id === id).why, /no evidence yet for trusted-workflow, status-published, status-required, up-to-date, so ML07 may not start while ML08 is in progress/);
   assert.equal(ask('ML00', ['ML08']).state, 'done');
   // The limit ends when all of it is proven, and not before.
@@ -909,4 +909,20 @@ test('ML06 is finished but not verified, so only its independent review may star
   const shared = readFileSync(join(root, 'tests/fixtures/pyplot-reference/ml/foundation/README.md'), 'utf8'), text = read('ML_STUDIO_OWNER_DECISIONS.md');
   for (const id of ['ML06-CLOUD-HISTORY', 'ML06-ORDINARY-HISTORY']) assert.ok(shared.includes(id) && text.includes(id), id);
   for (const number of [644, 645, 646, 648]) assert.match(text, new RegExp(`pull/${number}\\) \\| \`[0-9a-f]{8}\` \\| \`[0-9a-f]{8}\` \\|`), String(number));
+});
+
+test('ML-GATE-R3 is verified for one exact commit, which opens building and not activation', async () => {
+  const { eligibility, loadGovernance } = await import('../scripts/pyplot-ml-eligibility.mjs'), now = loadGovernance({ root }), text = read('ML_STUDIO_OWNER_DECISIONS.md');
+  assert.equal(nodes.get('ML-GATE-R3').status, 'verified');
+  const review = text.slice(text.indexOf('## The independent review (ML-GATE-R3)'), text.indexOf('## One package at a time'));
+  assert.ok(review.includes('**Result: PASS** on 2027-01-01, for commit `' + nodes.get('ML-GATE-R3').head + '`')); assert.match(review, /SHA-256 of the report: `[0-9a-f]{64}`/);
+  for (const part of ['R3-01', 'R3-02', 'did not build ML04 or ML06', 'Not covered by the review', 'not activation']) assert.ok(review.includes(part), part);
+  for (const id of ['ML05', 'ML07', 'ML08', 'ML09']) {
+    if (nodes.get(id).status === 'proposed') assert.equal(eligibility(id, now).state, 'eligible', id);
+    // Without the review, each of them is blocked again.
+    const reopened = structuredClone(now); Object.assign(reopened.matrix.nodes.find(item => item.id === 'ML-GATE-R3'), { status: 'proposed' }); reopened.matrix.nodes.find(item => item.id === id).status = 'proposed';
+    assert.equal(eligibility(id, reopened).state, 'blocked', id);
+  }
+  const left = ids(eligibility('ML-GATE-R5-ACTIVATION', now).blockers.map(item => ({ id: item.id })));
+  for (const id of ['2A.16', '2B.08', 'ML04-08', 'ML04-CSP', 'ML04-LICENCE', 'ML06-CLOUD-HISTORY', 'ML-GATE-R5-ACTIVATION']) if ((nodes.get(id) ?? req.gates.find(item => item.id === id)).status !== 'verified') assert.ok(left.includes(id), id);
 });
