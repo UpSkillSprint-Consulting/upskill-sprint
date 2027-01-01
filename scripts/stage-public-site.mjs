@@ -25,6 +25,8 @@ export async function stagePublicSite(source = root, destination = join(root, 'p
   await rm(destination, { recursive: true, force: true });
   await mkdir(destination, { recursive: true });
   let count = 0;
+  // Python of ML Studio goes out only together with the ML runtime that runs it.
+  const mlPython = process.env.PYPLOT_ML_RUNTIME_BUILD_ENABLED === 'true';
   for (const entry of await readdir(source, { withFileTypes: true })) {
     if (entry.name.startsWith('.') || excludedDirectories.has(entry.name) || excludedFiles.has(entry.name)
       || entry.name === 'test-bank.html' || /^test-bank-.*\.js$/i.test(entry.name) && !publicExamUtilities.has(entry.name)) continue;
@@ -32,6 +34,7 @@ export async function stagePublicSite(source = root, destination = join(root, 'p
       await cp(join(source, entry.name), join(destination, entry.name), {
         recursive: true,
         filter: path => !path.split('/').some(part => part.startsWith('.')) && !privateToolPath(relative(source,path))
+          && (mlPython || !/^pyplot\/core\/ml\/.*\.py$/.test(relative(source,path)))
       });
       count++;
     } else if (/\.(?:html|css|js|json|pdf|png|jpg|jpeg|svg|webp|ico|txt|xml|webmanifest)$/i.test(entry.name)

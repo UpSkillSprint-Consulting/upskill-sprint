@@ -6,6 +6,7 @@ on:
       - 'scripts/pyplot-ml-*.mjs'
       - 'scripts/pyplot-ml-experiments/runtime/**'
       - 'scripts/build-pyplot-ml-runtime.mjs'
+      - 'scripts/stage-public-site.mjs'
       - 'tests/pyplot-ml-regression-engine*.test.js'
       - 'tests/fixtures/pyplot-reference/ml/**'
       - 'netlify.toml'

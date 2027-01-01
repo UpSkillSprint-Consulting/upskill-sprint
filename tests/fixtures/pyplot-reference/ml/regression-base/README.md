@@ -61,4 +61,5 @@ node scripts/pyplot-ml-regression-engine-browser.mjs --out tests/fixtures/pyplot
 - A column is never left out by itself. A constant column stays in the list of columns and has no effect.
 - The time and memory estimates are upper limits from two engines on one computer.
 - The strict worker file in `pyplot/core/ml/runtime/` is left for ML10. Until then the checks use `base.worker.mjs`, which the test server offers in that folder under the same content policy.
+- The site build leaves `regression_base.py` out, unless `PYPLOT_ML_RUNTIME_BUILD_ENABLED` is `true`. That switch is off.
 - WebKit from Playwright is not Safari. ML jobs stay refused in Safari, and in every browser on iPhone and iPad.
