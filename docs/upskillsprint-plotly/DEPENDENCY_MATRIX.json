@@ -1037,9 +1037,12 @@
         "tests/pyplot-ml-regression-engine*.test.js",
         "tests/fixtures/pyplot-reference/ml/regression-base/**",
         "scripts/pyplot-ml-regression-engine-*.mjs",
-        ".github/workflows/pyplot-ml-regression-engine.yml"
+        ".github/workflows/pyplot-ml-regression-engine.yml",
+        "scripts/stage-public-site.mjs"
       ],
-      "sharedWriteReservations": [],
+      "sharedWriteReservations": [
+        "scripts/stage-public-site.mjs"
+      ],
       "deliveredIn": [
         {
           "id": "engine",

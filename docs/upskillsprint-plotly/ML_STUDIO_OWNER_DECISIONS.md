@@ -161,6 +161,7 @@ The owner chose ML08 as the next package on 2027-01-01, as three separately audi
 - Each one is independently audited before it is merged. The next one starts only after that.
 - ML08 stays `proposed` until the third is merged.
 - ML08 builds the engine and no page. ML Studio stays disabled.
+- **One shared file:** ML08 may also change `scripts/stage-public-site.mjs`, for one rule only. The build must not publish the engine's Python file while ML Studio is disabled. The file goes out only together with the ML runtime, with the same switch, `PYPLOT_ML_RUNTIME_BUILD_ENABLED`. The switch stays off.
 - **Left for ML10:** the file that starts the ML worker with this engine. It has to be in `pyplot/core/ml/runtime/`, because only that folder has the strict content policy, and that folder is frozen for ML08. Until then the checks use a small worker of their own, under the same policy.
 
 ## The independent review (ML-GATE-R3)
