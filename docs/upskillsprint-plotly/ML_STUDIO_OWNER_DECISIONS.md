@@ -148,6 +148,21 @@ Two things about the record of final tests stay on file, both explained in the [
 - **`ML06-CLOUD-HISTORY` is open and blocks the release.** An older cloud revision does not know about later final tests. It does not hold up building while ML Studio is disabled, because the cloud publish function refuses every project with ML results.
 - **`ML06-ORDINARY-HISTORY` is solved.** An ordinary project that becomes an ML project gets the record that the visit knows.
 
+## ML08 in three pull requests
+
+The owner chose ML08 as the next package on 2027-01-01, as three separately audited pull requests. This is a way of working and not a new approval: `ML-GATE-R3` and OD-4 already allow it.
+
+| | Pull request | What it holds |
+| --- | --- | --- |
+| 1 | Engine | Baseline, linear regression and Ridge with filling, scaling and encoding learned from the training rows of each fold only. Budget check before a run, feature names, and the whole path through the real worker in Chromium and WebKit, against independent reference numbers. |
+| 2 | Evaluation | Random, grouped, time-ordered and grouped time-ordered splits, each against its own reference. Target transforms, and the uncertainty of the final test or the reason why there is none. |
+| 3 | Engine in Python | Scripts and notebooks for every model, step and split of this package, with and without a finished run, from CSV and Excel, run offline and compared with the reference numbers. |
+
+- Each one is independently audited before it is merged. The next one starts only after that.
+- ML08 stays `proposed` until the third is merged.
+- ML08 builds the engine and no page. ML Studio stays disabled.
+- **Left for ML10:** the file that starts the ML worker with this engine. It has to be in `pyplot/core/ml/runtime/`, because only that folder has the strict content policy, and that folder is frozen for ML08. Until then the checks use a small worker of their own, under the same policy.
+
 ## The independent review (ML-GATE-R3)
 
 **Result: PASS** on 2027-01-01, for commit `ff37e172026a14ca52583f0678b7fc23de184308`. No critical, high or medium finding. The reviewer was an AI system that did not build ML04 or ML06. The owner received its report and passed it on. SHA-256 of the report: `7cf6efd4d32db60a592e509cdb76ad87cff1ba21cccbbe35a66b436f5a9952e4`.

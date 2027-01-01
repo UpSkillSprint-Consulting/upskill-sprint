@@ -926,3 +926,14 @@ test('ML-GATE-R3 is verified for one exact commit, which opens building and not 
   const left = ids(eligibility('ML-GATE-R5-ACTIVATION', now).blockers.map(item => ({ id: item.id })));
   for (const id of ['2A.16', '2B.08', 'ML04-08', 'ML04-CSP', 'ML04-LICENCE', 'ML06-CLOUD-HISTORY', 'ML-GATE-R5-ACTIVATION']) if ((nodes.get(id) ?? req.gates.find(item => item.id === id)).status !== 'verified') assert.ok(left.includes(id), id);
 });
+
+test('ML08 comes in three audited parts and has its own checks, and cannot change the frozen foundation', async () => {
+  const { matches } = await import('../scripts/pyplot-ml-runtime-claims.mjs'), may = path => nodes.get('ML08').writeGlobs.some(glob => matches(glob, path)), text = read('ML_STUDIO_OWNER_DECISIONS.md');
+  assert.deepEqual(ids(nodes.get('ML08').deliveredIn), ['engine', 'evaluation', 'python-export']);
+  for (const part of nodes.get('ML08').deliveredIn) assert.ok(text.includes(`| ${part.title} | ${part.scope} |`), part.id);
+  for (const path of ['pyplot/core/ml/slices/regression-base/engine/engine.mjs', 'scripts/pyplot-ml-regression-engine-browser.mjs', 'scripts/pyplot-ml-regression-engine-python.mjs', '.github/workflows/pyplot-ml-regression-engine.yml']) assert.ok(may(path), path);
+  for (const path of ['pyplot/core/ml/contracts/result.mjs', 'pyplot/core/ml/runtime/regression.worker.mjs', 'pyplot/core/ml/runtime/job-lane.mjs', 'pyplot/core/ml/data/cells.mjs', 'pyplot/core/ml/splits/split-planner.mjs', 'pyplot/core/ml/persistence/saved-experiment.mjs', 'pyplot/core/ml/integration/feature-list.mjs', 'pyplot/core/ml/slices/regression-base/ui/results.css',
+    'scripts/pyplot-ml-foundation-python.mjs', 'scripts/pyplot-ml-runtime-browser.mjs', '.github/workflows/pyplot-ml-foundation.yml', 'tests/fixtures/pyplot-reference/ml/runtime/ridge-probe.json', 'tests/fixtures/pyplot-reference/ml/foundation/planned-split.json', 'netlify.toml', 'pyplot/index.html']) assert.ok(!may(path), path);
+  // No other package may write the same files.
+  for (const other of ml) if (other.id !== 'ML08') for (const glob of nodes.get('ML08').writeGlobs) assert.ok(!other.writeGlobs.includes(glob), other.id);
+});
