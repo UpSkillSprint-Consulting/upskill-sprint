@@ -31,6 +31,21 @@ export const CHECKS={
   }
  },
  sealed(value){assert.deepEqual(value,['linear-all','ridge-rare-mean-unscaled','baseline-median'].map(name=>({name,hidden:true,same:true,finalDiffers:true})));},
+ scales({found,zeros,smallest,huge,far,held}){
+  assert.deepEqual(Object.keys(found),Object.keys(reference.scaled));assert.equal(held,8);
+  for(const [name,value] of Object.entries(found)){for(const key of ['folds','foldPredictions','final','finalPredictions'])assert.ok(value[key]<=reference.tolerance,`${name} ${key}: ${JSON.stringify(value)}`);assert.ok(value.scores.rmse>0&&value.scores.mae>0&&value.scores.r2<.9,name);}
+  const near=(actual,expected)=>assert.ok(Math.abs(actual/expected-1)<1e-12,`${actual} is not ${expected}`),small='The model is not perfect, but this score is too small to be written as a number',large='This score is too large to be written as a number';
+  assert.deepEqual(zeros.map(item=>item[2]),[null,null,null]);near(zeros[0][1],Math.sqrt(2.5)*1e-200);near(zeros[1][1],1.5e-200);near(zeros[2][1],-9);
+  // One error of the smallest number there is, divided among 8 rows, rounds to 0. That is not a perfect model.
+  assert.deepEqual(smallest.slice(0,2),[['rmse',null,small],['mae',null,small]]);near(smallest[2][1],-1/7);
+  near(huge[0][1],1.5e308);near(huge[1][1],1.5e308);assert.ok(Math.abs(huge[2][1])<1e-12);near(far[0][1],1);assert.deepEqual(far[2],['r2',null,large]);
+ },
+ transfers({out,train,held,workers}){
+  assert.equal(workers,1);assert.deepEqual(out.map(item=>item.name),['linear-all','ridge-rare-mean-unscaled','baseline-median']);
+  for(const {name,...item} of out)assert.deepEqual(item,{status:'tested',before:['setup','Run','check','fold','fold','fold','fold','finish'],leaks:[],heldRows:0,rowsInRun:train,after:['test'],finalRows:true,finalTargets:true,finalCells:held*6},name);
+ },
+ stepNames(value){assert.equal(value.length,4);for(const {ids,...item} of value)assert.deepEqual(item,{status:'tested',same:true,kept:true},ids.join());},
+ names(value){assert.deepEqual(value,[{minRows:1,total:10,unique:true,cut:2,blank:2,rare:0,sameNames:true,imitated:true},{minRows:10,total:9,unique:true,cut:2,blank:1,rare:1,sameNames:true,imitated:true}]);},
  large({out,workers}){assert.equal(out.length,5);assert.equal(workers,1);for(const item of out)assert.ok(item.grewMB<=item.allowedMB&&item.longestSeconds<=item.allowedSeconds,JSON.stringify(item));assert.ok(out.some(item=>item.columns>800));},
  refusals(value){
   const none={state:null,trials:null},text=JSON.stringify(value);

@@ -881,5 +881,550 @@
     "tune": {}
    }
   }
+ ],
+ "scaled": [
+  {
+   "sheet": "steel",
+   "predictors": [
+    ["carbon", "numeric"],
+    ["finish", "numeric"],
+    ["speed", "numeric"],
+    ["copper", "numeric"],
+    ["load", "numeric"],
+    ["plant", "numeric"],
+    ["line", "category"],
+    ["grade", "category"]
+   ],
+   "numeric": [
+    {
+     "id": "fill",
+     "method": "fill-number",
+     "methodVersion": 1,
+     "settings": {
+      "strategy": "median"
+     },
+     "tune": {}
+    },
+    {
+     "id": "scale",
+     "method": "standardize",
+     "methodVersion": 1,
+     "settings": {},
+     "tune": {}
+    }
+   ],
+   "category": [
+    {
+     "id": "blank",
+     "method": "fill-category",
+     "methodVersion": 1,
+     "settings": {},
+     "tune": {}
+    },
+    {
+     "id": "encode",
+     "method": "one-hot",
+     "methodVersion": 1,
+     "settings": {
+      "minRows": 1
+     },
+     "tune": {}
+    }
+   ],
+   "measure": "r2",
+   "name": "linear-tiny",
+   "model": {
+    "id": "model",
+    "method": "linear",
+    "methodVersion": 1,
+    "settings": {},
+    "tune": {}
+   },
+   "scale": 1e-200
+  },
+  {
+   "sheet": "steel",
+   "predictors": [
+    ["carbon", "numeric"],
+    ["finish", "numeric"],
+    ["speed", "numeric"],
+    ["copper", "numeric"],
+    ["load", "numeric"],
+    ["plant", "numeric"],
+    ["line", "category"],
+    ["grade", "category"]
+   ],
+   "numeric": [
+    {
+     "id": "fill",
+     "method": "fill-number",
+     "methodVersion": 1,
+     "settings": {
+      "strategy": "median"
+     },
+     "tune": {}
+    },
+    {
+     "id": "scale",
+     "method": "standardize",
+     "methodVersion": 1,
+     "settings": {},
+     "tune": {}
+    }
+   ],
+   "category": [
+    {
+     "id": "blank",
+     "method": "fill-category",
+     "methodVersion": 1,
+     "settings": {},
+     "tune": {}
+    },
+    {
+     "id": "encode",
+     "method": "one-hot",
+     "methodVersion": 1,
+     "settings": {
+      "minRows": 1
+     },
+     "tune": {}
+    }
+   ],
+   "measure": "rmse",
+   "name": "ridge-tiny",
+   "model": {
+    "id": "model",
+    "method": "ridge",
+    "methodVersion": 1,
+    "settings": {
+     "alpha": 1
+    },
+    "tune": {}
+   },
+   "scale": 1e-200
+  },
+  {
+   "sheet": "steel",
+   "predictors": [
+    ["carbon", "numeric"],
+    ["finish", "numeric"],
+    ["speed", "numeric"],
+    ["copper", "numeric"],
+    ["load", "numeric"],
+    ["plant", "numeric"],
+    ["line", "category"],
+    ["grade", "category"]
+   ],
+   "numeric": [
+    {
+     "id": "fill",
+     "method": "fill-number",
+     "methodVersion": 1,
+     "settings": {
+      "strategy": "median"
+     },
+     "tune": {}
+    },
+    {
+     "id": "scale",
+     "method": "standardize",
+     "methodVersion": 1,
+     "settings": {},
+     "tune": {}
+    }
+   ],
+   "category": [
+    {
+     "id": "blank",
+     "method": "fill-category",
+     "methodVersion": 1,
+     "settings": {},
+     "tune": {}
+    },
+    {
+     "id": "encode",
+     "method": "one-hot",
+     "methodVersion": 1,
+     "settings": {
+      "minRows": 1
+     },
+     "tune": {}
+    }
+   ],
+   "measure": "mae",
+   "name": "baseline-tiny",
+   "model": {
+    "id": "model",
+    "method": "baseline",
+    "methodVersion": 1,
+    "settings": {
+     "strategy": "mean"
+    },
+    "tune": {}
+   },
+   "scale": 1e-200
+  },
+  {
+   "sheet": "steel",
+   "predictors": [
+    ["carbon", "numeric"],
+    ["finish", "numeric"],
+    ["speed", "numeric"],
+    ["copper", "numeric"],
+    ["load", "numeric"],
+    ["plant", "numeric"],
+    ["line", "category"],
+    ["grade", "category"]
+   ],
+   "numeric": [
+    {
+     "id": "fill",
+     "method": "fill-number",
+     "methodVersion": 1,
+     "settings": {
+      "strategy": "median"
+     },
+     "tune": {}
+    },
+    {
+     "id": "scale",
+     "method": "standardize",
+     "methodVersion": 1,
+     "settings": {},
+     "tune": {}
+    }
+   ],
+   "category": [
+    {
+     "id": "blank",
+     "method": "fill-category",
+     "methodVersion": 1,
+     "settings": {},
+     "tune": {}
+    },
+    {
+     "id": "encode",
+     "method": "one-hot",
+     "methodVersion": 1,
+     "settings": {
+      "minRows": 1
+     },
+     "tune": {}
+    }
+   ],
+   "measure": "r2",
+   "name": "linear-small",
+   "model": {
+    "id": "model",
+    "method": "linear",
+    "methodVersion": 1,
+    "settings": {},
+    "tune": {}
+   },
+   "scale": 1e-160
+  },
+  {
+   "sheet": "steel",
+   "predictors": [
+    ["carbon", "numeric"],
+    ["finish", "numeric"],
+    ["speed", "numeric"],
+    ["copper", "numeric"],
+    ["load", "numeric"],
+    ["plant", "numeric"],
+    ["line", "category"],
+    ["grade", "category"]
+   ],
+   "numeric": [
+    {
+     "id": "fill",
+     "method": "fill-number",
+     "methodVersion": 1,
+     "settings": {
+      "strategy": "median"
+     },
+     "tune": {}
+    },
+    {
+     "id": "scale",
+     "method": "standardize",
+     "methodVersion": 1,
+     "settings": {},
+     "tune": {}
+    }
+   ],
+   "category": [
+    {
+     "id": "blank",
+     "method": "fill-category",
+     "methodVersion": 1,
+     "settings": {},
+     "tune": {}
+    },
+    {
+     "id": "encode",
+     "method": "one-hot",
+     "methodVersion": 1,
+     "settings": {
+      "minRows": 1
+     },
+     "tune": {}
+    }
+   ],
+   "measure": "rmse",
+   "name": "ridge-small",
+   "model": {
+    "id": "model",
+    "method": "ridge",
+    "methodVersion": 1,
+    "settings": {
+     "alpha": 1
+    },
+    "tune": {}
+   },
+   "scale": 1e-160
+  },
+  {
+   "sheet": "steel",
+   "predictors": [
+    ["carbon", "numeric"],
+    ["finish", "numeric"],
+    ["speed", "numeric"],
+    ["copper", "numeric"],
+    ["load", "numeric"],
+    ["plant", "numeric"],
+    ["line", "category"],
+    ["grade", "category"]
+   ],
+   "numeric": [
+    {
+     "id": "fill",
+     "method": "fill-number",
+     "methodVersion": 1,
+     "settings": {
+      "strategy": "median"
+     },
+     "tune": {}
+    },
+    {
+     "id": "scale",
+     "method": "standardize",
+     "methodVersion": 1,
+     "settings": {},
+     "tune": {}
+    }
+   ],
+   "category": [
+    {
+     "id": "blank",
+     "method": "fill-category",
+     "methodVersion": 1,
+     "settings": {},
+     "tune": {}
+    },
+    {
+     "id": "encode",
+     "method": "one-hot",
+     "methodVersion": 1,
+     "settings": {
+      "minRows": 1
+     },
+     "tune": {}
+    }
+   ],
+   "measure": "mae",
+   "name": "baseline-small",
+   "model": {
+    "id": "model",
+    "method": "baseline",
+    "methodVersion": 1,
+    "settings": {
+     "strategy": "mean"
+    },
+    "tune": {}
+   },
+   "scale": 1e-160
+  },
+  {
+   "sheet": "steel",
+   "predictors": [
+    ["carbon", "numeric"],
+    ["finish", "numeric"],
+    ["speed", "numeric"],
+    ["copper", "numeric"],
+    ["load", "numeric"],
+    ["plant", "numeric"],
+    ["line", "category"],
+    ["grade", "category"]
+   ],
+   "numeric": [
+    {
+     "id": "fill",
+     "method": "fill-number",
+     "methodVersion": 1,
+     "settings": {
+      "strategy": "median"
+     },
+     "tune": {}
+    },
+    {
+     "id": "scale",
+     "method": "standardize",
+     "methodVersion": 1,
+     "settings": {},
+     "tune": {}
+    }
+   ],
+   "category": [
+    {
+     "id": "blank",
+     "method": "fill-category",
+     "methodVersion": 1,
+     "settings": {},
+     "tune": {}
+    },
+    {
+     "id": "encode",
+     "method": "one-hot",
+     "methodVersion": 1,
+     "settings": {
+      "minRows": 1
+     },
+     "tune": {}
+    }
+   ],
+   "measure": "r2",
+   "name": "linear-large",
+   "model": {
+    "id": "model",
+    "method": "linear",
+    "methodVersion": 1,
+    "settings": {},
+    "tune": {}
+   },
+   "scale": 1e+97
+  },
+  {
+   "sheet": "steel",
+   "predictors": [
+    ["carbon", "numeric"],
+    ["finish", "numeric"],
+    ["speed", "numeric"],
+    ["copper", "numeric"],
+    ["load", "numeric"],
+    ["plant", "numeric"],
+    ["line", "category"],
+    ["grade", "category"]
+   ],
+   "numeric": [
+    {
+     "id": "fill",
+     "method": "fill-number",
+     "methodVersion": 1,
+     "settings": {
+      "strategy": "median"
+     },
+     "tune": {}
+    },
+    {
+     "id": "scale",
+     "method": "standardize",
+     "methodVersion": 1,
+     "settings": {},
+     "tune": {}
+    }
+   ],
+   "category": [
+    {
+     "id": "blank",
+     "method": "fill-category",
+     "methodVersion": 1,
+     "settings": {},
+     "tune": {}
+    },
+    {
+     "id": "encode",
+     "method": "one-hot",
+     "methodVersion": 1,
+     "settings": {
+      "minRows": 1
+     },
+     "tune": {}
+    }
+   ],
+   "measure": "rmse",
+   "name": "ridge-large",
+   "model": {
+    "id": "model",
+    "method": "ridge",
+    "methodVersion": 1,
+    "settings": {
+     "alpha": 1
+    },
+    "tune": {}
+   },
+   "scale": 1e+97
+  },
+  {
+   "sheet": "steel",
+   "predictors": [
+    ["carbon", "numeric"],
+    ["finish", "numeric"],
+    ["speed", "numeric"],
+    ["copper", "numeric"],
+    ["load", "numeric"],
+    ["plant", "numeric"],
+    ["line", "category"],
+    ["grade", "category"]
+   ],
+   "numeric": [
+    {
+     "id": "fill",
+     "method": "fill-number",
+     "methodVersion": 1,
+     "settings": {
+      "strategy": "median"
+     },
+     "tune": {}
+    },
+    {
+     "id": "scale",
+     "method": "standardize",
+     "methodVersion": 1,
+     "settings": {},
+     "tune": {}
+    }
+   ],
+   "category": [
+    {
+     "id": "blank",
+     "method": "fill-category",
+     "methodVersion": 1,
+     "settings": {},
+     "tune": {}
+    },
+    {
+     "id": "encode",
+     "method": "one-hot",
+     "methodVersion": 1,
+     "settings": {
+      "minRows": 1
+     },
+     "tune": {}
+    }
+   ],
+   "measure": "mae",
+   "name": "baseline-large",
+   "model": {
+    "id": "model",
+    "method": "baseline",
+    "methodVersion": 1,
+    "settings": {
+     "strategy": "mean"
+    },
+    "tune": {}
+   },
+   "scale": 1e+97
+  }
  ]
 }

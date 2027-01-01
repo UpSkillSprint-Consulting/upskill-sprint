@@ -1,7 +1,8 @@
 """Trains and scores the base regression models inside the ML worker.
 
 Everything that is learned from data (fill values, scales, categories, coefficients) is learned from the training rows it is given, and from
-nothing else. The same steps run again from the start for every fold. It gets row positions and numbers, never names.
+nothing else. The same steps run again from the start for every fold. It gets row positions and numbers, never names. The held-back rows are not
+here at all until the final test hands them over.
 """
 import warnings
 
@@ -10,12 +11,13 @@ from sklearn.compose import ColumnTransformer
 from sklearn.dummy import DummyRegressor
 from sklearn.impute import SimpleImputer
 from sklearn.linear_model import LinearRegression, Ridge
-from sklearn.metrics import mean_absolute_error, r2_score, root_mean_squared_error
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
 
-MEASURES = {'rmse': root_mean_squared_error, 'mae': mean_absolute_error, 'r2': r2_score}
+MEASURES = ('rmse', 'mae', 'r2')
 SAME_TARGET = 'All actual values are the same, so R² cannot be worked out'
+TOO_LARGE = 'This score is too large to be written as a number'
+TOO_SMALL = 'The model is not perfect, but this score is too small to be written as a number'
 # Squares of numbers above about 1e150 are too large for a computer. The library would then drop a column without a word.
 LARGEST = 1e100
 
@@ -54,20 +56,60 @@ def make_model(method, settings):
     raise ValueError('Unknown model')
 
 
+def shrink(values):
+    """These numbers divided by a power of two, so that the largest is between 0.5 and 1, and that power. No digit is lost, and squares stay in range."""
+    power = int(np.frexp(np.abs(values).max())[1])
+    return np.ldexp(values, -power), power
+
+
+def grow(value, power):
+    """Undoes `shrink` for one score. Gives a reason if the score does not fit in a number, and never a 0 or an infinity in its place."""
+    with np.errstate(all='ignore'):
+        full = float(np.ldexp(value, power))
+    if not np.isfinite(full):
+        return [None, TOO_LARGE]
+    return [None, TOO_SMALL] if full == 0 and value != 0 else [full, None]
+
+
+def score(name, actual, found):
+    """One score as [value, None], or as [None, reason]. The library squares the numbers as they are: squares of tiny errors become 0, and it then reports a perfect model."""
+    if name == 'r2' and (actual == actual[0]).all():
+        return [None, SAME_TARGET]
+    with np.errstate(all='ignore'):
+        error = actual - found
+    if not np.isfinite(error).all():
+        return [None, TOO_LARGE]
+    error, power = shrink(error)
+    if name == 'mae':
+        return grow(np.abs(error).mean(), power)
+    if name == 'rmse':
+        return grow(np.sqrt((error ** 2).mean()), power)
+    actual, own = shrink(actual)
+    with np.errstate(all='ignore'):
+        lost = float(np.ldexp((error ** 2).sum() / ((actual - actual.mean()) ** 2).sum(), 2 * (power - own)))
+    return [1 - lost, None] if np.isfinite(lost) else [None, TOO_LARGE]
+
+
 class Run:
-    def __init__(self, setup, table, target):
-        """`table` has a row for each projection row and a column for each predictor. Blanks are NaN, and categories are codes from 1."""
+    def __init__(self, setup, table, target, rows):
+        """
+        `rows` are the positions of the training rows, and `table` and `target` hold those rows and no others. `table` has a column for each
+        predictor. Blanks are NaN, and categories are codes from 1, counted over the training rows.
+        """
         self.lanes, self.columns, self.model, self.most = setup['lanes'], setup['columns'], setup['model'], setup['encodedCells']
-        self.x = np.frombuffer(table.to_bytes(), dtype=float).reshape(setup['rows'], -1)
+        self.x = np.frombuffer(table.to_bytes(), dtype=float).reshape(-1, setup['predictors'])
         self.y = np.frombuffer(target.to_bytes(), dtype=float)
+        self.place = {int(row): index for index, row in enumerate(np.frombuffer(rows.to_bytes(), dtype=np.uint32))}
         self.final = None
 
     def rows(self, positions):
-        return np.frombuffer(positions.to_bytes(), dtype=np.uint32)
+        """Where these rows are in the table. A row that is not a training row is not there, so asking for one is an error."""
+        return np.array([self.place[int(row)] for row in np.frombuffer(positions.to_bytes(), dtype=np.uint32)], dtype=np.intp)
 
     def prepare(self, rows):
         """Learns the steps before the model from these rows. Returns them with the finished table and what is worth telling the person."""
-        lanes = [(lane, Pipeline([(step['id'], make_step(step['method'], step['settings'])) for step in self.lanes[lane]] or [('same', 'passthrough')]), self.columns[lane])
+        # The steps have names of their own. The names that a person or the page gives them can be words that the library keeps for itself.
+        lanes = [(lane, Pipeline([(f'step-{index}', make_step(step['method'], step['settings'])) for index, step in enumerate(self.lanes[lane])] or [('same', 'passthrough')]), self.columns[lane])
                  for lane in ('numeric', 'category') if self.columns[lane]]
         steps, x = ColumnTransformer(lanes, sparse_threshold=0), self.x[rows]
         table = steps.fit_transform(x)
@@ -98,12 +140,11 @@ class Run:
                 model.fit(table, self.y[rows])
         return steps, model, notes
 
-    def guess(self, fitted, rows):
+    def guess(self, fitted, x):
         steps, model, _ = fitted
-        x = self.x[rows]
         with warnings.catch_warnings():
             warnings.simplefilter('ignore')
-            found = model.predict(np.zeros((len(rows), 1)) if steps is None else steps.transform(x))
+            found = model.predict(np.zeros((len(x), 1)) if steps is None else steps.transform(x))
         if not np.isfinite(found).all():
             raise NotTrained('The model predicted something that is not a number')
         return found
@@ -117,22 +158,15 @@ class Run:
         encoder = next(step for _, step in steps.named_transformers_['category'].steps if isinstance(step, OneHotEncoder))
         return int(np.any([~np.isin(codes[:, place], known) for place, known in enumerate(encoder.categories_)], axis=0).sum())
 
-    def score(self, name, rows, found):
-        actual = self.y[rows]
-        if name == 'r2' and (actual == actual[0]).all():
-            return [None, SAME_TARGET]
-        with warnings.catch_warnings():
-            warnings.simplefilter('ignore')
-            value = float(MEASURES[name](actual, found))
-        if not np.isfinite(value):
-            raise NotTrained('A score is not a number')
-        return [value, None]
-
     def fold(self, train, check, measure):
         train, check = self.rows(train), self.rows(check)
         fitted = self.fit(train)
-        found = self.guess(fitted, check)
-        return {'score': self.score(measure, check, found), 'predicted': found.tolist(), 'notes': {**fitted[2], 'unseen': self.unseen(fitted, check)}}
+        found = self.guess(fitted, self.x[check])
+        value, reason = score(measure, self.y[check], found)
+        if value is None:
+            # Without a score for every fold there is no average, so the model could never be chosen.
+            raise NotTrained(reason)
+        return {'score': [value, None], 'predicted': found.tolist(), 'notes': {**fitted[2], 'unseen': self.unseen(fitted, check)}}
 
     def finish(self, train):
         """Fits on all training rows and keeps that model. Returns where each column of its table came from: [predictor, code], [predictor, None] for a number, [predictor, -1] for rare values together."""
@@ -148,7 +182,10 @@ class Run:
                     names += [[int(column), int(code)] for code in codes if rare is None or code not in rare] + ([[int(column), -1]] if rare is not None and len(rare) else [])
         return {'names': names, 'notes': {**notes, 'unseen': 0}}
 
-    def test(self, rows):
-        rows = self.rows(rows)
-        found = self.guess(self.final, rows)
-        return {'scores': {name: self.score(name, rows, found) for name in MEASURES}, 'predicted': found.tolist()}
+    def test(self, rows, table, target):
+        """Scores the held-back rows, which come here for the first time. Nothing of them is kept."""
+        if any(int(row) in self.place for row in np.frombuffer(rows.to_bytes(), dtype=np.uint32)):
+            raise ValueError('A training row cannot be part of the final test')
+        actual = np.frombuffer(target.to_bytes(), dtype=float)
+        found = self.guess(self.final, np.frombuffer(table.to_bytes(), dtype=float).reshape(len(actual), -1))
+        return {'scores': {name: score(name, actual, found) for name in MEASURES}, 'predicted': found.tolist()}

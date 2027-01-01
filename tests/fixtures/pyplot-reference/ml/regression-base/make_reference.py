@@ -6,6 +6,8 @@ It uses no scikit-learn and shares no code with the engine, so the two agree onl
 import json
 import platform
 import re
+from decimal import Decimal, localcontext
+from fractions import Fraction
 from pathlib import Path
 
 import numpy as np
@@ -85,21 +87,33 @@ def scores(actual, guess):
     return {'rmse': float(np.sqrt((error ** 2).mean())), 'mae': float(np.abs(error).mean()), 'r2': float(1 - (error ** 2).sum() / ((actual - actual.mean()) ** 2).sum())}
 
 
-answers = {}
-for case in given['cases']:
+def exact_scores(actual, guess):
+    """The same three scores with whole-number fractions, which have no smallest or largest number. Only the finished score is rounded."""
+    actual, guess = [Fraction(float(value)) for value in actual], [Fraction(float(value)) for value in guess]
+    error, middle = [a - g for a, g in zip(actual, guess)], sum(actual) / len(actual)
+    squares = sum(e * e for e in error)
+    with localcontext(prec=60, Emax=999999, Emin=-999999):
+        whole = squares / len(error)
+        root = (Decimal(whole.numerator) / Decimal(whole.denominator)).sqrt()
+    return {'rmse': float(root), 'mae': float(sum(abs(e) for e in error) / len(error)), 'r2': float(1 - squares / sum((a - middle) ** 2 for a in actual))}
+
+
+answers, scaled = {}, {}
+for case in given['cases'] + given['scaled']:
     sheet, split = given['sheets'][case['sheet']], given['splits'][case['sheet']]
-    target = np.array([row[-1] for row in sheet['rows']], dtype=float)
+    target = np.array([row[-1] for row in sheet['rows']], dtype=float) * case.get('scale', 1)
+    score, place = (exact_scores, scaled) if 'scale' in case else (scores, answers)
     found, folds = np.full(len(target), np.nan), []
     for fold in split['folds']:
         rows, check = np.array(fold['train']), np.array(fold['check'])
         found[check] = train_model(case, rows, sheet, target)[0](check)
-        folds.append(scores(target[check], found[check])[case['measure']])
+        folds.append(score(target[check], found[check])[case['measure']])
     model, names = train_model(case, np.array(split['train']), sheet, target)
     test = np.array(split['test'])
     guess = model(test)
-    answers[case['name']] = {'folds': folds, 'mean': float(np.mean(folds)), 'foldPredictions': found[split['train']].tolist(), 'features': names, 'finalTest': {**scores(target[test], guess), 'predicted': guess.tolist()}}
-    print(case['name'], [round(v, 4) for v in folds], round(answers[case['name']]['finalTest']['r2'], 4), len(names))
+    place[case['name']] = {'folds': folds, 'mean': float(np.mean(folds)), 'foldPredictions': found[split['train']].tolist(), 'features': names, 'finalTest': {**score(target[test], guess), 'predicted': guess.tolist()}}
+    print(case['name'], [float(f'{v:.4g}') for v in folds], round(place[case['name']]['finalTest']['r2'], 4), len(names))
 
-text = json.dumps({'note': 'Real output of make_reference.py, from plain numpy.', 'versions': {'python': platform.python_version(), 'numpy': np.__version__}, 'tolerance': 1e-9, 'answers': answers}, indent=1, ensure_ascii=False)
+text = json.dumps({'note': 'Real output of make_reference.py, from plain numpy.', 'versions': {'python': platform.python_version(), 'numpy': np.__version__}, 'tolerance': 1e-9, 'answers': answers, 'scaled': scaled}, indent=1, ensure_ascii=False)
 text = re.sub(r'\[\s+([^\[\]{}]*?)\s+\]', lambda m: '[' + re.sub(r'\s*\n\s*', ' ', m[1]) + ']', text)
 (HERE / 'reference.json').write_text(text + '\n', encoding='utf-8')

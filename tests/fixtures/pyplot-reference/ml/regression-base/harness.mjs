@@ -8,15 +8,16 @@ import {RUNTIME} from '/pyplot/core/ml/runtime/asset-list.mjs';
 import {BUDGETS} from '/pyplot/core/ml/runtime/budgets.mjs';
 import {MLJobLane} from '/pyplot/core/ml/runtime/job-lane.mjs';
 import {regressionCost,regressionManifest} from '/pyplot/core/ml/slices/regression-base/engine/methods.mjs';
-import {enter,prepare,step} from './sheets.mjs';
+import {enter,prepare,scaled,step} from './sheets.mjs';
+import {numbersIn} from './watch.mjs';
 
-const get=async name=>(await fetch('/tests/fixtures/pyplot-reference/ml/regression-base/'+name)).json(),given=await get('cases.json'),{answers}=await get('reference.json');
+const get=async name=>(await fetch('/tests/fixtures/pyplot-reference/ml/regression-base/'+name)).json(),given=await get('cases.json'),{answers,scaled:scaledAnswers}=await get('reference.json');
 const manifest=readMLCapabilities(regressionManifest(RUNTIME)),limits={seconds:300,resultBytes:4e6},MEASURES=['rmse','mae','r2'],now=()=>performance.now();
 let lane=null,workers=0,times=[];
-async function open(){
+async function open(query=''){
  workers=0;const session=new WorkspaceSession({verify:async()=>({data:'administrator'}),workerFactory:options=>new DatasetWorkerClient({...options,workerFactory:()=>new Worker('/pyplot/core/ml/integration/worksheet-entry.mjs',{type:'module'})}),
   // The engine is checked in WebKit too. The product still refuses ML jobs there.
-  mlFactory:({gate})=>lane=new MLJobLane({manifest,gate,cost:regressionCost,allowWebKit:true,budgets:BUDGETS,onChange:job=>times.push([job.stage,job.progress?.done??0,now()]),createWorker(){workers++;return new Worker('/pyplot/core/ml/runtime/base.worker.mjs',{type:'module'});}})});
+  mlFactory:({gate})=>lane=new MLJobLane({manifest,gate,cost:regressionCost,allowWebKit:true,budgets:BUDGETS,onChange:job=>times.push([job.stage,job.progress?.done??0,now()]),createWorker(){workers++;return new Worker('/pyplot/core/ml/runtime/base.worker.mjs'+query,{type:'module'});}})});
  await session.update({id:'admin-a'});return {session,ask:(...args)=>session.request(...args)};
 }
 const difference=(expected,actual)=>{if(expected.length!==actual.length)throw Error('Different lengths');return Math.max(0,...expected.map((value,index)=>Math.abs(value-actual[index])/Math.max(1,Math.abs(value))));};
@@ -61,6 +62,63 @@ const scenarios={
    const seen=[];for(const rows of [sheet,other]){const entered=await enter(ask,rows),input=await prepare(ask,caseOf(name),entered),done=await train(session,input);if(done.outcome.status!=='completed')return short(done.outcome);
     const hidden=[...input.split.holdout.test].every(row=>test.has(row)),tested=await finalTest(session,input,done);seen.push({ids:entered.ids,hidden,text:plain(done.outcome.result),rmse:tested.event?.scores[0].score.value});}
    const [one,two]=seen,named=item=>Object.entries(item.ids).reduce((text,[label,id])=>text.replaceAll(id,'<'+label+'>'),item.text);out.push({name,hidden:one.hidden&&two.hidden,same:named(one)===named(two),finalDiffers:Math.abs(one.rmse-two.rmse)>1000});
+  }
+  session.dispose();return out;
+ },
+ /** Targets that are very small or very large, against exact fractions. Differences count relative to the size of the target. */
+ async scales(){
+  const {session,ask}=await open(),found={},off=(expected,actual,unit)=>Math.max(...expected.map((value,index)=>Math.abs(value/unit-actual[index]/unit)/Math.max(1,Math.abs(value/unit))));
+  for(const item of given.scaled){
+   const input=await prepare(ask,item,await enter(ask,scaled(given.sheets.steel,item.scale))),done=await train(session,input);if(done.outcome.status!=='completed'){found[item.name]=short(done.outcome);continue;}
+   const {result}=done.outcome,known=scaledAnswers[item.name],tested=await finalTest(session,input,done);if(tested.status!=='tested'){found[item.name]=short(tested);continue;}
+   const scores=Object.fromEntries(tested.event.scores.map(({measure,score})=>[measure,score.value])),unit=measure=>measure==='r2'?1:item.scale;
+   found[item.name]={folds:off(known.folds,result.trials[0].folds.map(fold=>fold.value),unit(item.measure)),foldPredictions:off(known.foldPredictions,result.predictions[0].predicted,item.scale),final:Math.max(...MEASURES.map(key=>off([known.finalTest[key]],[scores[key]],unit(key)))),finalPredictions:off(known.finalTest.predicted,tested.event.predictions.predicted,item.scale),scores};
+  }
+  // Nothing but zeros to learn from, and held-back values of 1e-200 and 2e-200. Every prediction is 0, which is far from perfect.
+  const held=given.splits.small.test,ask1=async(value,learned=0)=>{const sheet={...given.sheets.small,rows:given.sheets.small.rows.map((row,index)=>[...row.slice(0,-1),held.includes(index)?value(held.indexOf(index)):learned])},input=await prepare(ask,{...caseOf('baseline-mean'),sheet:'small',predictors:[['width','numeric']],category:[]},await enter(ask,sheet)),tested=await finalTest(session,input,await train(session,input));return tested.event.scores.map(({measure,score})=>[measure,score.value,score.reason]);};
+  const value={found,zeros:await ask1(index=>index%2?2e-200:1e-200),smallest:await ask1(index=>index?0:5e-324),huge:await ask1(index=>index%2?1.5e308:-1.5e308),far:await ask1(index=>index%2?2e-200:1e-200,1),held:held.length};session.dispose();return value;
+ },
+ /** Everything that crosses into Python, seen from inside the worker. The held-back rows have targets and predictors that no other row has. */
+ async transfers(){
+  const channel=new BroadcastChannel('regression-base-watch'),notes=[];channel.onmessage=({data})=>notes.push(data);
+  const {session,ask}=await open('?watch'),held=new Set(given.splits.steel.test),sheet={...given.sheets.steel,rows:given.sheets.steel.rows.map((row,index)=>held.has(index)?[row[0],...[1,2,3,4,5,6].map(column=>-(column*1e6+index)-.5),'Line 99','Never seen',1e7+index+.25]:row)},out=[];
+  const settle=async count=>{for(const end=now()+10000;now()<end&&notes.length<count;)await new Promise(resolve=>setTimeout(resolve,5));await new Promise(resolve=>setTimeout(resolve,50));};
+  // The final test hands over the held-back rows with every column, a blank or unread one as NaN.
+  for(const name of ['linear-all','ridge-rare-mean-unscaled','baseline-median']){
+   notes.length=0;const input=await prepare(ask,caseOf(name),await enter(ask,sheet)),secret=new Set([...held].flatMap(row=>[...sheet.rows[row].slice(1,7),sheet.rows[row][9]])),done=await train(session,input);if(done.outcome.status!=='completed')return short(done.outcome);
+   await settle(8);const before=notes.splice(0),leaks=before.filter(([,args])=>numbersIn(args).some(value=>secret.has(value))).map(([step])=>step),run=before.find(([step])=>step==='Run')[1],floats=bytes=>[...new Float64Array(bytes.slice().buffer)],ids=bytes=>[...new Uint32Array(bytes.slice().buffer)];
+   const rows=before.flatMap(([step,args])=>step==='Run'?ids(args.at(-1)):['check','fold','finish'].includes(step)?args.filter(value=>value instanceof Uint8Array).flatMap(ids):[]);
+   const tested=await finalTest(session,input,done);await settle(1);const after=notes.splice(0),given1=after[0]?.[1]??[];
+   out.push({name,status:tested.status,before:before.map(([step])=>step),leaks,heldRows:rows.filter(row=>held.has(row)).length,rowsInRun:floats(run.at(-2)).length,after:after.map(([step])=>step),finalRows:ids(given1[0]).every(row=>held.has(row))&&ids(given1[0]).length===held.size,finalTargets:floats(given1[2]).every(value=>secret.has(value)),finalCells:floats(given1[1]).filter(value=>secret.has(value)).length});
+  }
+  channel.close();session.dispose();return {out,train:given.splits.steel.train.length,held:held.size,workers};
+ },
+ /** Steps may have any allowed name. Nothing but the record of the configuration changes. */
+ async stepNames(){
+  const {session,ask}=await open(),entered=await enter(ask,given.sheets.steel),item=caseOf('ridge-all'),out=[];let first=null;
+  for(const ids of [['fill','scale','blank','encode','model'],['steps','memory','f__x','verbose','transform_input'],['numeric','category','same','step-1','step-0'],['a__b__c','x__','remainder','passthrough','drop']]){
+   const rename=(list,from)=>list.map((value,index)=>({...value,id:ids[from+index]})),input=await prepare(ask,{...item,numeric:rename(item.numeric,0),category:rename(item.category,2),model:{...item.model,id:ids[4]}},entered),done=await train(session,input);
+   if(done.outcome.status!=='completed'){out.push({ids,...short(done.outcome)});continue;}
+   const tested=await finalTest(session,input,done),text=plain(done.outcome.result)+JSON.stringify([tested.event.scores,tested.event.predictions]);first??=text;
+   out.push({ids,status:tested.status,same:text===first,kept:JSON.stringify([...input.config.pipeline.numeric,...input.config.pipeline.category,input.config.pipeline.model].map(value=>value.id))===JSON.stringify(ids)});
+  }
+  session.dispose();return out;
+ },
+ /** Long values, values that imitate a shortened name, blanks and rare values. What only the held-back rows have must not change any name. */
+ async names(){
+  const {session,ask}=await open(),held=new Set(given.splits.steel.test),item={...caseOf('linear-all'),predictors:[['line','category'],['grade','category']],numeric:[]},long='L'.repeat(480),out=[];
+  const start=given.sheets.steel,base={...start,rows:start.rows.map((row,index)=>{const next=[...row];next[7]=held.has(index)?'Line 1':[long+'a',long+'b','blank','rare values',null][index%5];next[8]=index%40===0?'seldom':row[8]===null?null:'grade '+index%3;return next;})};
+  const named=async(sheet,minRows)=>{const entered=await enter(ask,sheet),input=await prepare(ask,{...item,category:[item.category[0],{...item.category[1],settings:{minRows}}]},entered),{outcome}=await train(session,input);return outcome.status!=='completed'?short(outcome):{ids:entered.ids,features:outcome.result.features.map(feature=>feature.name),text:plain(outcome.result)};};
+  for(const minRows of [1,10]){
+   const one=await named(base,minRows);if(!one.features)return one;
+   // The very text of a shortened name becomes a real value of its own, once in training rows and once only in held-back ones.
+   const cutName=one.features.find(name=>name.includes('…')),imitation=cutName.slice(cutName.indexOf('"')+1),label=item=>JSON.stringify([item.features,item.text]).replaceAll(item.ids.line,'<line>').replaceAll(item.ids.grade,'<grade>');
+   const only=rows=>({...base,rows:base.rows.map((row,index)=>held.has(index)?rows(row,index):row)}),changed=await named(only((row,index)=>[...row.slice(0,7),[imitation,'A first value',long+'0','zz'][index%4],index%2?'AAA':null,row[9]]),minRows);
+   const both=await named({...base,rows:base.rows.map((row,index)=>held.has(index)||index%5!==2?row:[...row.slice(0,7),imitation,...row.slice(8)])},minRows);
+   // IDs are made anew for each worksheet and are part of the hash, so the hash is left out of this comparison.
+   const bare=text=>text.replace(/#[0-9a-f]{64}/g,'#');
+   out.push({minRows,total:one.features.length,unique:new Set(one.features).size===one.features.length,cut:one.features.filter(name=>/…" #[0-9a-f]{64}$/.test(name)).length,blank:one.features.filter(name=>name.endsWith(': blank')).length,rare:one.features.filter(name=>name.endsWith(': rare values')).length,sameNames:!!changed.features&&bare(label(one))===bare(label(changed)),
+    imitated:!!both.features&&new Set(both.features).size===both.features.length&&both.features.some(name=>name.endsWith(imitation+'"'))});
   }
   session.dispose();return out;
  },

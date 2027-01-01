@@ -11,6 +11,8 @@ export function configOf(item,{source,ids}){
   split:{method:'grouped',testPercent:20,folds:4,seed:11,gapDays:0,rowsAreIndependent:false},
   pipeline:{numeric:item.numeric,category:item.category,features:[],model:item.model,targetTransform:null},measure:item.measure,search:{mode:'fixed',candidates:1},budget:{seconds:300}});
 }
+/** The same worksheet with its target, the last column, multiplied. */
+export const scaled=(sheet,scale)=>({...sheet,rows:sheet.rows.map(row=>[...row.slice(0,-1),row.at(-1)*scale])});
 /** Enters a worksheet and returns what a configuration needs. `ask` is session.request or a worker service. */
 export async function enter(ask,sheet){
  const {id,version,columns}=await ask('register',{input:inputOf(sheet)});return {source:{datasetId:id,version},ids:Object.fromEntries(columns.map(column=>[column.name,column.id]))};

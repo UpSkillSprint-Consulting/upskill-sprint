@@ -42,6 +42,9 @@ export const CASES=[
  {...tight,name:'linear-wide',model:model('linear')},
  {...tight,name:'ridge-wide',model:model('ridge',{alpha:.5})}
 ];
+/** The same questions with every target multiplied by a very small or very large number. Squares of such numbers do not fit in a computer's numbers. */
+export const SCALED=[[1e-200,'tiny'],[1e-160,'small'],[1e97,'large']].flatMap(([scale,size])=>[
+ {...usual,name:'linear-'+size,model:model('linear'),measure:'r2',scale},{...usual,name:'ridge-'+size,model:model('ridge',{alpha:1}),scale},{...usual,name:'baseline-'+size,model:model('baseline',{strategy:'mean'}),measure:'mae',scale}]);
 const sheets={steel:steel(),small:small()};
 export async function plan(name,sheet){
  const service=createWorkerService(),ask=async(...args)=>service(...args),{split}=await prepare(ask,CASES.find(item=>item.sheet===name),await enter(ask,sheet)),list=values=>[...values];
@@ -49,6 +52,6 @@ export async function plan(name,sheet){
 }
 if(process.argv[1]===new URL(import.meta.url).pathname){
  const splits={steel:await plan('steel',sheets.steel),small:await plan('small',sheets.small)};
- const text=JSON.stringify({note:'Made-up worksheets. Made by make_cases.mjs.',sheets,splits,cases:CASES},null,1).replace(/\[\s+([^[\]{}]*?)\s+\]/g,(_,inner)=>'['+inner.replace(/\s*\n\s*/g,' ')+']');
+ const text=JSON.stringify({note:'Made-up worksheets. Made by make_cases.mjs.',sheets,splits,cases:CASES,scaled:SCALED},null,1).replace(/\[\s+([^[\]{}]*?)\s+\]/g,(_,inner)=>'['+inner.replace(/\s*\n\s*/g,' ')+']');
  await writeFile(new URL('cases.json',import.meta.url),text+'\n');console.log(splits.steel.train.length,splits.steel.test.length,splits.small.train.length,splits.small.test.length);
 }
