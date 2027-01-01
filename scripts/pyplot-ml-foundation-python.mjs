@@ -4,7 +4,7 @@
 // `--requirements FOLDER` only writes those two files.
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
-import {mkdir,mkdtemp,readFile,rm,writeFile} from 'node:fs/promises';
+import {mkdir,mkdtemp,readdir,readFile,rm,writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join,resolve} from 'node:path';
 import {addWorkerOperation,createWorkerService} from '../pyplot/core/worker-service.mjs';
@@ -17,6 +17,8 @@ import {chartFigure} from '../pyplot/core/ml/integration/chart-plot.mjs';
 import {ENVIRONMENT,exportPython} from '../pyplot/core/ml/integration/python-export.mjs';
 import {READ} from '../pyplot/core/ml/integration/python-source.mjs';
 import {RUNTIME} from '../pyplot/core/ml/runtime/asset-list.mjs';
+import {read as readWorkbook,discover} from '../pyplot/core/ingest/xlsx-adapter.mjs';
+import {createTyping} from '../pyplot/core/ingest/typing.mjs';
 import {normalizeValidationPolicy} from '../pyplot/core/validation-policy.mjs';
 import {interpretNumber} from '../pyplot/core/validation-values.mjs';
 import {csvOf,PROBE_LOCAL,referenceRun} from '../tests/fixtures/pyplot-reference/ml/foundation/python-probe.mjs';
@@ -28,12 +30,12 @@ const features=createFeatures([PROBE_LOCAL]),fixture=await json('runtime/ridge-p
 addWorkerOperation('mlData',createMLDataService);
 const service=()=>{const dispatch=createWorkerService();return async(...args)=>dispatch(...args);};
 /** The whole test worksheet with its rows, columns and settings. */
-async function world(change){
- const ask=service(),{input}=buildWorksheet(fixture,change?{change}:{}),sheet=await enterWorksheet(ask,input),config=configFor(fixture,sheet),rules=rulesFor(sheet.id),{confirm}=await ask('mlData',{action:'check',config,rules}),made=await ask('mlData',{action:'prepare',config,rules,confirm}),{columns,validationPolicy}=await ask('metadata',sheet.source);
- return {ask,input,sheet,prepared:{config,...made},base:{features,runtime:RUNTIME,columns,validationPolicy,graph:GRAPH},rules};
+async function world(edit=input=>input,key=null){
+ const ask=service(),input=await edit(buildWorksheet(fixture).input),sheet=await enterWorksheet(ask,input),config=configFor(fixture,sheet,plain=>{if(key)plain.roles.identifiers.push(sheet.id[key]);}),rules=rulesFor(sheet.id,'remove',key?{keys:[sheet.id.heat,sheet.id.sample,sheet.id[key]]}:{}),{confirm}=await ask('mlData',{action:'check',config,rules}),made=await ask('mlData',{action:'prepare',config,rules,confirm}),{columns,validationPolicy}=await ask('metadata',sheet.source);
+ return {ask,input,sheet,identity:await ask('mlData',{action:'identify',config,rules}),prepared:{config,...made},base:{features,runtime:RUNTIME,columns,validationPolicy,graph:GRAPH},rules};
 }
 const first=await world(),all={kind:'ml-chart-view',schemaVersion:1,choice:'custom',charts:['probe-alpha','probe-final-agreement','probe-agreement','probe-residuals','probe-fold-scores'],appearance:{presetId:'projector-dark'},panels:{'probe-alpha':{title:'Penalty <chosen>',xScale:'log',lineColor:'#112233',xMin:.05},'probe-residuals':{yScale:'reversed',yLabel:'Difference'}}};
-const evaluated=await referenceRun(first.prepared,planned),selected=await referenceRun(first.prepared,planned,'selected'),partial=await referenceRun(first.prepared,planned,'partial'),replayOf=(experiment,rest={})=>exportPython({...first.base,mode:'replay',experiment,projection:first.prepared.projection,shareRows:true,view:all,...rest});
+const evaluated=await referenceRun(first.prepared,planned),selected=await referenceRun(first.prepared,planned,'selected'),partial=await referenceRun(first.prepared,planned,'partial'),replayOf=(experiment,rest={})=>exportPython({...first.base,mode:'replay',experiment,identity:first.identity,shareRows:true,view:all,...rest});
 if(option('requirements')){
  const folder=resolve(option('requirements'));await mkdir(folder,{recursive:true});for(const {name,text} of replayOf(evaluated).files)if(name.startsWith('requirements'))await writeFile(join(folder,name),text);process.exit(0);
 }
@@ -45,21 +47,59 @@ function run(folder,program,args){
  const done=spawnSync(line[0],line.slice(1),{cwd:folder,encoding:'utf8',timeout:240000,maxBuffer:64e6,env:{PATH:process.env.PATH,HOME:folder,LANG:'C.UTF-8',PYTHONDONTWRITEBYTECODE:'1',PYTHONNOUSERSITE:'1'}});
  return {code:done.status,out:(done.stdout??'')+(done.stderr??'')+(done.error?.message??'')};
 }
+/** Saves lines as a real workbook, by a program that is not PyPlot. {datetime}, {time} and {duration} become native cells of Excel. */
+async function makeWorkbook(folder,lines,epoch='1900'){
+ await writeFile(join(folder,'cells.json'),JSON.stringify(lines));
+ await writeFile(join(folder,'book.py'),`import json,sys,openpyxl
+from datetime import datetime,time,timedelta
+from openpyxl.utils.datetime import CALENDAR_MAC_1904
+def cell(value):
+    if not isinstance(value,dict): return value
+    (kind,text),=value.items()
+    return {"datetime":datetime.fromisoformat,"time":time.fromisoformat,"duration":lambda hours:timedelta(hours=hours)}[kind](text)
+book=openpyxl.Workbook()
+if ${epoch==='1904'?'True':'False'}: book.epoch=CALENDAR_MAC_1904
+book.active.title="Notes"
+sheet=book.create_sheet("Tests")
+for line in json.load(open("cells.json",encoding="utf-8")): sheet.append([cell(value) for value in line])
+book.save("data.xlsx")
+`);
+ const {code,out}=run(folder,python,['book.py']);assert.equal(code,0,out);
+}
+/** Reads that workbook with the importer of PyPlot itself. */
+async function importWorkbook(path,columns){
+ const blob=new Blob([await readFile(path)]),found=await discover(blob),location=found.locations.find(item=>item.kind==='worksheet'&&item.sheet.name==='Tests');let typing;const rows=[];
+ await readWorkbook(blob,{location,hasHeaders:true},{onStart:({dateSystem})=>{typing=createTyping({columns},{dateSystem});},onRow:cells=>{rows.push(typing.row(cells,rows.length+1));}});
+ return {rows,invalid:typing.invalidCount,reasons:typing.report().examples.map(item=>item.reason)};
+}
 let count=0;
 /** Unpacks an export beside a data file, changes only the settings that a person would change, and runs the script or the notebook. */
-async function execute(made,lines,{format='csv',notebook=false,settings={},delimiter=','}={}){
- const folder=join(work,'case-'+ ++count);await mkdir(folder);const data=format==='csv'?'data.csv':'data.xlsx';
+async function execute(made,lines,{format='csv',notebook=false,settings={},delimiter=',',stale=false,keepGoing=false,epoch='1900'}={}){
+ const folder=join(work,'case-'+ ++count);await mkdir(folder);if(stale){await mkdir(join(folder,'ml-output'));for(const name of ['results.json','chart-probe-alpha.json','chart-probe-alpha.html','mine.txt'])await writeFile(join(folder,'ml-output',name),'{"charts":[],"stale":true}');}
+ const data=format==='csv'?'data.csv':'data.xlsx';
  if(format==='csv')await writeFile(join(folder,data),csvOf(lines,delimiter));
- else{await writeFile(join(folder,'cells.json'),JSON.stringify(lines));const {code,out}=run(folder,python,['-c',`import json,openpyxl\nbook=openpyxl.Workbook()\nbook.active.title="Notes"\nsheet=book.create_sheet("Tests")\nfor line in json.load(open("cells.json",encoding="utf-8")): sheet.append(line)\nbook.save("data.xlsx")`]);assert.equal(code,0,out);settings={SHEET_NAME:'Tests',...settings};}
+ else{await makeWorkbook(folder,lines,epoch);settings={SHEET_NAME:'Tests',...settings};}
  const edit=text=>Object.entries({DATA_PATH:data,...settings}).reduce((value,[name,setting])=>{const pattern=new RegExp('^'+name+' = .*$','m');assert.match(value,pattern,name);return value.replace(pattern,()=>`${name} = ${typeof setting==='boolean'?setting?'True':'False':JSON.stringify(setting)}`);},text);
  for(const {name,text} of made.files){
   if(name!=='analysis.ipynb'){await writeFile(join(folder,name),name==='analysis.py'?edit(text):text);continue;}
   const book=JSON.parse(text);assert.ok(book.cells.every(cell=>cell.cell_type!=='code'||cell.outputs.length===0&&cell.execution_count===null));const cell=book.cells.find(item=>item.cell_type==='code');cell.source=edit(cell.source.join('')).split(/(?<=\n)/);await writeFile(join(folder,name),JSON.stringify(book));
  }
- const answer=notebook?run(folder,notebookPython,['-c','import nbformat,nbclient\nbook=nbformat.read("analysis.ipynb",4)\nnbformat.validate(book)\nfrom jupyter_client import AsyncKernelManager\nkernel=AsyncKernelManager(kernel_name="python3",transport="ipc",connection_file="k.json",ip="k")\nnbclient.NotebookClient(book,timeout=200,km=kernel,startup_timeout=60).execute()\nprint("".join(o.get("text","") for c in book.cells if c.cell_type=="code" for o in c.outputs))']):run(folder,python,['analysis.py']);
+ const answer=notebook?run(folder,notebookPython,['-c',`import nbformat,nbclient,sys
+from jupyter_client import AsyncKernelManager
+book=nbformat.read("analysis.ipynb",4)
+nbformat.validate(book)
+kernel=AsyncKernelManager(kernel_name="python3",transport="ipc",connection_file="k.json",ip="k")
+try: nbclient.NotebookClient(book,timeout=200,km=kernel,startup_timeout=60,allow_errors=${keepGoing?'True':'False'}).execute()
+except nbclient.exceptions.CellExecutionError: pass
+found=[out for cell in book.cells if cell.cell_type=="code" for out in cell.outputs]
+print("".join(out.get("text","") for out in found))
+# Only what the reader sees: an unplanned error shows its type, as the script would show a traceback.
+errors=[out for out in found if out.output_type=="error"]
+for out in errors: print(out.evalue if out.ename=="DataProblem" else "Traceback "+out.ename+": "+out.evalue)
+sys.exit(1 if errors else 0)`]):run(folder,python,['analysis.py']);
  const results=await readFile(join(folder,'ml-output','results.json'),'utf8').then(JSON.parse,()=>null),charts={};
- for(const id of results?.charts??[])charts[id]=JSON.parse(await readFile(join(folder,'ml-output',id+'.json'),'utf8'));
- return {...answer,results,charts,folder};
+ for(const id of results?.charts??[])charts[id]=JSON.parse(await readFile(join(folder,'ml-output',`chart-${id}.json`),'utf8'));
+ return {...answer,results,charts,folder,saved:(await readdir(join(folder,'ml-output')).catch(()=>[])).sort()};
 }
 const far=(expected,actual)=>{assert.equal(expected.length,actual.length);return Math.max(0,...expected.map((value,index)=>Math.abs(value-actual[index])/Math.max(1,Math.abs(value))));},within=(expected,actual,what)=>{const most=far(expected,actual);assert.ok(most<=TOLERANCE,`${what}: ${most}`);return most;};
 const refused=(answer,pattern)=>{assert.notEqual(answer.code,0,answer.out);assert.match(answer.out,pattern);};
@@ -80,7 +120,7 @@ async function chartsMatch({charts,folder},experiment){
  for(const id of wanted){
   const {chart,reason}=drawChart(states.find(item=>item.id===id),experiment);assert.ok(chart,reason);
   assert.deepEqual(round({x:charts[id].x,y:charts[id].y,series:charts[id].series}),round({x:chart.x,y:chart.y,series:chart.series.map(({name,type,role,x,y})=>({name,type,role,x,y}))}),id);
-  const page=await readFile(join(folder,'ml-output',id+'.html'),'utf8'),{layout,traces}=chartFigure(chart,{title:states.find(item=>item.id===id).title,graph:GRAPH,appearance:all.appearance,panel:all.panels[id]??null});
+  const page=await readFile(join(folder,'ml-output',`chart-${id}.html`),'utf8'),{layout,traces}=chartFigure(chart,{title:states.find(item=>item.id===id).title,graph:GRAPH,appearance:all.appearance,panel:all.panels[id]??null});
   assert.ok(!/<script[^>]+src=/.test(page),'The drawing library is in the file');
   const call=page.slice(page.lastIndexOf('Plotly.newPlot(')),values=[];let depth=0,start=-1,quoted=false;
   for(let at=call.indexOf('[');values.length<2;at++){const char=call[at];if(quoted){if(char==='\\')at++;else if(char==='"')quoted=false;continue;}if(char==='"')quoted=true;else if('[{'.includes(char)){if(!depth++)start=at;}else if(']}'.includes(char)&&!--depth)values.push(JSON.parse(call.slice(start,at+1)));}
@@ -91,8 +131,92 @@ async function chartsMatch({charts,folder},experiment){
   assert.deepEqual(drawn.map(item=>[item.name,item.mode??null,item.line?.color??null,item.line?.dash??null,item.marker?.color??null]),traces.map(item=>[item.name,item.mode??null,item.line?.color??null,item.line?.dash??null,item.marker?.color??null]),id+' marks');
  }
 }
+const swapText=(made,from,to)=>({...made,files:made.files.map(file=>{if(!/^analysis/.test(file.name))return file;const book=file.name.endsWith('.ipynb'),quoted=value=>book?JSON.stringify(value).slice(1,-1):value;assert.ok(file.text.includes(quoted(from)),from);return {...file,text:file.text.replace(quoted(from),()=>quoted(to))};})});
+const BOTH=[{format:'csv',notebook:false},{format:'excel',notebook:true}],nothingSaved=(answer,pattern)=>{refused(answer,pattern);assert.deepEqual(answer.saved.filter(name=>name!=='mine.txt'),[]);assert.doesNotMatch(answer.out,/Traceback/);};
+/** The test charts with others in their place. */
+const withCharts=bodies=>{const manifest=structuredClone(PROBE_LOCAL.manifest),model=manifest.charts.find(item=>item.entry.id==='probe-alpha');for(const id of Object.keys(bodies))manifest.charts.push({...structuredClone(model),entry:{...structuredClone(model.entry),id}});return createFeatures([{...PROBE_LOCAL,manifest,charts:{...PROBE_LOCAL.charts,...Object.fromEntries(Object.keys(bodies).map(id=>[id,PROBE_LOCAL.charts['probe-alpha']]))},python:{...PROBE_LOCAL.python,charts:{...PROBE_LOCAL.python.charts,...bodies}}}]);};
 const checks={
- async 'exact replay, script and CSV'(){const made=replayOf(evaluated),done=await execute(made,whole(first),{settings:{RUN_FINAL_TEST:true}}),most=matchesReference(done);assert.match(done.out,/exactly that of the original analysis[^]*Every recorded score was repeated/);await chartsMatch(done,evaluated);return most;},
+ /** Any change that matters is refused, also in rows that the analysis left out, and nothing is saved. */
+ async 'ML06-P4-01 changed data in left-out rows'(){
+  const made=replayOf(evaluated),lines=whole(first),find=test=>{const at=lines.findIndex((line,index)=>index&&test(line,index));assert.ok(at>0);return at;},hidden=find(line=>line[7]==='no'),last=lines.findLastIndex(line=>line[7]==='no'),noTarget=find(line=>line[7]==='yes'&&line[5]===null),again=lines.length-1,same=/at least one value, or the order of the rows, is different/;
+  const edits={'target of a hidden row':list=>{list[hidden][5]=1;},'predictor of a hidden row':list=>{list[hidden][1]=.51;},'repeat key of a hidden row':list=>{list[hidden][6]+='x';},'target of a row without one':list=>{list[noTarget][5]=500;},'unreadable target of a row without one':list=>{list[noTarget][5]='broken';},'predictor of a row without target':list=>{list[noTarget][1]=.09;},
+   'target of a removed repeat':list=>{list[again][5]+=1;},'group of a removed repeat':list=>{list[again][0]+='x';},'filter word of a shown row':list=>{list[1][7]='no';},'filter word of a hidden row':list=>{list[hidden][7]='never';},'order of two hidden rows':list=>{[list[hidden],list[last]]=[list[last],list[hidden]];}};
+  for(const [name,edit] of Object.entries(edits)){const other=structuredClone(lines);edit(other);const both=/^target of a hidden|order/.test(name)?BOTH:[BOTH[0]];for(const how of both)nothingSaved(await execute(made,other,{...how,stale:true}),same);}
+  // The row lists and the split in the file are tied together, so they cannot be swapped for others.
+  const {test,folds}=evaluated.split;nothingSaved(await execute(swapText(made,`"test": "${test}"`,`"test": "${folds[0].check}"`),lines),/rows or the split in this file were changed/);nothingSaved(await execute(swapText(made,`"hidden": "${first.identity.hidden}"`,`"hidden": "${first.identity.used}"`),lines),/rows or the split in this file were changed/);
+  nothingSaved(await execute(swapText(made,'"keep": "first"','"keep": "last"'),lines),/rules for rows do not give the rows of the original analysis/);
+  // Awkward cells in left-out rows give the same hash in PyPlot and in Python, and one unreadable text is not another.
+  const odd=await world(input=>{const rows=input.rows,away=rows.filter(row=>row[7]==='no'),without=rows.filter(row=>row[7]==='yes'&&row[5]===null);away[0][0]='\u00e9\u{1f600}\u2028"\\,\n';away[0][1]=-0;away[0][2]=1e21;away[0][3]=1e-7;away[1][5]='<0.5';away[1][1]=.123456789;away[2][4]=null;without[0][5]='broken';return input;}),own=exportPython({...odd.base,mode:'replay',experiment:await referenceRun(odd.prepared,planned),identity:odd.identity,shareRows:true}),cells=whole(odd);
+  for(const how of BOTH){matchesReference(await execute(own,cells,how),{final:false});for(const [from,to] of [['broken','cracked'],['<0.5','<0.6']]){const other=cells.map(line=>line.map(value=>value===from?to:value));nothingSaved(await execute(own,other,how),same);}}
+  // A column that had no part in the analysis may change.
+  const free=structuredClone(lines);for(const line of free)line.push('note');matchesReference(await execute(made,free),{final:false});return Object.keys(edits).length+' changes refused';
+ },
+ /** A run that is not the same stops before the held-back rows, saves nothing, and removes what an earlier run saved. */
+ async 'ML06-P4-02 scores before the final test'(){
+  const made=replayOf(evaluated),lines=whole(first),{result}=evaluated,score=result.trials[0].folds[0].value,mean=result.trials[0].mean.value,final=result.finalTest.scores[0].score.value,wrong=result.trials.findIndex(item=>item.id!==result.selected),settings={RUN_FINAL_TEST:true},at=result.trials.findIndex(item=>item.id===result.selected);
+  const cases=[[swapText(made,String(score),String(score+.01)),/fold scores do NOT match[^]*Combination 1, fold 1/],[swapText(made,`"mean": ${mean}`,`"mean": ${mean+.01}`),/Combination 1, average/],[swapText(made,`"selected": ${at}`,`"selected": ${wrong}`),/Another combination was chosen/],[swapText(made,'"trials_planned": 4','"trials_planned": 5'),/number of combinations is different/]];
+  for(const [changed,pattern] of cases)for(const how of BOTH)for(const keepGoing of how.notebook?[false,true]:[false]){
+   const answer=await execute(changed,lines,{...how,settings,stale:true,keepGoing});if(keepGoing)assert.deepEqual(answer.saved,['mine.txt']);else{nothingSaved(answer,pattern);assert.ok(answer.saved.includes('mine.txt'));}assert.doesNotMatch(answer.out,/Running the final test|Final test:|Every recorded|All recorded/);
+  }
+  for(const how of BOTH){nothingSaved(await execute(swapText(made,`"rmse": ${final}`,`"rmse": ${final+.01}`),lines,{...how,settings,stale:true}),/final test scores do NOT match[^]*Final test, rmse/);
+   const skipped=await execute(made,lines,{...how,stale:true});matchesReference(skipped,{final:false});assert.match(skipped.results.compared,/final test was NOT run here, so its scores were not compared/);if(!how.notebook)assert.match(skipped.out,/was NOT run here/);assert.doesNotMatch(skipped.out,/All recorded scores|Every recorded score was/);}
+ },
+ /** A chart that changes all that it gets changes nothing else. */
+ async 'ML06-P4-03 a chart that changes its numbers'(){
+  const evil=`for trial in run["trials"]:
+    trial["mean"]["value"] = -1
+    trial["settings"]["model"]["alpha"] = 7
+    trial["folds"].clear()
+run["fold_predictions"]["actual"][0] = 1e9
+run["fold_predictions"]["predicted"].reverse()
+run["selected"] = "nothing"
+run["measure"]["id"] = "wrong"
+run["final_test"]["scores"].clear()
+run["final_test"]["predictions"]["predicted"][0] = 1e9
+`,features=withCharts({'evil-first':evil+'return chart(axis("x"), axis("y"), [series("s", "points", "data", [1], [1])])','evil-crash':evil+'run.clear()\nreturn chart(run["gone"], axis("y"), [])'}),settings={RUN_FINAL_TEST:true},lines=whole(first);
+  for(const how of BOTH){
+   const clean=await execute(replayOf(evaluated),lines,{...how,settings}),view={...all,charts:['evil-first','evil-crash',...all.charts]},dirty=await execute(replayOf(evaluated,{features,view}),lines,{...how,settings});matchesReference(dirty);
+   assert.deepEqual(dirty.results.result,clean.results.result);for(const id of all.charts)assert.deepEqual(dirty.charts[id],clean.charts[id],id);assert.ok(dirty.charts['evil-first']);assert.deepEqual(Object.keys(dirty.results.missing_charts),['evil-crash']);
+  }
+ },
+ async 'ML06-P4-04 chart names that look alike'(){
+  const ids=['test-a-b','test-a_b','results'],features=withCharts(Object.fromEntries(ids.map(id=>[id,`return chart(axis("made by ${id}"), axis("y"), [series("s", "points", "data", [1], [1])])`])));
+  for(const how of BOTH){const done=await execute(replayOf(evaluated,{features,view:{...all,panels:{},charts:ids}}),whole(first),how);matchesReference(done,{final:false});assert.deepEqual(ids.map(id=>done.charts[id].x.title),ids.map(id=>'made by '+id));}
+ },
+ /** A real workbook with date cells of Excel, read by the importer of PyPlot and by the Python files. */
+ async 'ML06-P4-05 date cells of Excel'(){
+  const pad=value=>String(value).padStart(2,'0'),wall=index=>`2026-${pad(index%12+1)}-${pad(index%28+1)}T${pad(4+index%19)}:${pad(index%60)}:${pad(index*7%60)}.${String(index*37%1000).padStart(3,'0')}`;
+  for(const [zone,epoch] of [['America/Toronto','1900'],['UTC','1904']]){
+   const folder=join(work,`dates-${epoch}`),columns=buildWorksheet(fixture).input.columns;await mkdir(folder);let lines,count=0;
+   // The same test has the same time, so the repeats stay repeats. Some times are written as text, with and without a time zone.
+   const own=await world(async input=>{
+    const numbers=new Map(),number=sample=>{if(!numbers.has(sample))numbers.set(sample,numbers.size);return numbers.get(sample);},time=sample=>{const index=number(sample);return index%9===4?wall(index):index%9===5?wall(index)+'Z':index%50===7?null:{datetime:wall(index)};};
+    lines=[[...columns.map(column=>column.name),'tested'],...input.rows.map(row=>[...row,time(row[6])])];count=lines.filter(line=>line.at(-1)?.datetime).length;await makeWorkbook(folder,lines,epoch);
+    const typed=[...columns,{name:'tested',type:'datetime',temporal:{timezone:zone}}],{rows,invalid,reasons}=await importWorkbook(join(folder,'data.xlsx'),typed);assert.deepEqual([invalid,reasons],[0,[]]);return {...input,columns:typed,rows};
+   },'tested');
+   assert.ok(count>350,`${count} date cells`);const experiment=await referenceRun(own.prepared,planned),made=exportPython({...own.base,mode:'replay',experiment,identity:own.identity,shareRows:true});
+   for(const notebook of [false,true])matchesReference(await execute(made,lines,{format:'excel',notebook,epoch,settings:{RUN_FINAL_TEST:true}}));
+   // One millisecond more in a hidden row is other data.
+   const other=structuredClone(lines),at=other.findIndex((line,index)=>index&&line[7]==='no'&&line.at(-1)?.datetime&&!line.at(-1).datetime.endsWith('9'));other[at][8].datetime=other[at][8].datetime.replace(/.$/,digit=>Number(digit)+1);nothingSaved(await execute(made,other,{format:'excel',epoch}),/at least one value/);
+  }
+  // A date or a date-time column that divides the rows in time order, and the cells that PyPlot refuses: never left out quietly.
+  const names=['x','y','note','day','moment'],types=['number','number','text','date','datetime'],columns=names.map((name,index)=>({name,type:types[index],...(name==='moment'?{temporal:{timezone:'America/Toronto'}}:{})})),rows=Array.from({length:90},(_,row)=>[row%7+.5,Math.sin(row),'n'+row%3,{datetime:`2026-0${row%9+1}-1${row%7}T00:00:00`},{datetime:wall(row*5%90)}]),lines=[names,...rows];
+  const folder=join(work,'dates-order');await mkdir(folder);await makeWorkbook(folder,lines);const typed=await importWorkbook(join(folder,'data.xlsx'),columns);assert.equal(typed.invalid,0);const ask=service(),sheet=await ask('register',{input:{name:'o',source:{kind:'manual'},columns,rows:typed.rows}}),[x,y,,day,moment]=sheet.columns.map(column=>column.id);let made;
+  for(const time of [day,moment]){
+   const config=configFor(fixture,{source:{datasetId:sheet.id,version:1},id:{strength:y}},plain=>({...plain,roles:{...plain.roles,target:y,predictors:[{columnId:x,as:'numeric'}],group:null,time,identifiers:[]},pipeline:{...plain.pipeline,category:[]},split:{...plain.split,method:'ordered',folds:3,gapDays:1}})),{confirm}=await ask('mlData',{action:'check',config}),mine=await ask('mlData',{action:'prepare',config,...(confirm?{confirm}:{})});
+   made=exportPython({features,runtime:RUNTIME,columns:sheet.columns,graph:GRAPH,config});
+   for(const notebook of [false,true]){const done=await execute(made,lines,{format:'excel',notebook});assert.equal(done.code,0,done.out);assert.deepEqual([done.results.used.length,done.results.left_out],[90,{}]);assert.deepEqual(done.results.split.test,[...mine.split.holdout.test]);assert.deepEqual(done.results.split.folds.map(fold=>fold.check),mine.split.folds.map(fold=>[...fold.check]));}
+  }
+  const all5=exportPython({features,runtime:RUNTIME,columns:sheet.columns,graph:GRAPH,config:configFor(fixture,{source:{datasetId:sheet.id,version:1},id:{strength:y}},plain=>({...plain,roles:{...plain.roles,target:y,predictors:[{columnId:x,as:'numeric'},{columnId:sheet.columns[2].id,as:'category'}],group:null,time:moment,identifiers:[day]},split:{...plain.split,method:'ordered',folds:3}})),rules:{kind:'ml-row-rules',schemaVersion:1,duplicates:{mode:'report',keys:[day,moment],blanks:'differ',keep:null}}});
+  const bad=[[4,{datetime:'2026-11-01T01:30:00'},/skip or repeat this time/],[4,{datetime:'2026-03-08T02:30:00'},/skip or repeat this time/],[4,'2026-03-08T02:30:00',/skip or repeat this time/],[4,{time:'08:30:00'},/a time of day or a duration/],[4,{duration:30},/a time of day or a duration/],[4,46000.5,/a plain number in a date column/],[3,{datetime:'2026-05-05T10:00:00'},/a date with a time in a column that holds only dates/],[3,46000,/a plain number in a date column/],[0,{datetime:'2026-05-05T00:00:00'},/a date cell of Excel in a column of the type number/],[2,{datetime:'2026-05-05T00:00:00'},/a date cell of Excel in a column of the type text/]];
+  for(const [index,[place,cell,pattern]] of bad.entries()){
+   const other=structuredClone(lines);other[12][place]=cell;const own=join(work,'dates-bad-'+index);await mkdir(own);await makeWorkbook(own,other);assert.ok((await importWorkbook(join(own,'data.xlsx'),columns)).invalid===1,`PyPlot takes ${JSON.stringify(cell)}`);
+   const answer=await execute(all5,other,{format:'excel',notebook:index%4===0});nothingSaved(answer,pattern);assert.match(answer.out,/Line 13/);
+  }
+  const early=structuredClone(lines);early[12][3]={datetime:'1900-02-10T00:00:00'};nothingSaved(await execute(all5,early,{format:'excel'}),/before 1 March 1900 differently/);
+  const fine=await execute(all5,lines,{format:'excel'});assert.equal(fine.code,0,fine.out);return bad.length+1+' kinds of cells refused';
+ },
+ async 'exact replay, script and CSV'(){const made=replayOf(evaluated),done=await execute(made,whole(first),{settings:{RUN_FINAL_TEST:true}}),most=matchesReference(done);assert.match(done.out,/The data is the same as in the original analysis[^]*Every recorded fold score and average, and the chosen combination, were repeated[^]*All recorded scores were repeated, also those of the final test/);await chartsMatch(done,evaluated);return most;},
  async 'exact replay, notebook and Excel'(){const done=await execute(replayOf(evaluated),whole(first),{format:'excel',notebook:true,settings:{RUN_FINAL_TEST:true}}),most=matchesReference(done);await chartsMatch(done,evaluated);return most;},
  async 'exact replay, script and Excel'(){return matchesReference(await execute(replayOf(evaluated),whole(first),{format:'excel',settings:{RUN_FINAL_TEST:true}}));},
  async 'exact replay, notebook and CSV'(){return matchesReference(await execute(replayOf(evaluated),whole(first),{notebook:true,settings:{RUN_FINAL_TEST:true}}));},
@@ -170,7 +294,7 @@ const checks={
 };
 const failed=[],only=option('only');
 for(const [name,check] of Object.entries(checks)){
- if(only&&!name.includes(only)||!notebookPython&&/notebook|draft|awkward/.test(name))continue;
+ if(only&&!name.includes(only)||!notebookPython&&/notebook|draft|awkward|ML06-P4/.test(name))continue;
  const begin=Date.now();try{report.checks[name]=await check()??true;console.log(`${name}: passed (${((Date.now()-begin)/1000).toFixed(1)} s) ${report.checks[name]===true?'':report.checks[name]}`);}catch(error){failed.push(name);report.checks[name]=error.message;console.error(`${name}: FAILED ${error.message.slice(0,3000)}`);}
 }
 if(option('out'))await writeFile(option('out'),JSON.stringify({schemaVersion:1,commit:process.env.PYPLOT_PR_HEAD_SHA||null,finishedAt:new Date().toISOString(),...report,failed},null,1)+'\n');

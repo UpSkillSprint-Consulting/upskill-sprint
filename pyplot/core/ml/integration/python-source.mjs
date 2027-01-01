@@ -11,10 +11,11 @@ import math
 import re
 import struct
 import sys
-from datetime import date, datetime, time
+from datetime import date, datetime, time, timezone
 from decimal import Decimal
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 
 class DataProblem(SystemExit):
@@ -40,6 +41,12 @@ def check_environment():
         print("Note:", message)
 
 
+# The results of an earlier run would look like those of this one if it stops halfway.
+FOLDER = Path(OUTPUT_DIR)
+for name in ["results.json"] + [f"chart-{entry['id']}{kind}" for entry in ANALYSIS["charts"] for kind in (".json", ".html")]:
+    (FOLDER / name).unlink(missing_ok=True)
+# A replay becomes True only after its scores are compared. The final test and the saving look at it, also if somebody runs the cells by hand.
+VERIFIED = ANALYSIS["mode"] != "replay"
 check_environment()
 
 import numpy as np
@@ -66,6 +73,7 @@ def read_table():
     path = Path(DATA_PATH)
     if not path.is_file():
         raise DataProblem(f"There is no file at DATA_PATH: {path}")
+    global DATES_FROM_1904
     kind = INPUT_FORMAT if INPUT_FORMAT != "auto" else {".csv": "csv", ".xlsx": "excel"}.get(path.suffix.lower())
     if kind == "csv":
         with path.open(encoding=CSV_ENCODING, newline="") as file:
@@ -74,6 +82,7 @@ def read_table():
         book = load_workbook(path, read_only=True, data_only=True)
         if SHEET_NAME is not None and SHEET_NAME not in book.sheetnames:
             raise DataProblem("SHEET_NAME is not in this workbook. It has: " + ", ".join(book.sheetnames))
+        DATES_FROM_1904 = book.epoch.year == 1904
         sheet = book[SHEET_NAME] if SHEET_NAME is not None else book.worksheets[0]
         lines = [list(line) for line in sheet.iter_rows(values_only=True)]
         book.close()
@@ -205,14 +214,58 @@ def read_moment(value):
     return day * DAY + ((hour * 60 + minute) * 60 + second) * 1000 + int((match[5] or "").ljust(3, "0")) - offset
 
 
+def to_moment(wall, zone):
+    """A local date and time as PyPlot reads it: in the time zone of the column. A time that the clocks skip or repeat there is refused."""
+    try:
+        place = timezone.utc if zone == "UTC" else ZoneInfo(zone)
+        found = {wall.replace(tzinfo=place, fold=fold).astimezone(timezone.utc) for fold in (0, 1)}
+        found = [moment for moment in found if moment.astimezone(place).replace(tzinfo=None, fold=0) == wall]
+    except ZoneInfoNotFoundError:
+        raise DataProblem(f"This computer does not know the time zone {zone}. Run: python -m pip install tzdata") from None
+    except OverflowError:
+        raise DataProblem(f"The date {wall} is too far away to be read in the time zone {zone}") from None
+    return found[0].replace(tzinfo=None).isoformat(timespec="milliseconds") + "Z" if len(found) == 1 else None
+
+
+def read_cell(value, column, line):
+    """Turns date cells of Excel into the text that PyPlot understands, as its import does. What it cannot take is refused, and never left out quietly."""
+    kind = column["type"]
+
+    def stop(why):
+        raise DataProblem(f"Line {line}, column {column['header']!r}: {why}")
+
+    if isinstance(value, datetime):
+        if kind not in ("date", "datetime"):
+            stop(f"a date cell of Excel in a column of the type {kind}. Write it as {kind}, or change the column in PyPlot")
+        if value < datetime(1900, 3, 1) and not DATES_FROM_1904:
+            stop("Excel counts days before 1 March 1900 differently. Write this date as text, such as 1900-02-28")
+        if kind == "date":
+            if value.time() != time():
+                stop("a date with a time in a column that holds only dates. Remove the time, or change the column in PyPlot")
+            return value.strftime("%Y-%m-%d")
+        return to_moment(value, column["timezone"]) or stop(f"the clocks in {column['timezone']} skip or repeat this time. Write it with its time zone, such as 2026-12-31T08:30-06:00")
+    if value is not None and not isinstance(value, (str, bool, int, float)):
+        stop("a time of day or a duration, which this analysis cannot read. Write a full date and time")
+    if kind in ("date", "datetime") and value is not None and not isinstance(value, str) and judge_cell(value, column, "key")[0] != MISSING:
+        stop("a plain number in a date column. Format it as a date in Excel, or write it as text, such as 2026-12-31")
+    if kind == "datetime" and value and re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?", value, re.ASCII) and read_moment(value + "Z") is not None:
+        return to_moment(datetime.fromisoformat(value), column["timezone"]) or stop(f"the clocks in {column['timezone']} skip or repeat this time. Write it with its time zone")
+    return value
+
+
+def held_value(value, kind):
+    """PyPlot holds a number in a number column and not its text, so 3.0 in the file is the same as 3. Other text stays text, as in PyPlot."""
+    if kind in ("number", "integer") and isinstance(value, str) and not (re.match(r"[+-]?0\d", value, re.ASCII) and DECIMAL.fullmatch(value)):
+        number = read_number(value, "strict" if NUMBER_FORMAT == "plain" else NUMBER_FORMAT)
+        return value if number is None else number
+    return value
+
+
 def judge_cell(value, column, use):
     """Returns (state, value) by the same rules as PyPlot: what is missing, invalid, a detection limit or usable."""
     kind, policy = column["type"], {**RULES, **column["policy"]}
     numeric = kind in ("number", "integer")
-    if numeric and isinstance(value, str) and not (re.match(r"[+-]?0\d", value, re.ASCII) and DECIMAL.fullmatch(value)):
-        # PyPlot holds a number here and not its text, so 3.0 in the file is the same as 3. Other text stays text, as in PyPlot.
-        number = read_number(value, "strict" if NUMBER_FORMAT == "plain" else NUMBER_FORMAT)
-        value = value if number is None else number
+    value = held_value(value, kind)
     if value is None:
         return MISSING, None
     if isinstance(value, str):
@@ -226,8 +279,6 @@ def judge_cell(value, column, use):
             return INVALID, None
         if kind not in ("number", "integer"):
             value = number_text(value)
-    elif isinstance(value, (datetime, date)) and kind == "date" and (not isinstance(value, datetime) or value.time() == time()):
-        value = value.strftime("%Y-%m-%d") if value.year > 999 else ""
     else:
         return INVALID, None
     token = value if isinstance(value, str) else number_text(value) if isinstance(value, float) else str(value).lower()
@@ -275,11 +326,13 @@ def judge_cell(value, column, use):
 
 
 def read_column(key, use):
-    return [judge_cell(row[PLACES[key]], ANALYSIS["columns"][key], use) for row in ROWS]
+    return [judge_cell(value, ANALYSIS["columns"][key], use) for value in VALUES[key]]
 
 
+DATES_FROM_1904 = False
 HEADER, ROWS = read_table()
 PLACES = place_columns(HEADER)
+VALUES = {key: [read_cell(row[PLACES[key]], column, line) for line, row in enumerate(ROWS, HEADER_ROW + 1)] for key, column in ANALYSIS["columns"].items()}
 print(f"{len(ROWS)} rows read")
 `;
 
@@ -292,7 +345,7 @@ def unpack(packed, count):
     return [row for row in range(count) if bits[row >> 3] >> (row & 7) & 1]
 
 
-def choose_rows(cells):
+def choose_rows(cells, hidden=()):
     """Decides which rows can be used, and counts every other row with its reason. A policy that says "reject" stops the analysis."""
     reasons, problems = {}, {}
     used = []
@@ -301,6 +354,8 @@ def choose_rows(cells):
         problems.setdefault(name, []).append(row + HEADER_ROW + 1)
 
     def reason_for(row):
+        if row in hidden:
+            return "filtered"
         state = cells["target"][row][0]
         if state in (BELOW, ABOVE):
             return "censored" if POLICIES["censored"] == "exclude-row" else reject("the target has a detection limit", row)
@@ -353,21 +408,25 @@ def find_repeats(used, times):
     return sets, {row for rows in sets for row in rows if row != choose(rows)}
 
 
-def digest_of(cells, used):
-    """One hash over every value that the model may see, in order. It shows whether this is the data of the original analysis."""
+def source_digest():
+    """One hash over every row, also the left-out ones, and every column that the analysis or its filter used. PyPlot works it out in the same way."""
     sha = hashlib.sha256()
-    for place, (key, kind) in enumerate(ANALYSIS["digest_order"]):
-        column = [cells[key][row] for row in used]
-        sha.update(f"|{place}|{kind}|{len(column)}|".encode())
-        sha.update(bytes(state for state, _ in column))
-        if kind == "names":
-            sha.update(json.dumps([value for _, value in column], ensure_ascii=False, separators=(",", ":")).encode())
-        elif kind == "groups":
-            seen = {}
-            sha.update(struct.pack(f"<{len(column)}d", *(float(seen.setdefault(value, len(seen) + 1)) for _, value in column)))
-        else:
-            sha.update(struct.pack(f"<{len(column)}d", *(0.0 if value is None else value + 0.0 for _, value in column)))
+    for place, key in enumerate(ANALYSIS["identity_order"]):
+        column = ANALYSIS["columns"][key]
+        numeric = column["type"] in ("number", "integer")
+        cells = []
+        for raw, (state, value) in zip(VALUES[key], read_column(key, "number" if numeric else "key")):
+            if state != VALUE:
+                value = held_value(raw, column["type"])
+            shown = None if state == MISSING else value if isinstance(value, str) else str(value).lower() if isinstance(value, bool) else number_text(value)
+            cells.append(json.dumps([state, shown], ensure_ascii=False, separators=(",", ":")) + ",")
+        sha.update((f"|{place}|{len(ROWS)}|" + "".join(cells)).encode("utf-8", "surrogatepass"))
     return sha.hexdigest()
+
+
+def lists_digest(saved):
+    parts = [str(saved["count"]), saved["used"], saved["hidden"], saved["train"], saved["test"]] + [fold[part] for fold in saved["folds"] for part in ("train", "check")]
+    return hashlib.sha256("|".join(parts).encode()).hexdigest()
 
 
 CELLS = {"target": read_column(ROLES["target"], "number")}
@@ -376,27 +435,35 @@ for item in ROLES["predictors"]:
 for role in ("group", "time"):
     if ROLES[role] is not None:
         CELLS[role] = read_column(ROLES[role], role)
-SETS, LEFT_OUT = [], {}
-if ANALYSIS["mode"] == "replay":
-    if len(ROWS) != ANALYSIS["rows"]["count"]:
-        raise DataProblem(f"This is not the data of the original analysis: it had {ANALYSIS['rows']['count']} rows, and this file has {len(ROWS)}. Use the file that holds the whole worksheet, or export a template for new data.")
-    USED = unpack(ANALYSIS["rows"]["used"], len(ROWS))
-    if digest_of(CELLS, USED) != ANALYSIS["rows"]["digest"]:
-        raise DataProblem("This is not the data of the original analysis: at least one value, or the order of the rows, is different. Export a template for new data.")
-    print("The data is exactly that of the original analysis")
-else:
-    if ANALYSIS["filtered"] and not HIDDEN_ROWS_REMOVED:
-        raise DataProblem("The worksheet had a filter, which this file cannot repeat. Save only the rows that were shown, then set HIDDEN_ROWS_REMOVED = True.")
-    USED, LEFT_OUT = choose_rows(CELLS)
-    if ANALYSIS["repeats"] is not None:
-        SETS, removed = find_repeats(USED, [value for _, value in CELLS.get("time", [])])
-        if removed:
-            LEFT_OUT["duplicate"] = len(removed)
-            USED = [row for row in USED if row not in removed]
-        print(f"{len(SETS)} sets of repeated rows, {len(removed)} rows removed")
-    if not USED:
-        raise DataProblem("No row can be used")
-print(f"{len(USED)} rows used, left out: {LEFT_OUT or 'none'}" if ANALYSIS["mode"] != "replay" else f"{len(USED)} rows used")
+REPLAY = ANALYSIS["mode"] == "replay"
+HIDDEN = set()
+if REPLAY:
+    saved = ANALYSIS["rows"]
+    if lists_digest(saved) != saved["lists"]:
+        raise DataProblem("The rows or the split in this file were changed. Make the export again.")
+    if len(ROWS) != saved["count"]:
+        raise DataProblem(f"This is not the data of the original analysis: it had {saved['count']} rows, and this file has {len(ROWS)}. Use the file that holds the whole worksheet, or export a template for new data.")
+    if source_digest() != saved["digest"]:
+        raise DataProblem("This is not the data of the original analysis: at least one value, or the order of the rows, is different. Left-out and hidden rows count too. Export a template for new data.")
+    HIDDEN = set(unpack(saved["hidden"], len(ROWS)))
+elif ANALYSIS["filtered"] and not HIDDEN_ROWS_REMOVED:
+    raise DataProblem("The worksheet had a filter, which this file cannot repeat. Save only the rows that were shown, then set HIDDEN_ROWS_REMOVED = True.")
+USED, LEFT_OUT = choose_rows(CELLS, HIDDEN)
+SETS, REMOVED = [], set()
+if ANALYSIS["repeats"] is not None:
+    SETS, REMOVED = find_repeats(USED, [value for _, value in CELLS.get("time", [])])
+    if REMOVED:
+        LEFT_OUT["duplicate"] = len(REMOVED)
+        USED = [row for row in USED if row not in REMOVED]
+    print(f"{len(SETS)} sets of repeated rows, {len(REMOVED)} rows removed")
+if not USED:
+    raise DataProblem("No row can be used")
+if REPLAY:
+    repeats = None if ANALYSIS["repeats"] is None else {"sets": len(SETS), "rows": sum(map(len, SETS)), "removed": len(REMOVED)}
+    if USED != unpack(saved["used"], len(ROWS)) or LEFT_OUT != saved["excluded"] or repeats != saved["repeats"]:
+        raise DataProblem("The rules for rows do not give the rows of the original analysis. Make the export again.")
+    print("The data is the same as in the original analysis: every row, also the left-out ones, in every column that it used")
+print(f"{len(USED)} rows used, left out: {LEFT_OUT or 'none'}")
 
 
 def as_number(cell):
@@ -574,8 +641,7 @@ def split_ordered(units, times, percent, folds, gap_days):
     return {"train": rows_of(train), "test": rows_of(test), "folds": parts}
 
 
-if ANALYSIS["mode"] == "replay":
-    saved = ANALYSIS["rows"]
+if REPLAY:
     SPLIT = {"train": unpack(saved["train"], len(USED)), "test": unpack(saved["test"], len(USED)),
              "folds": [{part: unpack(fold[part], len(USED)) for part in ("train", "check")} for fold in saved["folds"]]}
 else:
@@ -638,16 +704,59 @@ else:
     print("Chosen:", TRIALS[best]["id"], TRIALS[best]["settings"])
 `;
 
+/** Only in a replay. It comes before the final test, so a run that is not the same never reaches the held-back rows and saves nothing. */
+export const VERIFY=text`
+VERIFIED = False
+RECORDED = ANALYSIS["recorded"]
+DIFFERENCES = []
+
+
+def compare(name, original, repeated):
+    if (original is None) != (repeated is None) or original is not None and not abs(original - repeated) <= ANALYSIS["tolerance"] * max(1.0, abs(original)):
+        DIFFERENCES.append(f"{name}: {original} in PyPlot, {repeated} here")
+
+
+def stop_if_different(what):
+    if DIFFERENCES:
+        raise DataProblem(f"{what} do NOT match the original analysis, so nothing was saved: " + "; ".join(DIFFERENCES[:10]))
+
+
+if len(TRIALS) != len(RECORDED["trials"]) or ANALYSIS["state"] != "partial" and len(TRIALS) != ANALYSIS["trials_planned"]:
+    DIFFERENCES.append("The number of combinations is different")
+for place, (original, repeated) in enumerate(zip(RECORDED["trials"], TRIALS), 1):
+    if len(original["folds"]) != len(repeated["folds"]):
+        DIFFERENCES.append(f"Combination {place} has another number of folds")
+    for fold, (before, after) in enumerate(zip(original["folds"], repeated["folds"]), 1):
+        compare(f"Combination {place}, fold {fold}", before, after["value"])
+    compare(f"Combination {place}, average", original["mean"], repeated["mean"]["value"])
+if RESULT["selected"] != (None if RECORDED["selected"] is None else TRIALS[RECORDED["selected"]]["id"] if RECORDED["selected"] < len(TRIALS) else "missing"):
+    DIFFERENCES.append("Another combination was chosen")
+stop_if_different("The fold scores")
+VERIFIED = True
+print("Every recorded fold score and average" + (" was repeated" if RECORDED["selected"] is None else ", and the chosen combination, were repeated") + " within the stated tolerance")
+`;
+
 export const FINAL=text`
+if not VERIFIED:
+    raise DataProblem("The recorded scores were not repeated, so there is no final test. Run the whole file again.")
 if not RUN_FINAL_TEST:
     print("The final test was not run. The held-back rows were not scored.")
 elif ANALYSIS["mode"] == "replay" and ANALYSIS["recorded"]["final_test"] is None:
     raise DataProblem("The original analysis had no final test, so there is none to repeat. Set RUN_FINAL_TEST = False. PyPlot must open that test itself, or you can export a template.")
 elif FINAL_MODEL is not None:
     print("Running the final test. PyPlot does not know about it: this does not change the record of final tests there.")
+    VERIFIED = ANALYSIS["mode"] != "replay"
     guess = FINAL_MODEL.predict(TABLE.iloc[SPLIT["test"]])
     RESULT.update(state="evaluated", final_test={"scores": [{"measure": name, "score": score(name, TARGET[SPLIT["test"]], guess)} for name in ANALYSIS["final_measures"]],
                   "predictions": {"rows": SPLIT["test"], "actual": TARGET[SPLIT["test"]].tolist(), "predicted": guess.tolist()}})
+    if ANALYSIS["mode"] == "replay":
+        repeated = {item["measure"]: item["score"]["value"] for item in RESULT["final_test"]["scores"]}
+        if set(repeated) != set(RECORDED["final_test"]):
+            DIFFERENCES.append("Other measures were scored")
+        for name, original in RECORDED["final_test"].items():
+            compare(f"Final test, {name}", original, repeated.get(name))
+        stop_if_different("The final test scores")
+        VERIFIED = True
     for item in RESULT["final_test"]["scores"]:
         print("Final test:", item["measure"], item["score"]["value"])
 `;
@@ -730,53 +839,41 @@ def make_figure(made, look):
 `;
 
 export const FINISH=text`
-RECORDED = ANALYSIS["recorded"]
-DIFFERENCES = []
-
-
-def compare(name, original, repeated):
-    if (original is None) != (repeated is None) or original is not None and abs(original - repeated) > ANALYSIS["tolerance"] * max(1.0, abs(original)):
-        DIFFERENCES.append(f"{name}: {original} in PyPlot, {repeated} here")
-
-
-FOLDER = Path(OUTPUT_DIR)
+if not VERIFIED:
+    raise DataProblem("The recorded scores were not repeated, so nothing is saved. Run the whole file again.")
+# From here on the numbers are fixed. Each chart gets a fresh copy, so none of them can change the results or another chart.
+SNAPSHOT = json.dumps(RESULT, allow_nan=False)
 FOLDER.mkdir(parents=True, exist_ok=True)
 FIGURES, MISSING_CHARTS = {}, {}
 for entry in ANALYSIS["charts"]:
-    if not all(NEEDS[need](RESULT) for need in entry["needs"]):
+    if not all(NEEDS[need](json.loads(SNAPSHOT)) for need in entry["needs"]):
         MISSING_CHARTS[entry["id"]] = "This run does not have the numbers for it"
         continue
     try:
-        made = CHARTS[entry["id"]](RESULT)
-        FIGURES[entry["id"]] = make_figure(made, entry["look"])
+        made = json.loads(json.dumps(CHARTS[entry["id"]](json.loads(SNAPSHOT)), allow_nan=False))
+        FIGURES[entry["id"]] = make_figure(made, json.loads(json.dumps(entry["look"])))
     except Exception as error:
         MISSING_CHARTS[entry["id"]] = f"It could not be made: {error}"
         continue
-    (FOLDER / (entry["id"] + ".json")).write_text(json.dumps(made, allow_nan=False), encoding="utf-8")
-    FIGURES[entry["id"]].write_html(FOLDER / (entry["id"] + ".html"), include_plotlyjs=True)
+    (FOLDER / f"chart-{entry['id']}.json").write_text(json.dumps(made), encoding="utf-8")
+    FIGURES[entry["id"]].write_html(FOLDER / f"chart-{entry['id']}.html", include_plotlyjs=True)
 for name, reason in MISSING_CHARTS.items():
     print(f"Chart {name} was not drawn. {reason}")
 
-if RECORDED is not None:
-    for place, (original, repeated) in enumerate(zip(RECORDED["trials"], TRIALS), 1):
-        for fold, (before, after) in enumerate(zip(original["folds"], repeated["folds"]), 1):
-            compare(f"Combination {place}, fold {fold}", before, after["value"])
-        compare(f"Combination {place}, average", original["mean"], repeated["mean"]["value"])
-    if RECORDED["selected"] is not None and RECORDED["selected"] != int(RESULT["selected"].split("-")[1]) - 1:
-        DIFFERENCES.append("Another combination was chosen")
-    if RESULT["final_test"] is not None:
-        repeated = {item["measure"]: item["score"]["value"] for item in RESULT["final_test"]["scores"]}
-        for name, original in RECORDED["final_test"].items():
-            compare(f"Final test, {name}", original, repeated.get(name))
-(FOLDER / "results.json").write_text(json.dumps({"label": ANALYSIS["label"], "result": RESULT, "split": SPLIT, "used": USED, "left_out": LEFT_OUT, "charts": list(FIGURES),
-                                                 "missing_charts": MISSING_CHARTS, "differences": DIFFERENCES}, allow_nan=False), encoding="utf-8")
+if ANALYSIS["mode"] != "replay":
+    COMPARED = "Nothing was compared with PyPlot: this is a new analysis"
+elif ANALYSIS["recorded"]["final_test"] is None:
+    COMPARED = "All recorded scores were repeated. The original analysis had no final test"
+elif RESULT["final_test"] is not None:
+    COMPARED = "All recorded scores were repeated, also those of the final test"
+else:
+    COMPARED = "The recorded fold scores were repeated. The recorded final test was NOT run here, so its scores were not compared"
+(FOLDER / "results.json").write_text(json.dumps({"label": ANALYSIS["label"], "compared": COMPARED, "result": json.loads(SNAPSHOT), "split": SPLIT, "used": USED, "left_out": LEFT_OUT,
+                                                 "charts": list(FIGURES), "missing_charts": MISSING_CHARTS}, allow_nan=False), encoding="utf-8")
 print(f"Saved in {FOLDER.resolve()}")
 if "get_ipython" in globals():
     from IPython.display import HTML, display
     for place, figure in enumerate(FIGURES.values()):
         display(HTML(figure.to_html(full_html=False, include_plotlyjs=place == 0)))
-if DIFFERENCES:
-    raise DataProblem("The numbers do NOT match the original analysis: " + "; ".join(DIFFERENCES[:10]))
-if RECORDED is not None:
-    print("Every recorded score was repeated within the stated tolerance")
+print(COMPARED)
 `;

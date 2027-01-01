@@ -65,7 +65,7 @@ const PYTHON_PARTS={steps:'methods',measures:'measures',candidates:'methods',cha
  * Joins the features of all slices. `parts` is a list of {manifest, charts, python}, where `charts` has one function for each chart in the manifest.
  * `python` is how the same things are written in a Python file, each by its name in the manifest:
  * - steps: ({setting, fixed}) => a tree of library calls. - measures: the library function that scores (actual, predicted).
- * - candidates: config => the combinations to try, for a model. - charts: the lines of Python that work out the numbers of a chart.
+ * - candidates: for a model, {grid: config => the combinations to try}, with one entry for each way of searching that is proved. - charts: the lines of Python that work out the numbers of a chart.
  */
 export function createFeatures(parts){
  const all=Object.fromEntries(Object.keys(KINDS).map(key=>[key,new Map()])),builders=new Map(),names=new Set(),python=Object.fromEntries(Object.keys(PYTHON_PARTS).map(part=>[part,new Map()]));

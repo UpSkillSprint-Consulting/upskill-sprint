@@ -10,7 +10,7 @@ How a worksheet becomes the typed columns and the split that the ML worker takes
 | `pyplot/core/ml/data/repeats.mjs` | Finds repeated rows by the key columns that a person chose |
 | `pyplot/core/ml/data/worksheet-rows.mjs` | Chooses the usable rows, counts every other row with a reason, and builds the columns |
 | `pyplot/core/ml/splits/split-planner.mjs` | Makes the final test and the folds. The contract then proves the plan |
-| `pyplot/core/ml/integration/data-service.mjs` | The worker operation `mlData`: check, prepare, profile and release |
+| `pyplot/core/ml/integration/data-service.mjs` | The worker operation `mlData`: check, prepare, identify, profile and release |
 | `pyplot/core/ml/integration/worksheet-entry.mjs` | A separate worksheet worker that has the operation. The live one does not |
 
 ## Rules
@@ -127,6 +127,7 @@ The live page does not show ML results and does not carry them when it saves. Pa
 | `pyplot/core/ml/integration/python-export.mjs` | Checks what can be written, describes it as plain data, and writes the files |
 | `pyplot/core/ml/integration/python-source.mjs` | The Python that every export shares. Fixed text |
 | `pyplot/core/ml/integration/python-code.mjs` | Writes values and library calls as Python |
+| `pyplot/core/ml/data/source-identity.mjs` | One hash over everything in the worksheet that decides an analysis. The worksheet worker makes it (`mlData`, identify) |
 | `pyplot/core/ml/integration/zip-files.mjs` | One ZIP of the same files |
 | `scripts/pyplot-ml-foundation-python.mjs` | Runs the exported files for real, offline, and compares every number |
 
@@ -136,7 +137,7 @@ An export has `analysis.py`, `analysis.ipynb`, `requirements.txt`, `requirements
 
 | | When | What it does |
 |---|---|---|
-| Exact replay | A finished or stopped run, its worksheet, and the person agrees that the files say which rows were used | Checks every value by one hash, repeats the recorded combinations on the recorded rows, and compares each score |
+| Exact replay | A finished or stopped run, its worksheet, and the person agrees that the files say which rows were used | Checks that the file is the same data, chooses the rows again, repeats the recorded combinations, and compares each score |
 | Template | Any run | Trains again on the data that it is given, with a new split. It carries no old score |
 | Planned | A draft that was never trained | The same as a template. No run, model or worker is needed |
 
@@ -145,7 +146,13 @@ An export has `analysis.py`, `analysis.ipynb`, `requirements.txt`, `requirements
 - **Making the files trains and scores nothing.** It only writes text, and works without the ML worker.
 - **The whole recipe or nothing.** A step, measure, search or column without proof or without Python stops the export, by name. A chart that cannot go in is named in the README with its reason.
 - **The final test stays closed.** `RUN_FINAL_TEST` is False in every file. A replay can only repeat a final test that PyPlot has already done. PyPlot's record does not change.
-- **No data in the files:** no cell, row label or prediction. They hold column names and the worksheet settings of those columns. Only an agreed replay holds which rows were used and held back, by their place, and the recorded scores.
+- **No data in the files:** no cell, row label or prediction. They hold column names and the worksheet settings of those columns. Only an agreed replay holds which rows were used, hidden and held back, by their place, and the recorded scores.
+- **The same data means every row and every column that mattered** (`ML06-P4-01`): target, predictors, group, time, repeat keys and the filter's columns, also in hidden and left-out rows, and the order of the rows. The worksheet worker says what they were; without that, or with a filter column that the file cannot read, there is no exact replay but still a template. Python then chooses the rows again and must get the recorded rows, counts and repeats. One more hash ties the row lists and the split together.
+- **Scores are compared before the final test** (`ML06-P4-02`): every fold score, every average, the number of combinations and the chosen one. If one differs, the held-back rows are not scored and nothing is saved. A run first removes the results of the run before it. The last line says whether the recorded final test was repeated, was not run, or never existed. The same holds if somebody runs the cells of the notebook one by one.
+- **Each chart gets its own copy of the numbers** (`ML06-P4-03`), made after everything is fixed. What a chart does to it reaches neither the results nor another chart.
+- **Each chart has its own function and files** (`ML06-P4-04`), also if two IDs differ only in a dash.
+- **Date cells of Excel are read as at import** (`ML06-P4-05`), in the time zone of the column, and so is text without a time zone. What the import refuses stops the file, with the line: a time that the clocks skip or repeat, a time in a column of dates, a time of day, a duration, a plain number, or a date in a column of numbers or text.
+- **No random search** (`ML06-P4-06`). The ML04 test model spaces its values evenly whatever the seed is, so nothing proves one. Python is listed for each way of searching, and one without it stops the export. ML15 owns random search.
 - **Names are data.** Every name is written as one Python string, and never into a comment, the guide or a file name. Steps can use only scikit-learn, NumPy and SciPy.
 - **Cells, rows, repeats and splits follow PyPlot.** The same file, settings and seed give the same split. The check compares thousands of cells and every way of splitting for amounts.
 - **Nothing is guessed.** Other data, a missing column, a missing package or other versions stop the file with a plain message.
@@ -157,5 +164,7 @@ An export has `analysis.py`, `analysis.ipynb`, `requirements.txt`, `requirements
 - The Python versions of the steps, measures and charts belong to the test model. ML08 and ML09 bring the real ones, and the download button. Nothing in the product can be exported until then.
 - Half of a detection limit is used as its name says. No engine in PyPlot does this yet, so ML08 must compare it.
 - PyPlot cannot save a whole worksheet as a file yet. A worksheet that was changed after its import needs that, or the changes made by hand in the original file. An exact replay refuses a file that is not the same.
-- A datetime in Excel has no time zone, so such a column must be text with one, such as 2026-12-31T08:30Z.
+- Days before 1 March 1900 in a workbook that counts from 1900 are refused, because Excel counts them differently. Write them as text.
+- A date and time without a time zone that was typed into a worksheet by hand is not valid in PyPlot, but it is read at import and here. An exact replay of such a worksheet refuses the file.
+- The hash of the data cannot be turned back into values. But somebody who has all other values could try out a missing one, as with any such hash, so the agreement to share covers it.
 - Tested with Python 3.14 on Linux. The packages are also published for Windows and macOS; that is not tested here.

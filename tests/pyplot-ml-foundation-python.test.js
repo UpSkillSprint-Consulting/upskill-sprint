@@ -8,7 +8,7 @@ const all=()=>parts??=(async()=>{
  const dispatch=lib.createWorkerService(),ask=lib.ask=async(...args)=>dispatch(...args),sheet=lib.sheet=await lib.enterWorksheet(ask,lib.buildWorksheet(fixture).input),config=lib.configFor(fixture,sheet),rules=lib.rules=lib.rulesFor(sheet.id),{confirm}=await ask('mlData',{action:'check',config,rules});
  lib.prepared={config,...await ask('mlData',{action:'prepare',config,rules,confirm})};const {columns,validationPolicy}=await ask('metadata',sheet.source);
  lib.base={features:lib.createFeatures([lib.PROBE_LOCAL]),runtime:lib.RUNTIME,columns,validationPolicy,graph:lib.GRAPH};lib.evaluated=await lib.referenceRun(lib.prepared,lib.planned);
- lib.draft={...lib.base,config,rules,filtered:true};lib.replay={...lib.base,mode:'replay',experiment:lib.evaluated,projection:lib.prepared.projection,shareRows:true};
+ lib.draft={...lib.base,config,rules,filtered:true};lib.replay={...lib.base,mode:'replay',experiment:lib.evaluated,identity:lib.identity=await ask('mlData',{action:'identify',config,rules}),shareRows:true};
  lib.fileOf=(made,name)=>made.files.find(file=>file.name===name).text;return lib;
 })();
 const clone=value=>structuredClone(value);
@@ -43,8 +43,8 @@ test('no file holds a value, a label or a prediction, and only an agreed replay 
 });
 test('an exact replay is refused when the run, the data or the versions are not those of the original',async()=>{
  const {exportPython,replay,prepared,ask,evaluated,base}=await all();
- assert.throws(()=>exportPython({...replay,experiment:undefined,config:prepared.config}),/Only a finished or stopped run/);assert.throws(()=>exportPython({...replay,projection:null}),/needs the worksheet of the original analysis/);
- const other=await ask('mlData',{action:'prepare',config:prepared.config});assert.throws(()=>exportPython({...replay,projection:other.projection}),/not the data of the original analysis/);
+ assert.throws(()=>exportPython({...replay,experiment:undefined,config:prepared.config}),/Only a finished or stopped run/);assert.throws(()=>exportPython({...replay,identity:null}),/needs the worksheet of the original analysis/);
+ const other=await ask('mlData',{action:'identify',config:prepared.config});assert.throws(()=>exportPython({...replay,identity:other}),/not the data of the original analysis/);
  const swapped=clone(evaluated);swapped.data.repeats.sets++;assert.throws(()=>exportPython({...base,mode:'template',experiment:swapped}));
  const config=clone(prepared.config);config.split.seed++;assert.throws(()=>exportPython({...replay,config}),/another configuration/);
 });
@@ -105,4 +105,52 @@ test('an export leaves the saved run as it was and asks nothing of a model or a 
 test('the shared Python is fixed text that neither reaches the network nor runs other programs',async()=>{
  const {PYTHON_SOURCE}=await all();for(const [name,text] of Object.entries(PYTHON_SOURCE)){assert.doesNotMatch(text,/\b(?:eval|exec|__import__|subprocess|socket|urllib|requests|pickle|joblib|os\.)\b|\$\{|[^\n\x20-\x7e]/,name);}
  assert.ok(Object.values(PYTHON_SOURCE).join('').includes('if not RUN_FINAL_TEST:'));
+});
+// Regression tests for the independent audit of cf6f4955. scripts/pyplot-ml-foundation-python.mjs runs the same findings in a real Python.
+test('ML06-P4-01: an exact replay needs the identity of the whole worksheet, and that identity holds no value',async()=>{
+ const {exportPython,replay,ask,prepared,rules,identity,sheet,buildWorksheet,fixture,enterWorksheet,configFor,rulesFor,evaluated,fileOf}=await all();
+ const reasons=Object.fromEntries(identity.excluded.map(item=>[item.reason,item.count]));assert.ok(reasons.filtered>0);assert.equal(identity.rowCount,500);
+ // Target, four roles, repeat keys and the filter column: every one of them is in the hash, each once.
+ const ids=new Set([prepared.config.roles.target,...prepared.config.roles.predictors.map(item=>item.columnId),...rules.duplicates.keys]);for(const id of ids)assert.ok(identity.columns.includes(id));assert.ok(identity.columns.length>ids.size);assert.equal(new Set(identity.columns).size,identity.columns.length);
+ const text=JSON.stringify(identity);for(const secret of [...fixture.columns.heat.slice(0,40),...prepared.projection.rowIds.slice(0,40),'Line 1'])assert.ok(!text.includes(`"${secret}"`),secret);
+ // Any cell of any of those columns changes the hash, also in a row that the filter hides or that has no target.
+ const {input}=buildWorksheet(fixture),names=input.columns.map(column=>column.name),hidden=input.rows.findIndex(row=>row.at(-1)!=='yes');assert.ok(hidden>=0);
+ const digest=async edit=>{const other=buildWorksheet(fixture).input;edit(other.rows);const own=await enterWorksheet(ask,other),config=configFor(fixture,own);return (await ask('mlData',{action:'identify',config,rules:rulesFor(own.id)})).digest;};
+ assert.equal(await digest(()=>{}),identity.digest);const place=id=>names.indexOf(replay.columns.find(column=>column.id===id).name),seen=new Set([identity.digest]);
+ for(const id of identity.columns){const at=place(id),value=await digest(rows=>{const was=rows[hidden][at];rows[hidden][at]=typeof was==='number'?was+1:was===null?(at===place(prepared.config.roles.target)?1:'z'):at===names.length-1?'not':was+'z';});assert.ok(!seen.has(value),names[at]);seen.add(value);}
+ assert.ok(!seen.has(await digest(rows=>{rows.push(rows.splice(hidden,1)[0]);})),'The order of the rows counts');
+ // Without the identity, or with one of another worksheet, settings or rules, there is no exact replay but there is still a template.
+ for(const edit of [item=>{item.source.version++;},item=>{item.config='0'.repeat(64);},item=>{item.rules='0'.repeat(64);},item=>{item.projection='0'.repeat(64);},item=>{item.rowIds='0'.repeat(64);},item=>{item.filter=null;},item=>{item.excluded[0].count++;},item=>{item.repeats.sets++;},item=>{item.rowCount++;},item=>{item.used=item.hidden;}]){const other=clone(identity);edit(other);assert.throws(()=>exportPython({...replay,identity:other}),/not the data of the original analysis\. Export a template/,String(edit));}
+ for(const identity of [undefined,null])assert.throws(()=>exportPython({...replay,identity}),/export a template/);assert.throws(()=>exportPython({...replay,identity:{...identity,extra:1}}));assert.equal(exportPython({...replay,mode:'template',identity:null}).mode,'template');
+ const filter=identity.columns.at(-1),columns=replay.columns.map(column=>column.id===filter?{...column,type:'duration'}:column);assert.throws(()=>exportPython({...replay,columns}),/filter of the worksheet uses a column that the Python file cannot read/);
+ assert.ok(fileOf(exportPython(replay),'analysis.py').includes(identity.digest)&&sheet.id&&evaluated);
+});
+test('ML06-P4-02: the recorded scores are compared before the final test, and nothing is saved before that',async()=>{
+ const {exportPython,replay,draft,fileOf}=await all(),script=fileOf(exportPython(replay),'analysis.py'),at=text=>{const place=script.indexOf(text);assert.ok(place>0,text);return place;};
+ const order=[at('.unlink(missing_ok=True)'),at('TRIALS.append({'),at('stop_if_different("The fold scores")'),at('FINAL_MODEL.predict('),at('stop_if_different("The final test scores")'),at('SNAPSHOT = json.dumps('),at('.write_text(')];assert.deepEqual(order,[...order].sort((a,b)=>a-b));
+ assert.doesNotMatch(script,/Every recorded score was repeated/);assert.match(script,/The recorded final test was NOT run here, so its scores were not compared/);assert.equal(script.match(/if not VERIFIED:/g).length,2);
+ const book=JSON.parse(fileOf(exportPython(replay),'analysis.ipynb')).cells.filter(cell=>cell.cell_type==='code');assert.equal(book.length,10);assert.ok(!fileOf(exportPython(draft),'analysis.py').includes('stop_if_different("The fold scores")'));
+});
+test('ML06-P4-03: a chart gets a copy of its own and cannot name the results',async()=>{
+ const {exportPython,replay,chartBody,fileOf}=await all(),script=fileOf(exportPython(replay),'analysis.py');
+ assert.match(script,/CHARTS\[entry\["id"\]\]\(json\.loads\(SNAPSHOT\)\)/);assert.doesNotMatch(script,/CHARTS\[[^\n]*\(RESULT\)/);assert.match(script,/"result": json\.loads\(SNAPSHOT\)/);
+ for(const name of ['RESULT','TRIALS','GUESSES','ANALYSIS','CHARTS','NEEDS','RECORDED','FIGURES','TABLE','USED','MEASURES','SNAPSHOT'])assert.throws(()=>chartBody(`${name}.clear()\nreturn chart()`),/may only work out numbers/,name);assert.throws(()=>chartBody('global x\nreturn chart()'));
+});
+test('ML06-P4-04: two chart IDs never share a Python function or a file',async()=>{
+ const {exportPython,draft,createFeatures,PROBE_LOCAL,PYTHON,fileOf}=await all(),manifest=clone(PROBE_LOCAL.manifest),first=manifest.charts.find(item=>item.entry.id==='probe-alpha'),ids=['test-a-b','test-a_b','test-a-b-2','results'];
+ const body=id=>`return chart(axis("${id}"), axis("y"), [series("s", "points", "data", [1], [1])])`;manifest.charts=ids.map(id=>({...clone(first),entry:{...clone(first.entry),id}}));
+ const charts=Object.fromEntries(ids.map(id=>[id,PROBE_LOCAL.charts['probe-alpha']])),features=createFeatures([{...PROBE_LOCAL,manifest,charts,python:{...PYTHON,charts:Object.fromEntries(ids.map(id=>[id,body(id)]))}}]),view={kind:'ml-chart-view',schemaVersion:1,choice:'custom',charts:ids,appearance:null,panels:{}};
+ const script=fileOf(exportPython({...draft,features,view}),'analysis.py'),functions=[...script.matchAll(/^def (chart_\w+)\(run\):\n {4}return chart\(axis\("([^"]+)"\)/gm)].map(item=>[item[2],item[1]]);
+ assert.deepEqual(functions.map(item=>item[0]),ids);assert.equal(new Set(functions.map(item=>item[1])).size,ids.length);for(const [id,name] of functions)assert.ok(script.includes(`    "${id}": ${name},`),id);assert.ok(script.includes('chart-{entry'));
+});
+test('ML06-P4-05: a date-time column carries its time zone into the file',async()=>{
+ const {describePython,draft}=await all(),id=draft.config.roles.predictors[0].columnId,columns=temporal=>draft.columns.map(column=>column.id===id?{...column,type:'datetime',...temporal}:column),zone=temporal=>Object.values(describePython({...draft,rules:null,columns:columns(temporal),config:{...clone(draft.config),roles:{...clone(draft.config.roles),predictors:draft.config.roles.predictors.slice(1),time:id,group:null},split:{...draft.config.split,method:'ordered'}}}).description.columns).find(column=>column.type==='datetime').timezone;
+ assert.equal(zone({}),'UTC');assert.equal(zone({temporal:{timezone:'America/Toronto'}}),'America/Toronto');
+});
+test('ML06-P4-06: a random search is not offered as Python, because nothing proves one',async()=>{
+ const {exportPython,draft,PROBE,PROBE_LOCAL,PYTHON,createFeatures}=await all(),random=clone(draft.config);random.search.mode='random';
+ for(const {manifest} of [PROBE,PROBE_LOCAL]){const {modes}=manifest.searches.find(item=>item.search==='random');for(const mode of ['browser','script','notebook']){assert.equal(modes[mode].evidence,null);assert.match(modes[mode].reason,/ML15/);}}
+ assert.throws(()=>exportPython({...draft,config:random}),/random[^]*ML15/);assert.deepEqual(Object.keys(PYTHON.candidates.ridge),['grid']);
+ // Even a slice that claims the proof cannot export a search that it has no Python for.
+ const manifest=clone(PROBE_LOCAL.manifest);manifest.searches.find(item=>item.search==='random').modes=clone(manifest.searches.find(item=>item.search==='grid').modes);assert.throws(()=>exportPython({...draft,config:random,features:createFeatures([{...PROBE_LOCAL,manifest}])}),/A random search of this model cannot be written as Python/);
 });

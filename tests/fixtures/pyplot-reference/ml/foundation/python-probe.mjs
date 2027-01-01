@@ -8,7 +8,7 @@ import {createExperimentStore} from '../../../../../pyplot/core/ml/persistence/e
 import {makeSavedExperiment} from '../../../../../pyplot/core/ml/persistence/saved-experiment.mjs';
 import {probeManifest} from '../runtime/ridge-manifest.mjs';
 import {GRAPH} from './results.mjs';
-import {withModes} from './probe-feature.mjs';
+import {NO_RANDOM,withModes} from './probe-feature.mjs';
 
 const ran='scripts/pyplot-ml-foundation-python.mjs',proof={evidence:ran,reason:null};
 /** Proved in the browser by ML04, and as both Python files by the check named here. */
@@ -26,7 +26,8 @@ export const PYTHON={
   ridge:({setting})=>call('sklearn.linear_model','Ridge',{alpha:setting('alpha'),tol:1e-12})
  },
  measures:{rmse:use('sklearn.metrics','root_mean_squared_error'),mae:use('sklearn.metrics','mean_absolute_error'),r2:use('sklearn.metrics','r2_score')},
- candidates:{ridge:({pipeline:{model},search})=>spaced(model.tune.alpha,search.candidates).map(alpha=>({[model.id]:{alpha}}))},
+ /** The engine of ML04 tries evenly spaced values. It has no random search, so none is offered here; ML15 owns that. */
+ candidates:{ridge:{grid:({pipeline:{model},search})=>spaced(model.tune.alpha,search.candidates).map(alpha=>({[model.id]:{alpha}}))}},
  charts:{
   'probe-agreement':agreement('"fold_predictions"','Training rows, predicted by folds that did not see them'),
   'probe-final-agreement':`run = {"final": run["final_test"]["predictions"]}\n`+agreement('"final"','Held-back rows'),
@@ -38,7 +39,7 @@ return chart(axis("Predicted"), axis("Actual minus predicted"), [
 return chart(axis("Fold", "category"), axis(run["measure"]["id"]), [series("Chosen model", "bars", "data", [f"Fold {place}" for place in range(1, len(folds) + 1)], [item["value"] for item in folds])])`,
   'probe-alpha':`trials = sorted(run["trials"], key=lambda item: item["settings"]["model"]["alpha"])
 return chart(axis("Penalty"), axis("Average " + run["measure"]["id"]), [series("Combinations", "points", "data", [item["settings"]["model"]["alpha"] for item in trials], [item["mean"]["value"] for item in trials])])`}};
-export const PROBE_LOCAL={...withModes(LOCAL_MODES),python:PYTHON};
+export const PROBE_LOCAL={...withModes(LOCAL_MODES,copy=>{copy.searches.find(item=>item.search==='random').modes=structuredClone(NO_RANDOM);}),python:PYTHON};
 
 const manifest=readMLCapabilities(probeManifest(RUNTIME)),good=value=>({value,reason:null});
 /** A finished run with the numbers from planned-split.json, which ordinary Python made. `state` is partial, selected or evaluated. */
