@@ -39,6 +39,6 @@ export function expression(tree,imports){
  */
 export function chartBody(source){
  if(typeof source!=='string'||source.length>8000||!/^\S/.test(source)||!/\breturn chart\(/.test(source))refuse('invalid','The Python of a chart must return a chart');
- if(/\b(?:import|exec|eval|open|compile|globals|locals|getattr|setattr|input|global|nonlocal|Path|DATA_PATH|ROWS|CELLS|TARGET|TABLE|USED|SPLIT|ANALYSIS|TRIALS|GUESSES|RESULT|SNAPSHOT|RECORDED|NEEDS|CHARTS|FIGURES|MEASURES|FINAL_MODEL|FOLDER|VALUES|HIDDEN|LEFT_OUT|DIFFERENCES|VERIFIED|COMPARED|MISSING_CHARTS|json|sys|os)\b|__|[^\n\x20-\x7e]/.test(source))refuse('invalid','The Python of a chart may only work out numbers from its run');
+ if(/\b(?:import|exec|eval|open|compile|globals|locals|getattr|setattr|input|global|nonlocal|Path|DATA_PATH|ROWS|CELLS|TARGET|TABLE|USED|SPLIT|ANALYSIS|TRIALS|GUESSES|RESULT|SNAPSHOT|RECORDED|NEEDS|CHARTS|FIGURES|MEASURES|FINAL_MODEL|FOLDER|VALUES|HIDDEN|LEFT_OUT|DIFFERENCES|COMPLETED|STEPS|MADE|SOURCE|RUN_SETTINGS|begin_step|end_step|remove_saved|COMPARED|MISSING_CHARTS|json|sys|os)\b|__|[^\n\x20-\x7e]/.test(source))refuse('invalid','The Python of a chart may only work out numbers from its run');
  return source.trimEnd().split('\n').map(line=>line?'    '+line:line).join('\n');
 }

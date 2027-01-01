@@ -128,7 +128,7 @@ test('ML06-P4-01: an exact replay needs the identity of the whole worksheet, and
 test('ML06-P4-02: the recorded scores are compared before the final test, and nothing is saved before that',async()=>{
  const {exportPython,replay,draft,fileOf}=await all(),script=fileOf(exportPython(replay),'analysis.py'),at=text=>{const place=script.indexOf(text);assert.ok(place>0,text);return place;};
  const order=[at('.unlink(missing_ok=True)'),at('TRIALS.append({'),at('stop_if_different("The fold scores")'),at('FINAL_MODEL.predict('),at('stop_if_different("The final test scores")'),at('SNAPSHOT = json.dumps('),at('.write_text(')];assert.deepEqual(order,[...order].sort((a,b)=>a-b));
- assert.doesNotMatch(script,/Every recorded score was repeated/);assert.match(script,/The recorded final test was NOT run here, so its scores were not compared/);assert.equal(script.match(/if not VERIFIED:/g).length,2);
+ assert.doesNotMatch(script,/Every recorded score was repeated/);assert.match(script,/The recorded final test was NOT run here, so its scores were not compared/);assert.ok(script.indexOf('stop_if_different("The fold scores")')<script.indexOf('end_step("Compare the combinations")'));assert.ok(script.indexOf('stop_if_different("The final test scores")')<script.indexOf('end_step("Final test")'));
  const book=JSON.parse(fileOf(exportPython(replay),'analysis.ipynb')).cells.filter(cell=>cell.cell_type==='code');assert.equal(book.length,10);assert.ok(!fileOf(exportPython(draft),'analysis.py').includes('stop_if_different("The fold scores")'));
 });
 test('ML06-P4-03: a chart gets a copy of its own and cannot name the results',async()=>{
@@ -153,4 +153,35 @@ test('ML06-P4-06: a random search is not offered as Python, because nothing prov
  assert.throws(()=>exportPython({...draft,config:random}),/random[^]*ML15/);assert.deepEqual(Object.keys(PYTHON.candidates.ridge),['grid']);
  // Even a slice that claims the proof cannot export a search that it has no Python for.
  const manifest=clone(PROBE_LOCAL.manifest);manifest.searches.find(item=>item.search==='random').modes=clone(manifest.searches.find(item=>item.search==='grid').modes);assert.throws(()=>exportPython({...draft,config:random,features:createFeatures([{...PROBE_LOCAL,manifest}])}),/A random search of this model cannot be written as Python/);
+});
+test('ML06-P4-07: a filter compares what is stored, so the identity does too',async()=>{
+ const {createWorkerService,exportPython,replay,identity,fixture,buildWorksheet,enterWorksheet,configFor,rulesFor,fileOf}=await all();
+ const look=async(type,cells,filter,policy)=>{const work=createWorkerService(),ask=async(...args)=>work(...args),{input}=buildWorksheet(fixture);input.columns[7].type=type;if(policy)input.validationPolicy=policy;input.rows.forEach((row,index)=>{row[7]=cells(row[7]==='yes',index);});const own=await enterWorksheet(ask,input,filter),made=await ask('mlData',{action:'identify',config:configFor(fixture,own),rules:rulesFor(own.id)});return {...made,stored:made.filterColumns.map(item=>item.stored).join()};};
+ const keep=(...items)=>({values:{mode:'keep',items}}),tokens={missingTokens:['NA','N/A','-999'],whitespaceIsMissing:true,booleanWords:true};
+ // Each pair means the same to every analysis, but not to the filter.
+ for(const [type,one,other,rest,filter] of [['text','NA','N/A','no',keep('NA')],['text','NA',null,'no',keep('NA')],['text',' ','  ','no',keep(' ')],['datetime','2026-01-01T00:00:00Z','2026-01-01T00:00:00+00:00','2026-02-02T00:00:00Z',keep('2026-01-01T00:00:00Z')],['boolean','yes','true','no',keep('yes')],['boolean',true,'yes',false,keep(true)],['number',-999,null,1,keep(-999)],['text','NA','N/A','no',{condition:{operator:'equals',value:'NA'}}]]){
+  const label=JSON.stringify([type,one,other]),first=await look(type,shown=>shown?one:rest,filter,tokens),again=await look(type,shown=>shown?one:rest,filter,tokens);assert.equal(first.digest,again.digest,label);
+  for(const at of [0,20]){const changed=await look(type,(shown,index)=>index===at?(shown?other:one):shown?one:rest,filter,tokens);assert.notEqual(changed.digest,first.digest,label+at);assert.notEqual(changed.hidden,first.hidden,label+at);}
+  const hidden=await look(type,(shown,index)=>shown?one:index===20?other:rest,filter,tokens);assert.notEqual(hidden.digest,first.digest,label+' hidden');
+ }
+ // An empty cell and empty text are one choice in the filter, "(Blanks)", and no file can tell them apart.
+ const blank=await look('text',shown=>shown?null:'no',keep(null)),empty=await look('text',shown=>shown?'':'no',keep(null));assert.deepEqual([blank.digest,blank.hidden],[empty.digest,empty.hidden]);
+ // What a file cannot show is never called the same.
+ const states=await Promise.all([['number',(shown,index)=>shown?index%2?5:'5':1,keep(5,'5')],['boolean',(shown,index)=>shown?index%2?true:'true':false,keep(true,'true')],['number',(shown,index)=>shown?index%2?5:'many':1,keep(5,'many')],['number',shown=>shown?5:1,keep(5)],['text',shown=>shown?'5':'1',keep('5')]].map(item=>look(...item)));
+ assert.deepEqual(states.map(item=>item.stored),['unclear','unclear','values','values','text']);
+ const unclear=clone(identity);unclear.filterColumns[0].stored='unclear';assert.throws(()=>exportPython({...replay,identity:unclear}),/look the same in a file but are not the same for the filter[^]*Export a template/);
+ // The file says which column has a filter, and not what the filter looks for.
+ const script=fileOf(exportPython(replay),'analysis.py');assert.match(script,/"filter_order": \[\s*\{\s*"key": "c\d+",\s*"stored": "text"/);assert.doesNotMatch(script.slice(0,script.indexOf('# %% Packages')),/\byes\b/);
+});
+test('ML06-P4-08: every step asks for the ones before it, and forgets what it made in another run',async()=>{
+ const {exportPython,replay,draft,fileOf,chartBody}=await all();
+ for(const made of [exportPython(replay),exportPython(draft)]){
+  const cells=JSON.parse(fileOf(made,'analysis.ipynb')).cells.filter(cell=>cell.cell_type==='code').map(cell=>cell.source.join('')),steps=[...JSON.parse(cells[1].match(/^STEPS = (\[[^\]]*\])/m)[1].replace(/,\s*\]/,']'))];
+  assert.equal(steps.length,cells.length);assert.match(cells[0],/^COMPLETED = \[\]/);assert.match(cells[0],/\nCOMPLETED = \["Settings"\]$/);
+  for(const [index,cell] of cells.entries())if(index){const begin=`begin_step("${steps[index]}")`;if(index>1)assert.ok(cell.startsWith(begin+'\n'),begin);else assert.ok(cell.includes('\n'+begin+'\n'));assert.ok(cell.endsWith(`\nend_step("${steps[index]}")`));}
+  // Whatever a cell makes from the data is in the list of what is forgotten.
+  const kept=new Set(['DAY','SAFE','DECIMAL','RULES','GROUPS','TOLERANCE','NEEDS','MEASURES','REPLAY','DATES_FROM_1904','FROM_CSV','FOLDER','RUN_SETTINGS','MADE','VALUE','MISSING','INVALID','BELOW','ABOVE']),listed=cells[1].slice(cells[1].indexOf('MADE = {'),cells[1].indexOf('def settings_now'));
+  for(const cell of cells.slice(2))for(const [,names] of cell.matchAll(/^ {0,4}([A-Z][A-Z_0-9]*(?:, [A-Z][A-Z_0-9]*)*) = /gm))for(const name of names.split(', '))assert.ok(kept.has(name)||listed.includes(`"${name}"`),name);
+ }
+ for(const name of ['begin_step("Charts")','end_step("Charts")','remove_saved()','COMPLETED.append("x")','STEPS.clear()'])assert.throws(()=>chartBody(name+'\nreturn chart()'),/may only work out numbers/);
 });

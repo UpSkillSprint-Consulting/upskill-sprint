@@ -7,7 +7,7 @@ import {normalizeValidationPolicy} from '../../validation-policy.mjs';
 import {canonical,contract,dictionary,fingerprint,flag,hash,header,id,integer,list,nullable,number,oneOf,record,refuse,sourceId,text} from '../contracts/base.mjs';
 import {configHash,readMLConfig,readSource,stepsOf} from '../contracts/config.mjs';
 import {matchRowRules} from '../contracts/projection.mjs';
-import {identityColumns} from '../data/source-identity.mjs';
+import {identityColumns,READABLE} from '../data/source-identity.mjs';
 import {DEFAULT_CHART_VIEW,readMLChartView} from '../persistence/chart-view.mjs';
 import {readSavedExperiment} from '../persistence/saved-experiment.mjs';
 import {chartStates,exportedCharts} from './charts.mjs';
@@ -24,8 +24,6 @@ export const ENVIRONMENT=Object.freeze({python:'3.14',packages:Object.freeze({'n
 export const TOLERANCE=1e-6;
 const FOLDER='pyplot-ml-analysis',LABELS={replay:'Original Analysis (exact replay)',template:'Reusable Analysis Template',planned:'Planned Analysis (untrained template)'};
 
-/** The kinds of column that the Python file can read. */
-const READABLE=Object.freeze(['number','integer','text','boolean','date','datetime']);
 const plainColumn=record({header:value=>typeof value==='string'&&value.length<=4096?value:refuse('invalid','A column name is not text'),same_header:integer(1),occurrence:integer(0),type:oneOf(READABLE),
  /** The time zone in which PyPlot reads a date-time that names none, such as a date cell of Excel. */
  timezone:nullable(text(64)),
@@ -40,7 +38,7 @@ export const readPythonExport=contract('ml-python-export',{1:record({...header('
  task:oneOf(['regression']),model:id,state:oneOf(['selected','partial']),packages:dictionary(text(20),{max:20}),filtered:flag,
  columns:dictionary(plainColumn,{max:200}),
  roles:record({target:key,predictors:list(record({key,as:oneOf(['numeric','category'])}),{min:1,max:100}),group:nullable(key),time:nullable(key)}),
- identity_order:list(key,{max:200,unique:true}),
+ identity_order:list(key,{max:200,unique:true}),filter_order:list(record({key,stored:oneOf(['text','values'])}),{max:200}),
  policies:record({missingTarget:any,missingRole:any,invalidPredictor:any,censored:any}),
  repeats:nullable(record({mode:any,keys:list(key,{min:1,max:20}),blanks:any,keep:any})),
  split:record({method:oneOf(['random','grouped','ordered','grouped-ordered']),test_percent:integer(10,50),folds:integer(2,10),seed:integer(0,0xffffffff),gap_days:number(0)}),
@@ -51,7 +49,8 @@ export const readPythonExport=contract('ml-python-export',{1:record({...header('
  charts:list(record({id,needs:list(id,{max:10}),look:any}),{max:60})})});
 
 const readIdentity=contract('ml-source-identity',{1:record({...header('ml-source-identity',1),source:readSource,config:hash,rules:hash,projection:hash,rowIds:hash,filter:nullable(hash),rowCount:integer(1),used:rowText,hidden:rowText,
- excluded:list(record({reason:text(40),count:integer(1)}),{max:20}),repeats:nullable(record({sets:integer(0),rows:integer(0),removed:integer(0)})),columns:list(sourceId,{min:2,max:400,unique:true}),digest:hash})});
+ excluded:list(record({reason:text(40),count:integer(1)}),{max:20}),repeats:nullable(record({sets:integer(0),rows:integer(0),removed:integer(0)})),columns:list(sourceId,{min:2,max:400,unique:true}),
+ filterColumns:list(record({columnId:sourceId,stored:oneOf(['text','values','unclear'])}),{max:400}),digest:hash})});
 /** Ties the row lists in a file together, so that one of them cannot be changed by itself. Python works it out in the same way. */
 const rowsHash=rows=>{const sha=createSha256();sha.update(new TextEncoder().encode([rows.count,rows.used,rows.hidden,rows.train,rows.test,...rows.folds.flatMap(fold=>[fold.train,fold.check])].join('|')));return sha.hex();};
 /** The look of one chart, resolved now, in light colours like every other file that leaves PyPlot. */
@@ -92,6 +91,7 @@ function replayParts({config,rules,experiment,identity:given,shareRows},columns)
   identity.rowCount!==data.sourceRowCount||identity.used!==data.used||!same(identity.excluded,data.excluded)||!same(identity.repeats,data.repeats))refuse('mismatch','This is not the data of the original analysis. Export a template');
  const odd=identity.columns.map(id=>columns.find(column=>column.id===id)).find(column=>!column||!READABLE.includes(column.type));
  need(!odd,'The filter of the worksheet uses a column that the Python file cannot read, so it cannot tell whether the data is the same. Export a template');
+ need(identity.filterColumns.every(item=>item.stored!=='unclear'&&identity.columns.includes(item.columnId)),'The filter of the worksheet uses a column with cells that look the same in a file but are not the same for the filter, such as the number 5 and the text "5". So nobody can tell whether a file is the same data. Export a template');
  for(const name of ['numpy','scipy','scikit-learn'])need(packages[name]===ENVIRONMENT.packages[name],`This run was made with ${name} ${packages[name]}, and the Python files are tested with ${ENVIRONMENT.packages[name]}. Export a template`);
  const rows={count:data.sourceRowCount,used:data.used,hidden:identity.hidden,train:split.train,test:split.test,folds:split.folds.map(({train,check})=>({train,check}))};
  return {identity,rows:{...rows,excluded:Object.fromEntries(data.excluded.map(item=>[item.reason,item.count])),repeats:data.repeats&&{...data.repeats},digest:identity.digest,lists:rowsHash(rows)},
@@ -119,7 +119,7 @@ export function describePython({features,runtime,mode='template',config:given,ex
  return {left,description:readPythonExport({kind:'ml-python-export',schemaVersion:1,mode,label:LABELS[mode==='replay'?'replay':experiment?'template':'planned'],config:configHash(config),task,model:pipeline.model.method,state:partial?'partial':'selected',
   packages:{...ENVIRONMENT.packages},filtered:replay?false:experiment?experiment.data.filter!==null:filtered===true,columns:described,
   roles:{target:keys.get(roles.target),predictors:roles.predictors.map(item=>({key:keys.get(item.columnId),as:item.as})),group:roles.group===null?null:keys.get(roles.group),time:roles.time===null?null:keys.get(roles.time)},
-  identity_order:replay?replay.identity.columns.map(columnId=>keys.get(columnId)):[],policies:{...config.policies},
+  identity_order:replay?replay.identity.columns.map(columnId=>keys.get(columnId)):[],filter_order:replay?replay.identity.filterColumns.map(item=>({key:keys.get(item.columnId),stored:item.stored})):[],policies:{...config.policies},
   repeats:rowRules?.duplicates?{...rowRules.duplicates,keys:rowRules.duplicates.keys.map(item=>keys.get(item))}:null,
   split:{method:split.method,test_percent:split.testPercent,folds:split.folds,seed:split.seed,gap_days:split.gapDays},measure:{id:config.measure,better:measure},
   final_measures:replay?.recorded.final_test?Object.keys(replay.recorded.final_test):features.python.measuresFor(task),candidates:JSON.parse(JSON.stringify(candidates)),trials_planned:search.candidates,tolerance:TOLERANCE,
@@ -142,7 +142,9 @@ function modelCode(features,config,description){
  return `${head.join('\n')}\n\n\ndef build_model(settings):\n    """The untrained model. "settings" holds the values that are being tried."""\n${lines.join('\n')}\n\n\ndef feature_names(model):\n    try:\n        return [str(name) for name in model[:-1].get_feature_names_out()]\n    except Exception:\n        return []\n\n\nMEASURES = {\n${measures.join('\n')}\n}\n`;
 }
 function settingsCode({mode,filtered,...rest}){
- const first=`# The file with your data: a CSV file or an Excel workbook with the whole worksheet, and its column names in one row.
+ const first=`COMPLETED = []  # Running this cell starts a new run. Nothing of the run before it is used again.
+
+# The file with your data: a CSV file or an Excel workbook with the whole worksheet, and its column names in one row.
 # CSV:   DATA_PATH = "strength.csv"
 # Excel: DATA_PATH = "strength.xlsx"  and, if it is not the first sheet, SHEET_NAME = "Tests"
 DATA_PATH = "worksheet.csv"
@@ -160,9 +162,11 @@ RUN_FINAL_TEST = False
 ${mode==='replay'?'\n# An exact replay needs the package versions in requirements.txt.\nALLOW_OTHER_VERSIONS = False\n':'\nALLOW_OTHER_VERSIONS = True\n'}${filtered?'\n# The worksheet had a filter. Save only the rows that were shown, and then change this to True.\nHIDDEN_ROWS_REMOVED = False\n':'\nHIDDEN_ROWS_REMOVED = True\n'}`;
  const {kind:_,schemaVersion:_v,config,columns,...plain}=rest,usual=normalizeValidationPolicy({}),short=policy=>Object.fromEntries(Object.entries(policy).filter(([name,value])=>JSON.stringify(value)!==JSON.stringify(usual[name])));
  const data=JSON.parse(JSON.stringify({mode,filtered,recipe:config,...plain,columns:Object.fromEntries(Object.entries(columns).map(([name,column])=>[name,{...column,policy:short(column.policy)}]))}));
- return `${first}\n# The analysis as it was set up in PyPlot. ${mode==='replay'?'Changing it makes this another analysis.':'You can change it for your own data.'}\nANALYSIS = ${literal(data)}\n`;
+ return `${first}\n# The analysis as it was set up in PyPlot. ${mode==='replay'?'Changing it makes this another analysis.':'You can change it for your own data.'}\nANALYSIS = ${literal(data)}\nCOMPLETED = ["Settings"]\n`;
 }
-/** The sections of the analysis, in the order in which they run. Both file formats are made from this one list. */
+const end=title=>`\nend_step(${literal(title)})\n`;
+/** The sections of the analysis, in the order in which they run. Both file formats are made from this one list. Each one
+ * may start only after the ones before it have finished in the same run, so a notebook cannot go on with something that is left from another run. */
 function sections(features,config,description){
  const replay=description.mode==='replay';
  // Two IDs may differ only in a sign that Python does not allow in a name. The place at the end keeps every name different.
@@ -178,7 +182,7 @@ function sections(features,config,description){
   ['Final test','Runs only if RUN_FINAL_TEST is True.',PYTHON.FINAL],
   ['Charts','The chosen charts, in the chosen order and look.',PYTHON.CHARTS_START+'\n\n'+(charts.length?charts.join('\n\n')+'\n\n':'')+`CHARTS = {${table.length?'\n'+table.join('\n')+'\n':''}}\n`],
   ['Save the results','Writes the numbers and charts into OUTPUT_DIR. They hold predictions for your rows, so keep them as safe as your data.',PYTHON.FINISH]
- ].map(([title,about,code])=>({title,about,code}));
+ ].map(([title,about,code],index,all)=>({title,about,code:index===0?code:index===1?`STEPS = ${literal(all.map(item=>item[0]))}\n${code}${end(title)}`:`begin_step(${literal(title)})\n\n${code}${end(title)}`}));
 }
 const lock=packages=>Object.entries(packages).map(([name,version])=>`${name}==${version}`).join('\n')+'\n';
 function guide(description,left){
@@ -198,14 +202,14 @@ On Windows, write \`.venv\\Scripts\\python\` instead of \`.venv/bin/python\`.
 
 1. Open \`analysis.py\` or \`analysis.ipynb\` and set \`DATA_PATH\` at the top to your CSV or Excel file. For Excel, set \`SHEET_NAME\` if it is not the first sheet.
 2. Script: \`.venv/bin/python analysis.py\`
-3. Notebook: also install \`requirements-notebook.txt\`, open the notebook in VS Code or Jupyter, choose this environment, and run all cells.
+3. Notebook: also install \`requirements-notebook.txt\`, open the notebook in VS Code or Jupyter, choose this environment, and run all cells. After a change of the settings or the data file, run all cells again. A cell whose earlier steps have not finished in the same run stops and removes the saved results.
 
 The results are saved in the folder \`ml-output\`: \`results.json\`, and each chart as a web page and as numbers, in files that start with \`chart-\`. Each run first removes the results of the run before it.
 
 ## The data
 
 Use one file with the whole worksheet: the column names in one row and every worksheet row below it, in the same order. Dates are written as 2026-12-31, and a date with a time as 2026-12-31T08:30Z. Date cells of Excel work too. A date with a time that names no time zone is read in the time zone that the column has in PyPlot.
-${replay?'This file compares every row and every column that the analysis or its filter used, and stops if anything is different. Hidden and left-out rows must be in the file too.':description.filtered?'The worksheet had a filter, which the file cannot repeat. Save only the rows that were shown.':'If the worksheet was changed in PyPlot after it was imported, use the changed data.'}
+${replay?'This file compares every row and every column that the analysis or its filter used, and stops if anything is different. Hidden and left-out rows must be in the file too. In a column of the filter, each cell must be written as it is in the worksheet, also if two words both mean that the value is missing.':description.filtered?'The worksheet had a filter, which the file cannot repeat. Save only the rows that were shown.':'If the worksheet was changed in PyPlot after it was imported, use the changed data.'}
 
 ## What to expect
 

@@ -4,7 +4,7 @@
 // `--requirements FOLDER` only writes those two files.
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
-import {mkdir,mkdtemp,readdir,readFile,rm,writeFile} from 'node:fs/promises';
+import {mkdir,mkdtemp,readdir,readFile,rename,rm,writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join,resolve} from 'node:path';
 import {addWorkerOperation,createWorkerService} from '../pyplot/core/worker-service.mjs';
@@ -30,8 +30,8 @@ const features=createFeatures([PROBE_LOCAL]),fixture=await json('runtime/ridge-p
 addWorkerOperation('mlData',createMLDataService);
 const service=()=>{const dispatch=createWorkerService();return async(...args)=>dispatch(...args);};
 /** The whole test worksheet with its rows, columns and settings. */
-async function world(edit=input=>input,key=null){
- const ask=service(),input=await edit(buildWorksheet(fixture).input),sheet=await enterWorksheet(ask,input),config=configFor(fixture,sheet,plain=>{if(key)plain.roles.identifiers.push(sheet.id[key]);}),rules=rulesFor(sheet.id,'remove',key?{keys:[sheet.id.heat,sheet.id.sample,sheet.id[key]]}:{}),{confirm}=await ask('mlData',{action:'check',config,rules}),made=await ask('mlData',{action:'prepare',config,rules,confirm}),{columns,validationPolicy}=await ask('metadata',sheet.source);
+async function world(edit=input=>input,key=null,filter=undefined){
+ const ask=service(),input=await edit(buildWorksheet(fixture).input),sheet=await enterWorksheet(ask,input,filter),config=configFor(fixture,sheet,plain=>{if(key)plain.roles.identifiers.push(sheet.id[key]);}),rules=rulesFor(sheet.id,'remove',key?{keys:[sheet.id.heat,sheet.id.sample,sheet.id[key]]}:{}),{confirm}=await ask('mlData',{action:'check',config,rules}),made=await ask('mlData',{action:'prepare',config,rules,confirm}),{columns,validationPolicy}=await ask('metadata',sheet.source);
  return {ask,input,sheet,identity:await ask('mlData',{action:'identify',config,rules}),prepared:{config,...made},base:{features,runtime:RUNTIME,columns,validationPolicy,graph:GRAPH},rules};
 }
 const first=await world(),all={kind:'ml-chart-view',schemaVersion:1,choice:'custom',charts:['probe-alpha','probe-final-agreement','probe-agreement','probe-residuals','probe-fold-scores'],appearance:{presetId:'projector-dark'},panels:{'probe-alpha':{title:'Penalty <chosen>',xScale:'log',lineColor:'#112233',xMin:.05},'probe-residuals':{yScale:'reversed',yLabel:'Difference'}}};
@@ -135,7 +135,103 @@ const swapText=(made,from,to)=>({...made,files:made.files.map(file=>{if(!/^analy
 const BOTH=[{format:'csv',notebook:false},{format:'excel',notebook:true}],nothingSaved=(answer,pattern)=>{refused(answer,pattern);assert.deepEqual(answer.saved.filter(name=>name!=='mine.txt'),[]);assert.doesNotMatch(answer.out,/Traceback/);};
 /** The test charts with others in their place. */
 const withCharts=bodies=>{const manifest=structuredClone(PROBE_LOCAL.manifest),model=manifest.charts.find(item=>item.entry.id==='probe-alpha');for(const id of Object.keys(bodies))manifest.charts.push({...structuredClone(model),entry:{...structuredClone(model.entry),id}});return createFeatures([{...PROBE_LOCAL,manifest,charts:{...PROBE_LOCAL.charts,...Object.fromEntries(Object.keys(bodies).map(id=>[id,PROBE_LOCAL.charts['probe-alpha']]))},python:{...PROBE_LOCAL.python,charts:{...PROBE_LOCAL.python.charts,...bodies}}}]);};
+/**
+ * Runs the cells of one notebook in one kernel, as a person would. Each move is {files} (name: text, or null to remove it), {code} (a line of the person's
+ * own), {change} (edits of the first cell) or {run} (places of cells). Returns what each {run} did: its errors by cell, the saved files and what is left in memory.
+ */
+async function kernel(made,data,moves){
+ const folder=join(work,'kernel-'+ ++count);await mkdir(folder);const book=JSON.parse(made.files.find(file=>file.name==='analysis.ipynb').text),cell=book.cells.find(item=>item.cell_type==='code');
+ cell.source=[cell.source.join('').replace(/^DATA_PATH = .*$/m,`DATA_PATH = "${data}"`)];await writeFile(join(folder,'analysis.ipynb'),JSON.stringify(book));await writeFile(join(folder,'moves.json'),JSON.stringify(moves));
+ await writeFile(join(folder,'drive.py'),`import json,os,shutil,nbformat
+from nbclient import NotebookClient
+from jupyter_client import AsyncKernelManager
+book=nbformat.read("analysis.ipynb",4)
+cells=[(place,cell) for place,cell in enumerate(book.cells) if cell.cell_type=="code"]
+first=cells[0][1].source
+book.cells.append(nbformat.v4.new_code_cell(""))
+client=NotebookClient(book,timeout=200,startup_timeout=60,allow_errors=True,km=AsyncKernelManager(kernel_name="python3",transport="ipc",connection_file="k.json",ip="k"))
+def own(code):
+    book.cells[-1].source=code
+    client.execute_cell(book.cells[-1],len(book.cells)-1)
+    return book.cells[-1].outputs
+done=[]
+with client.setup_kernel():
+    for move in json.load(open("moves.json",encoding="utf-8")):
+        for name,source in move.get("files",{}).items():
+            if source is None: os.remove(name)
+            else: shutil.copy(source,name)
+        if "code" in move: own(move["code"])
+        if "change" in move:
+            text=first
+            for old,new in move["change"]:
+                assert old in text,old
+                text=text.replace(old,new)
+            cells[0][1].source=text
+        if "run" in move:
+            errors,said={},""
+            for number in move["run"]:
+                place,cell=cells[number]
+                client.execute_cell(cell,place)
+                for out in cell.outputs:
+                    said+=out.get("text","") if out.output_type=="stream" and out.name=="stdout" else ""
+                    if out.output_type=="error": errors[number]=("" if out.ename=="DataProblem" else "Traceback "+out.ename+": ")+out.evalue
+            left=json.loads(own('import json\\nprint(json.dumps(sorted(name for names in MADE.values() for name in names if name in globals())) if "MADE" in globals() else "[]")')[0]["text"])
+            saved=sorted(os.listdir("ml-output")) if os.path.isdir("ml-output") else []
+            done.append({"errors":errors,"said":said,"saved":saved,"left":left,"results":json.load(open("ml-output/results.json",encoding="utf-8")) if "results.json" in saved else None})
+json.dump(done,open("done.json","w"))
+`);
+ for(const [name,lines] of Object.entries(made.data))if(name.endsWith('.csv'))await writeFile(join(folder,name),csvOf(lines));else{await makeWorkbook(folder,lines);await rename(join(folder,'data.xlsx'),join(folder,name));}
+ const {code,out}=run(folder,notebookPython,['drive.py']);assert.equal(code,0,out);return JSON.parse(await readFile(join(folder,'done.json'),'utf8'));
+}
 const checks={
+ /** A filter compares what is stored. Cells that mean the same but are written in another way can show other rows, so they are other data. */
+ async 'ML06-P4-07 cells of the filter'(){
+  const keep=(...items)=>({values:{mode:'keep',items}}),policy={missingTokens:['NA','N/A','-999'],whitespaceIsMissing:true,booleanWords:true},four=[{format:'csv',notebook:false},{format:'csv',notebook:true},{format:'excel',notebook:false},{format:'excel',notebook:true}],excel=four.slice(2);
+  const make=(type,shown,hidden,filter,rows=()=>{})=>world(input=>{input.columns[7].type=type;input.validationPolicy=policy;for(const row of input.rows)row[7]=row[7]==='yes'?shown:hidden;rows(input.rows);return input;},null,filter);
+  const cases=[['text','NA','no',keep('NA'),['N/A',null],four],['text',' ','no',keep(' '),['  '],[four[0],four[3]]],['datetime','2026-01-01T00:00:00Z','2026-02-02T00:00:00Z',keep('2026-01-01T00:00:00Z'),['2026-01-01T00:00:00+00:00'],[four[0],four[3]]],['boolean','yes','no',keep('yes'),['true'],[four[0],four[3]]],['number',-999,1,keep(-999),[null,'NA'],[four[0],four[3]]],['text','NA','no',{condition:{operator:'equals',value:'NA'}},['N/A'],[four[0],four[3]]],
+   // The kind of a cell counts where the file knows it.
+   ['text','5','1',keep('5'),[5],excel],['number',5,1,keep(5),['5'],excel],['boolean',true,false,keep(true),['true'],excel]];
+  let refusals=0;
+  for(const [type,shown,hidden,filter,others,ways] of cases){
+   const own=await make(type,shown,hidden,filter),made=exportPython({...own.base,view:all,mode:'replay',experiment:await referenceRun(own.prepared,planned),identity:own.identity,shareRows:true}),lines=whole(own),away=lines.findIndex((line,index)=>index&&line[7]===hidden),label=JSON.stringify([type,shown]);
+   for(const how of ways){
+    matchesReference(await execute(made,lines,{...how,settings:{RUN_FINAL_TEST:true}}));
+    for(const other of others)for(const at of [1,away]){const changed=structuredClone(lines);changed[at][7]=other;const answer=await execute(made,changed,{...how,stale:true,settings:{RUN_FINAL_TEST:true}});nothingSaved(answer,/in a column of the filter also how a cell is written/);assert.doesNotMatch(answer.out,/Combination 1|final test:/i,label);refusals++;}
+   }
+  }
+  // Blank and empty text are one choice in the filter. What a file cannot show has no exact replay.
+  const blank=await make('text',null,'no',keep(null)),made=exportPython({...blank.base,mode:'replay',experiment:await referenceRun(blank.prepared,planned),identity:blank.identity,shareRows:true});
+  for(const how of four)matchesReference(await execute(made,whole(blank).map(line=>line.map((value,index)=>index===7&&value===null&&how.format==='excel'?'':value)),how),{final:false});
+  const unclear=await make('number',5,1,keep(5,'5'),rows=>{rows[0][7]='5';});assert.throws(()=>exportPython({...unclear.base,mode:'replay',experiment:evaluated,identity:unclear.identity,shareRows:true}));
+  return refusals+' changes refused';
+ },
+ /** One kernel, as in Jupyter: what an earlier run left in memory or on disk is never used again. */
+ async 'ML06-P4-08 cells run again in one notebook'(){
+  const all10=[0,1,2,3,4,5,6,7,8,9],again=/Run all cells again from the top/,lines=whole(first),bad=structuredClone(lines);bad[1][5]+=1;const score=evaluated.result.trials[0].folds[0].value;
+  const clean=step=>{assert.deepEqual(step.errors,{});matchesReference({code:0,out:'',results:step.results});assert.match(step.said,/All recorded scores were repeated, also those of the final test/);};
+  // From `from` on, every cell refuses, nothing is saved and nothing is left in memory.
+  const stopped=(step,from,why,cells=all10)=>{const wrong=cells.filter(cell=>cell>=from);assert.deepEqual(Object.keys(step.errors).map(Number),wrong);assert.match(step.errors[wrong[0]],why);for(const cell of wrong.slice(1))assert.match(step.errors[cell],again);assert.ok(!/Traceback/.test(Object.values(step.errors).join()));assert.deepEqual([step.saved,step.results],[[],null]);assert.ok(!step.left.some(name=>['USED','TARGET','TABLE','SPLIT','TRIALS','GUESSES','RESULT','FINAL_MODEL','guess','CHARTS','SNAPSHOT','FIGURES'].includes(name)),step.left.join());assert.doesNotMatch(step.said,/Running the final test|Combination|All recorded|Saved in/);};
+  for(const type of ['csv','xlsx']){
+   const data='data.'+type,good={[data]:'good.'+type},wrong={[data]:'bad.'+type},made={...replayOf(evaluated),data:{['good.'+type]:lines,['bad.'+type]:bad}},on=[['RUN_FINAL_TEST = False','RUN_FINAL_TEST = True'],...(type==='xlsx'?[['SHEET_NAME = None','SHEET_NAME = "Tests"']]:[])];
+   const moves=[{files:good,change:on,run:all10},{files:wrong,run:all10},...[9,8,7,6,5,4].map(cell=>({run:[cell]})),{run:[7,8,9]},{files:good,run:all10},{files:{[data]:null},run:all10},{files:good,run:all10},{change:[...on,[String(score),String(score+.01)]],run:all10},{run:[7,8,9]},{change:on,run:all10}];
+   const [one,changed,...rest]=await kernel(made,data,moves);clean(one);stopped(changed,3,/not the data of the original analysis/);const singles=rest.splice(0,6);for(const [index,step] of singles.entries())stopped(step,0,again,[9-index]);
+   const [several,good2,missing,good3,score1,score2,last]=rest;stopped(several,0,again,[7,8,9]);clean(good2);stopped(missing,2,/no file at DATA_PATH/);clean(good3);
+   assert.match(score1.errors[6],/fold scores do NOT match/);assert.deepEqual(Object.keys(score1.errors),['6','7','8','9']);for(const step of [score1,score2]){for(const cell of [7,8,9])assert.match(step.errors[cell],again);assert.deepEqual([step.saved,step.results],[[],null]);assert.doesNotMatch(step.said,/Running the final test|All recorded/);}clean(last);assert.deepEqual(last.results,one.results);
+  }
+  // Settings or a file that changed after they were read, cells out of order, and a first cell that fails.
+  const made={...replayOf(evaluated),data:{'good.csv':lines,'bad.csv':bad}},good={'data.csv':'good.csv'},on=[['RUN_FINAL_TEST = False','RUN_FINAL_TEST = True']],fresh={files:good,change:on,run:all10};
+  const steps=await kernel(made,'data.csv',[{files:good,run:[0,1,2,9]},fresh,{change:[],run:[0]},{run:[7]},fresh,{code:'RUN_FINAL_TEST = False',run:[7,8,9]},fresh,{code:'DATA_PATH = "bad.csv"',run:[9]},fresh,{files:{'data.csv':'bad.csv'},run:[9]},fresh,{files:{'data.csv':'bad.csv'},run:[7,8,9]},fresh,{run:[4,9]},fresh,{change:[['HEADER_ROW = 1','HEADER_ROW = nothing']],run:[0,1,7,9]},fresh,{run:[7,8,9]},{run:[9]}]);
+  const at=(index,pattern,cell)=>{assert.match(steps[index].errors[cell]??'',pattern,`move ${index}: ${JSON.stringify(steps[index].errors)}`);assert.deepEqual([steps[index].saved,steps[index].results],[[],null],'move '+index);assert.doesNotMatch(steps[index].said,/Running the final test|All recorded|Saved in/);};
+  at(0,/'Choose the rows' has not finished/,9);for(const index of [1,4,6,8,10,12,14,16,17,18])clean(steps[index]);
+  at(3,/'Packages' has not finished/,7);at(5,/settings have changed/,7);at(7,/settings have changed/,9);at(9,/data file has changed/,9);at(11,/data file has changed/,7);at(13,/'The model' has not finished/,9);at(15,/'Settings' has not finished/,1);assert.match(steps[15].errors[9],again);
+  // Saving that breaks off in the middle leaves nothing behind, and can be repeated.
+  const [,broken,mended]=await kernel(made,'data.csv',[fresh,{code:'import pathlib\nwrite = pathlib.Path.write_text\ndef full(self, *parts, **more):\n    if self.name == "results.json":\n        raise OSError("The disk is full")\n    return write(self, *parts, **more)\npathlib.Path.write_text = full',run:[9]},{code:'pathlib.Path.write_text = write',run:[9]}]);
+  assert.match(broken.errors[9],/The disk is full/);assert.deepEqual(broken.saved,[]);clean(mended);
+  // A template has the same order of steps.
+  const draft={...exportPython({...first.base,config:first.prepared.config,rules:first.rules,filtered:true}),data:{'good.csv':visible(first),'bad.csv':visible(first).slice(0,-9)}},shown=[['HIDDEN_ROWS_REMOVED = False','HIDDEN_ROWS_REMOVED = True']];
+  const [a,b,c,d]=await kernel(draft,'data.csv',[{files:good,change:shown,run:all10},{files:{'data.csv':'bad.csv'},run:[7,8,9]},{run:all10},{files:{'data.csv':null},run:all10}]);
+  assert.deepEqual([a.errors,c.errors],[{},{}]);assert.notDeepEqual(a.results.used,c.results.used);assert.match(b.errors[7],/data file has changed/);assert.deepEqual([b.saved,d.saved],[[],[]]);assert.match(d.errors[2],/no file/);return '5 notebooks, 48 runs';
+ },
  /** Any change that matters is refused, also in rows that the analysis left out, and nothing is saved. */
  async 'ML06-P4-01 changed data in left-out rows'(){
   const made=replayOf(evaluated),lines=whole(first),find=test=>{const at=lines.findIndex((line,index)=>index&&test(line,index));assert.ok(at>0);return at;},hidden=find(line=>line[7]==='no'),last=lines.findLastIndex(line=>line[7]==='no'),noTarget=find(line=>line[7]==='yes'&&line[5]===null),again=lines.length-1,same=/at least one value, or the order of the rows, is different/;

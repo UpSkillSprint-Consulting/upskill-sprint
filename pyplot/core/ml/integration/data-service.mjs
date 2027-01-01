@@ -8,7 +8,7 @@ import {configHash,readMLConfig} from '../contracts/config.mjs';
 import {splitFingerprint} from '../contracts/split-plan.mjs';
 import {packRows} from '../persistence/row-bits.mjs';
 import {rowIdsHash} from '../persistence/saved-experiment.mjs';
-import {identityColumns,sourceDigest} from '../data/source-identity.mjs';
+import {identityColumns,readFilterColumns,sourceDigest} from '../data/source-identity.mjs';
 import {CELL,projectionFingerprint,matchProjection,matchRowRules,readMLRowRules} from '../contracts/projection.mjs';
 import {refuseData} from '../data/cells.mjs';
 import {chooseRows,projectRows,REASONS} from '../data/worksheet-rows.mjs';
@@ -100,10 +100,10 @@ export function createMLDataService({registry,analysisData}){
    */
   async identify(args,signal,onProgress){
    const {dataset,reader,config,rules,chosen,checkpoint}=await look(args,signal,onProgress),projection=matchProjection(await projectRows({dataset,reader,config,rules,chosen,checkpoint}),config);
-   const columns=identityColumns(config,rules,dataset.rowFilter),digest=await sourceDigest({dataset,reader,columnIds:columns,checkpoint}),at=test=>packRows(Array.from(chosen.reasons.keys()).filter(row=>test(chosen.reasons[row])),dataset.rowCount);
+   const columns=identityColumns(config,rules,dataset.rowFilter),filterColumns=await readFilterColumns({dataset,reader,checkpoint}),digest=await sourceDigest({dataset,reader,columnIds:columns,filterColumns,checkpoint}),at=test=>packRows(Array.from(chosen.reasons.keys()).filter(row=>test(chosen.reasons[row])),dataset.rowCount);
    registry.get(dataset.id,dataset.version);
    return {kind:'ml-source-identity',schemaVersion:1,source:{...config.source},config:configHash(config),rules:fingerprint(rules),projection:projectionFingerprint(projection),rowIds:rowIdsHash(projection.source,projection.rowIds),filter:projection.filter,
-    rowCount:dataset.rowCount,used:at(reason=>!reason),hidden:at(reason=>reason===1),excluded:projection.excluded,repeats:projection.repeats,columns,digest};
+    rowCount:dataset.rowCount,used:at(reason=>!reason),hidden:at(reason=>reason===1),excluded:projection.excluded,repeats:projection.repeats,columns,filterColumns,digest};
   },
   /** Hands a Data Profiler request to PyPlot's own provider, for the training rows and nothing else. Its answer is read page by page as usual. */
   async profile({handle,request},signal,onProgress){

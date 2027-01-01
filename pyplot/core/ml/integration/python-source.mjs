@@ -6,6 +6,7 @@ export const CHECK=text`
 import base64
 import csv
 import hashlib
+import io
 import json
 import math
 import re
@@ -41,12 +42,64 @@ def check_environment():
         print("Note:", message)
 
 
-# The results of an earlier run would look like those of this one if it stops halfway.
+# What each step makes. It is thrown away when the step, or one before it, starts again.
+MADE = {"Read the data": ["SOURCE", "HEADER", "ROWS", "PLACES", "VALUES"],
+        "Choose the rows": ["ROLES", "POLICIES", "CELLS", "HIDDEN", "USED", "LEFT_OUT", "SETS", "REMOVED", "TARGET", "TABLE", "NUMERIC", "CATEGORY", "saved"],
+        "Final test and folds": ["SPLIT", "plan", "units"],
+        "Compare the combinations": ["TRIALS", "GUESSES", "RESULT", "FINAL_MODEL", "RECORDED", "DIFFERENCES", "model", "guesses", "scores"],
+        "Final test": ["guess", "repeated"],
+        "Charts": ["CHARTS"],
+        "Save the results": ["SNAPSHOT", "FIGURES", "MISSING_CHARTS", "COMPARED", "made", "saved_text"]}
+
+
+def settings_now():
+    """Everything in the first cell, as one hash."""
+    return hashlib.sha256(repr([ANALYSIS, DATA_PATH, INPUT_FORMAT, SHEET_NAME, CSV_DELIMITER, CSV_ENCODING, NUMBER_FORMAT, HEADER_ROW, OUTPUT_DIR,
+                                RUN_FINAL_TEST, ALLOW_OTHER_VERSIONS, HIDDEN_ROWS_REMOVED]).encode("utf-8", "surrogatepass")).hexdigest()
+
+
+def source_now():
+    try:
+        return hashlib.sha256(Path(DATA_PATH).read_bytes()).hexdigest()
+    except OSError:
+        return None
+
+
+def remove_saved():
+    """Results of an earlier run would look like those of this one if it stops halfway."""
+    for name in ["results.json"] + [f"chart-{entry['id']}{kind}" for entry in ANALYSIS["charts"] for kind in (".json", ".html")]:
+        (FOLDER / name).unlink(missing_ok=True)
+
+
+def begin_step(step):
+    """Starts a step only if every step before it has finished in this run, with the same settings and the same file. A notebook keeps what earlier
+    runs made, so this step and all later ones first lose what they made before."""
+    place = STEPS.index(step)
+    del COMPLETED[place:]
+    for later in STEPS[place:]:
+        for name in MADE.get(later, []):
+            globals().pop(name, None)
+    remove_saved()
+    problem = None
+    if COMPLETED != STEPS[:place]:
+        problem = f"The step {STEPS[len(COMPLETED)]!r} has not finished in this run"
+    elif settings_now() != RUN_SETTINGS:
+        problem = "The settings have changed since this run started"
+        COMPLETED.clear()
+    elif "Read the data" in COMPLETED and source_now() != SOURCE:
+        problem = "The data file has changed since it was read"
+        COMPLETED.clear()
+    if problem:
+        raise DataProblem(problem + ". Nothing was worked out or saved. Run all cells again from the top.")
+
+
+def end_step(step):
+    COMPLETED.append(step)
+
+
 FOLDER = Path(OUTPUT_DIR)
-for name in ["results.json"] + [f"chart-{entry['id']}{kind}" for entry in ANALYSIS["charts"] for kind in (".json", ".html")]:
-    (FOLDER / name).unlink(missing_ok=True)
-# A replay becomes True only after its scores are compared. The final test and the saving look at it, also if somebody runs the cells by hand.
-VERIFIED = ANALYSIS["mode"] != "replay"
+RUN_SETTINGS = settings_now()
+begin_step("Packages")
 check_environment()
 
 import numpy as np
@@ -73,13 +126,17 @@ def read_table():
     path = Path(DATA_PATH)
     if not path.is_file():
         raise DataProblem(f"There is no file at DATA_PATH: {path}")
-    global DATES_FROM_1904
+    global DATES_FROM_1904, FROM_CSV, SOURCE
+    # Read once, so that the check of the file and its cells are about the same bytes.
+    data = path.read_bytes()
+    SOURCE = hashlib.sha256(data).hexdigest()
     kind = INPUT_FORMAT if INPUT_FORMAT != "auto" else {".csv": "csv", ".xlsx": "excel"}.get(path.suffix.lower())
+    FROM_CSV = kind == "csv"
     if kind == "csv":
-        with path.open(encoding=CSV_ENCODING, newline="") as file:
+        with io.TextIOWrapper(io.BytesIO(data), encoding=CSV_ENCODING, newline="") as file:
             lines = [[cell if cell != "" else None for cell in line] for line in csv.reader(file, delimiter=CSV_DELIMITER)]
     elif kind == "excel":
-        book = load_workbook(path, read_only=True, data_only=True)
+        book = load_workbook(io.BytesIO(data), read_only=True, data_only=True)
         if SHEET_NAME is not None and SHEET_NAME not in book.sheetnames:
             raise DataProblem("SHEET_NAME is not in this workbook. It has: " + ", ".join(book.sheetnames))
         DATES_FROM_1904 = book.epoch.year == 1904
@@ -329,7 +386,7 @@ def read_column(key, use):
     return [judge_cell(value, ANALYSIS["columns"][key], use) for value in VALUES[key]]
 
 
-DATES_FROM_1904 = False
+DATES_FROM_1904, FROM_CSV = False, False
 HEADER, ROWS = read_table()
 PLACES = place_columns(HEADER)
 VALUES = {key: [read_cell(row[PLACES[key]], column, line) for line, row in enumerate(ROWS, HEADER_ROW + 1)] for key, column in ANALYSIS["columns"].items()}
@@ -408,6 +465,31 @@ def find_repeats(used, times):
     return sets, {row for rows in sets for row in rows if row != choose(rows)}
 
 
+def stored_cells(key, stored):
+    """The cells of a filter column as PyPlot stores them, with their kind. A filter compares these and not their meaning: "NA" is not "N/A" for it."""
+    column = ANALYSIS["columns"][key]
+    for row, value in zip(ROWS, VALUES[key]):
+        raw = row[PLACES[key]]
+        if raw is None or raw == "":
+            yield None
+            continue
+        if stored == "values" and column["type"] in ("date", "datetime"):
+            state, moment = judge_cell(value, column, "key")
+            yield ["n", number_text(moment)] if state == VALUE else ["s", str(raw)]
+            continue
+        # A CSV file has only text. An Excel file knows the kind of each cell.
+        if FROM_CSV:
+            raw = held_value(raw, column["type"])
+            if stored == "values" and column["type"] == "boolean" and raw.lower() in ("true", "false"):
+                raw = raw.lower() == "true"
+        if isinstance(raw, str):
+            yield ["s", raw]
+        elif isinstance(raw, bool):
+            yield ["b", str(raw).lower()]
+        else:
+            yield ["n", number_text(raw)] if isinstance(raw, (int, float)) else ["d", str(raw)]
+
+
 def source_digest():
     """One hash over every row, also the left-out ones, and every column that the analysis or its filter used. PyPlot works it out in the same way."""
     sha = hashlib.sha256()
@@ -421,6 +503,9 @@ def source_digest():
             shown = None if state == MISSING else value if isinstance(value, str) else str(value).lower() if isinstance(value, bool) else number_text(value)
             cells.append(json.dumps([state, shown], ensure_ascii=False, separators=(",", ":")) + ",")
         sha.update((f"|{place}|{len(ROWS)}|" + "".join(cells)).encode("utf-8", "surrogatepass"))
+    for place, item in enumerate(ANALYSIS["filter_order"]):
+        cells = [json.dumps(cell, ensure_ascii=False, separators=(",", ":")) + "," for cell in stored_cells(**item)]
+        sha.update((f"|filter|{place}|{len(ROWS)}|" + "".join(cells)).encode("utf-8", "surrogatepass"))
     return sha.hexdigest()
 
 
@@ -444,7 +529,8 @@ if REPLAY:
     if len(ROWS) != saved["count"]:
         raise DataProblem(f"This is not the data of the original analysis: it had {saved['count']} rows, and this file has {len(ROWS)}. Use the file that holds the whole worksheet, or export a template for new data.")
     if source_digest() != saved["digest"]:
-        raise DataProblem("This is not the data of the original analysis: at least one value, or the order of the rows, is different. Left-out and hidden rows count too. Export a template for new data.")
+        raise DataProblem("This is not the data of the original analysis: at least one value, or the order of the rows, is different. Left-out and hidden rows count too, and in a column of the filter also how a cell is written. Export a template for new data.")
+    # The cells of the filter columns are proved to be the same above, so the filter hides the same rows.
     HIDDEN = set(unpack(saved["hidden"], len(ROWS)))
 elif ANALYSIS["filtered"] and not HIDDEN_ROWS_REMOVED:
     raise DataProblem("The worksheet had a filter, which this file cannot repeat. Save only the rows that were shown, then set HIDDEN_ROWS_REMOVED = True.")
@@ -706,7 +792,6 @@ else:
 
 /** Only in a replay. It comes before the final test, so a run that is not the same never reaches the held-back rows and saves nothing. */
 export const VERIFY=text`
-VERIFIED = False
 RECORDED = ANALYSIS["recorded"]
 DIFFERENCES = []
 
@@ -732,20 +817,18 @@ for place, (original, repeated) in enumerate(zip(RECORDED["trials"], TRIALS), 1)
 if RESULT["selected"] != (None if RECORDED["selected"] is None else TRIALS[RECORDED["selected"]]["id"] if RECORDED["selected"] < len(TRIALS) else "missing"):
     DIFFERENCES.append("Another combination was chosen")
 stop_if_different("The fold scores")
-VERIFIED = True
 print("Every recorded fold score and average" + (" was repeated" if RECORDED["selected"] is None else ", and the chosen combination, were repeated") + " within the stated tolerance")
 `;
 
 export const FINAL=text`
-if not VERIFIED:
-    raise DataProblem("The recorded scores were not repeated, so there is no final test. Run the whole file again.")
+# Also if only this cell runs again: nothing of a final test before it is left.
+RESULT.update(state=RESULT["state"] if FINAL_MODEL is None else "selected", final_test=None)
 if not RUN_FINAL_TEST:
     print("The final test was not run. The held-back rows were not scored.")
 elif ANALYSIS["mode"] == "replay" and ANALYSIS["recorded"]["final_test"] is None:
     raise DataProblem("The original analysis had no final test, so there is none to repeat. Set RUN_FINAL_TEST = False. PyPlot must open that test itself, or you can export a template.")
 elif FINAL_MODEL is not None:
     print("Running the final test. PyPlot does not know about it: this does not change the record of final tests there.")
-    VERIFIED = ANALYSIS["mode"] != "replay"
     guess = FINAL_MODEL.predict(TABLE.iloc[SPLIT["test"]])
     RESULT.update(state="evaluated", final_test={"scores": [{"measure": name, "score": score(name, TARGET[SPLIT["test"]], guess)} for name in ANALYSIS["final_measures"]],
                   "predictions": {"rows": SPLIT["test"], "actual": TARGET[SPLIT["test"]].tolist(), "predicted": guess.tolist()}})
@@ -756,7 +839,6 @@ elif FINAL_MODEL is not None:
         for name, original in RECORDED["final_test"].items():
             compare(f"Final test, {name}", original, repeated.get(name))
         stop_if_different("The final test scores")
-        VERIFIED = True
     for item in RESULT["final_test"]["scores"]:
         print("Final test:", item["measure"], item["score"]["value"])
 `;
@@ -839,8 +921,6 @@ def make_figure(made, look):
 `;
 
 export const FINISH=text`
-if not VERIFIED:
-    raise DataProblem("The recorded scores were not repeated, so nothing is saved. Run the whole file again.")
 # From here on the numbers are fixed. Each chart gets a fresh copy, so none of them can change the results or another chart.
 SNAPSHOT = json.dumps(RESULT, allow_nan=False)
 FOLDER.mkdir(parents=True, exist_ok=True)
@@ -855,8 +935,7 @@ for entry in ANALYSIS["charts"]:
     except Exception as error:
         MISSING_CHARTS[entry["id"]] = f"It could not be made: {error}"
         continue
-    (FOLDER / f"chart-{entry['id']}.json").write_text(json.dumps(made), encoding="utf-8")
-    FIGURES[entry["id"]].write_html(FOLDER / f"chart-{entry['id']}.html", include_plotlyjs=True)
+    FIGURES[entry["id"]] = (made, FIGURES[entry["id"]])
 for name, reason in MISSING_CHARTS.items():
     print(f"Chart {name} was not drawn. {reason}")
 
@@ -868,12 +947,21 @@ elif RESULT["final_test"] is not None:
     COMPARED = "All recorded scores were repeated, also those of the final test"
 else:
     COMPARED = "The recorded fold scores were repeated. The recorded final test was NOT run here, so its scores were not compared"
-(FOLDER / "results.json").write_text(json.dumps({"label": ANALYSIS["label"], "compared": COMPARED, "result": json.loads(SNAPSHOT), "split": SPLIT, "used": USED, "left_out": LEFT_OUT,
-                                                 "charts": list(FIGURES), "missing_charts": MISSING_CHARTS}, allow_nan=False), encoding="utf-8")
+saved_text = json.dumps({"label": ANALYSIS["label"], "compared": COMPARED, "result": json.loads(SNAPSHOT), "split": SPLIT, "used": USED, "left_out": LEFT_OUT,
+                         "charts": list(FIGURES), "missing_charts": MISSING_CHARTS}, allow_nan=False)
+try:
+    for name, (made, figure) in FIGURES.items():
+        (FOLDER / f"chart-{name}.json").write_text(json.dumps(made), encoding="utf-8")
+        figure.write_html(FOLDER / f"chart-{name}.html", include_plotlyjs=True)
+    # Last, so that this file exists only if everything else does.
+    (FOLDER / "results.json").write_text(saved_text, encoding="utf-8")
+except BaseException:
+    remove_saved()
+    raise
 print(f"Saved in {FOLDER.resolve()}")
 if "get_ipython" in globals():
     from IPython.display import HTML, display
-    for place, figure in enumerate(FIGURES.values()):
+    for place, (_, figure) in enumerate(FIGURES.values()):
         display(HTML(figure.to_html(full_html=False, include_plotlyjs=place == 0)))
 print(COMPARED)
 `;

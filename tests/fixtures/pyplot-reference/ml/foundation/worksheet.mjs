@@ -19,10 +19,10 @@ export function buildWorksheet(fixture,{change=row=>row}={}){
  for(const index of TWICE)rows.push(change(stored(index),index));
  return {input:{name:'Strength tests',source:{kind:'manual'},columns:COLUMNS.map(name=>({name,type:['carbon','finish','speed','strength'].includes(name)?'number':'text'})),rows},places};
 }
-/** Enters the worksheet and hides its "no" rows. `ask` is session.request or a worker service. */
-export async function enterWorksheet(ask,input){
+/** Enters the worksheet and hides its "no" rows, or those that another filter of the "use" column hides. `ask` is session.request or a worker service. */
+export async function enterWorksheet(ask,input,filter={values:{mode:'keep',items:['yes']}}){
  const sheet=await ask('register',{input}),id=Object.fromEntries(sheet.columns.map(column=>[column.name,column.id]));
- const shown=await ask('explorerFilter',{datasetId:sheet.id,version:sheet.version,columnId:id.use,values:{mode:'keep',items:['yes']}});
+ const shown=await ask('explorerFilter',{datasetId:sheet.id,version:sheet.version,columnId:id.use,...filter});
  return {source:{datasetId:shown.id,version:shown.version},id};
 }
 /** The ML04 test job, for the columns of this worksheet. */
