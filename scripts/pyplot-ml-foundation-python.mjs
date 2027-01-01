@@ -137,9 +137,11 @@ const BOTH=[{format:'csv',notebook:false},{format:'excel',notebook:true}],nothin
 const withCharts=bodies=>{const manifest=structuredClone(PROBE_LOCAL.manifest),model=manifest.charts.find(item=>item.entry.id==='probe-alpha');for(const id of Object.keys(bodies))manifest.charts.push({...structuredClone(model),entry:{...structuredClone(model.entry),id}});return createFeatures([{...PROBE_LOCAL,manifest,charts:{...PROBE_LOCAL.charts,...Object.fromEntries(Object.keys(bodies).map(id=>[id,PROBE_LOCAL.charts['probe-alpha']]))},python:{...PROBE_LOCAL.python,charts:{...PROBE_LOCAL.python.charts,...bodies}}}]);};
 /**
  * Runs the cells of one notebook in one kernel, as a person would. Each move is {files} (name: text, or null to remove it), {code} (a line of the person's
- * own), {change} (edits of the first cell) or {run} (places of cells). Returns what each {run} did: its errors by cell, the saved files and what is left in memory.
+ * own), {change} (edits of the first cell), {edit} (edits of another one, [place, old, new]) or {run} (places of cells). Returns what each {run} did: its errors by cell, the saved files and what is left in memory.
  */
+let moved=0;
 async function kernel(made,data,moves){
+ moved+=moves.filter(move=>move.run).length;
  const folder=join(work,'kernel-'+ ++count);await mkdir(folder);const book=JSON.parse(made.files.find(file=>file.name==='analysis.ipynb').text),cell=book.cells.find(item=>item.cell_type==='code');
  cell.source=[cell.source.join('').replace(/^DATA_PATH = .*$/m,`DATA_PATH = "${data}"`)];await writeFile(join(folder,'analysis.ipynb'),JSON.stringify(book));await writeFile(join(folder,'moves.json'),JSON.stringify(moves));
  await writeFile(join(folder,'drive.py'),`import json,os,shutil,nbformat
@@ -167,6 +169,9 @@ with client.setup_kernel():
                 assert old in text,old
                 text=text.replace(old,new)
             cells[0][1].source=text
+        for number,old,new in move.get("edit",[]):
+            assert old in cells[number][1].source,old
+            cells[number][1].source=cells[number][1].source.replace(old,new)
         if "run" in move:
             errors,said={},""
             for number in move["run"]:
@@ -230,7 +235,27 @@ const checks={
   // A template has the same order of steps.
   const draft={...exportPython({...first.base,config:first.prepared.config,rules:first.rules,filtered:true}),data:{'good.csv':visible(first),'bad.csv':visible(first).slice(0,-9)}},shown=[['HIDDEN_ROWS_REMOVED = False','HIDDEN_ROWS_REMOVED = True']];
   const [a,b,c,d]=await kernel(draft,'data.csv',[{files:good,change:shown,run:all10},{files:{'data.csv':'bad.csv'},run:[7,8,9]},{run:all10},{files:{'data.csv':null},run:all10}]);
-  assert.deepEqual([a.errors,c.errors],[{},{}]);assert.notDeepEqual(a.results.used,c.results.used);assert.match(b.errors[7],/data file has changed/);assert.deepEqual([b.saved,d.saved],[[],[]]);assert.match(d.errors[2],/no file/);return '5 notebooks, 48 runs';
+  assert.deepEqual([a.errors,c.errors],[{},{}]);assert.notDeepEqual(a.results.used,c.results.used);assert.match(b.errors[7],/data file has changed/);assert.deepEqual([b.saved,d.saved],[[],[]]);assert.match(d.errors[2],/no file/);return moved+' runs';
+ },
+ /** A cell that Python cannot read never starts, so nothing in it can end the run before it. */
+ async 'ML06-P4-09 a cell that Python cannot read'(){
+  const all10=[0,1,2,3,4,5,6,7,8,9],lines=whole(first),on=['RUN_FINAL_TEST = False','RUN_FINAL_TEST = True'],before=moved,names=['USED','TARGET','TABLE','SPLIT','TRIALS','RESULT','FINAL_MODEL','guess','CHARTS','SNAPSHOT'];
+  // The broken cell says so, every later cell refuses, and nothing is trained, scored, kept or saved.
+  const stopped=(step,cell,label)=>{assert.match(step.errors[cell],/Traceback (?:Syntax|Indentation)Error/,label);for(const later of all10.slice(cell+1))assert.match(step.errors[later]??'',/has not finished in this run[^]*Run all cells again from the top/,`${label}: cell ${later}`);assert.deepEqual([step.saved,step.results],[[],null],label);assert.ok(!step.left.some(name=>names.includes(name)),label+step.left.join());assert.doesNotMatch(step.said,cell>5?/All recorded scores|Saved in/:/Running the final test|Combination \d|All recorded|Saved in/,label);};
+  for(const type of ['csv','xlsx']){
+   const data='data.'+type,path=`DATA_PATH = "${data}"`,sheet=type==='xlsx'?[['SHEET_NAME = None','SHEET_NAME = "Tests"']]:[],good=[on,...sheet],fresh={files:{[data]:'good.'+type},change:good,run:all10},breaks={'an open quote':[path,`DATA_PATH = "${data}`],'an open bracket':['HEADER_ROW = 1','HEADER_ROW = (1'],'a wrong indent':['HEADER_ROW = 1','  HEADER_ROW = 1'],'no value':['HEADER_ROW = 1','HEADER_ROW =']};
+   const clean=(step,label)=>{assert.deepEqual(step.errors,{},label);matchesReference({code:0,out:'',results:step.results});assert.match(step.said,/All recorded scores were repeated, also those of the final test/);};
+   const list=Object.entries(breaks),made={...replayOf(evaluated),data:{['good.'+type]:lines}},steps=await kernel(made,data,[fresh,...list.flatMap(([,edit])=>[{change:[...good,edit],run:all10},fresh])]);
+   clean(steps[0]);for(const [index,[label]] of list.entries()){stopped(steps[1+index*2],0,label);clean(steps[2+index*2],label);}
+  }
+  const made={...replayOf(evaluated),data:{'good.csv':lines}},files={'data.csv':'good.csv'},broken=[on,['DATA_PATH = "data.csv"','DATA_PATH = "data.csv']],fresh={files,change:[on],run:all10};
+  // Only later cells, or only the first cell, after the mistake. And a mistake before the second cell ever ran.
+  const some=await kernel(made,'data.csv',[{files,change:[on],run:[0]},{change:broken,run:[0,1,2,3,6,7,9]},fresh,{change:broken,run:[0]},{run:[7,8,9]},{run:[9]},fresh]);
+  assert.match(some[1].errors[0],/SyntaxError/);for(const cell of [1,2,3,6,7,9])assert.match(some[1].errors[cell]??'',/has not finished/,'cell '+cell);assert.deepEqual(some[3].saved,[]);assert.ok(!some[3].left.some(name=>names.includes(name)));for(const step of [some[1],some[4],some[5]]){assert.deepEqual(step.saved,[]);assert.doesNotMatch(step.said,/Running the final test|All recorded/);}assert.deepEqual(Object.keys(some[4].errors),['7','8','9']);for(const step of [some[2],some[6]]){assert.deepEqual(step.errors,{});matchesReference({code:0,out:'',results:step.results});}
+  // The same for a mistake in any other cell.
+  const title=cell=>['','def check_environment():','def read_table():','def choose_rows(','SPLIT = {','def build_model(','TRIALS, GUESSES = [], []','if not RUN_FINAL_TEST:','CHARTS = {','FIGURES, MISSING_CHARTS = {}, {}'][cell],moves=[fresh];for(let cell=1;cell<10;cell++)moves.push({edit:[[cell,title(cell),'(((('+title(cell)]],run:all10},{edit:[[cell,'(((('+title(cell),title(cell)]],run:all10});
+  const others=await kernel(made,'data.csv',moves);for(let cell=1;cell<10;cell++){stopped(others[cell*2-1],cell,'cell '+cell);assert.deepEqual(others[cell*2].errors,{});matchesReference({code:0,out:'',results:others[cell*2].results});}
+  return moved-before+' runs';
  },
  /** Any change that matters is refused, also in rows that the analysis left out, and nothing is saved. */
  async 'ML06-P4-01 changed data in left-out rows'(){

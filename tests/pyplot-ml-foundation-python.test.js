@@ -183,5 +183,12 @@ test('ML06-P4-08: every step asks for the ones before it, and forgets what it ma
   const kept=new Set(['DAY','SAFE','DECIMAL','RULES','GROUPS','TOLERANCE','NEEDS','MEASURES','REPLAY','DATES_FROM_1904','FROM_CSV','FOLDER','RUN_SETTINGS','MADE','VALUE','MISSING','INVALID','BELOW','ABOVE']),listed=cells[1].slice(cells[1].indexOf('MADE = {'),cells[1].indexOf('def settings_now'));
   for(const cell of cells.slice(2))for(const [,names] of cell.matchAll(/^ {0,4}([A-Z][A-Z_0-9]*(?:, [A-Z][A-Z_0-9]*)*) = /gm))for(const name of names.split(', '))assert.ok(kept.has(name)||listed.includes(`"${name}"`),name);
  }
- for(const name of ['begin_step("Charts")','end_step("Charts")','remove_saved()','COMPLETED.append("x")','STEPS.clear()'])assert.throws(()=>chartBody(name+'\nreturn chart()'),/may only work out numbers/);
+ for(const name of ['begin_step("Charts")','end_step("Charts")','end_run(run)','forget_from(0)','remove_saved()','COMPLETED.append("x")','STEPS.clear()'])assert.throws(()=>chartBody(name+'\nreturn chart()'),/may only work out numbers/);
+});
+test('ML06-P4-09: the first cell asks Jupyter to end the run when a cell cannot be read',async()=>{
+ const {exportPython,replay,draft,fileOf}=await all();
+ for(const made of [exportPython(replay),exportPython(draft)]){
+  const script=fileOf(made,'analysis.py'),[first,...others]=JSON.parse(fileOf(made,'analysis.ipynb')).cells.filter(cell=>cell.cell_type==='code').map(cell=>cell.source.join(''));
+  assert.match(first,/events\.register\("post_run_cell", end_run\)\n+COMPLETED = \["Settings"\]$/);assert.match(first,/if "get_ipython" in globals\(\) and "end_run" not in globals\(\):/);assert.ok(script.includes(first));assert.ok(others.every(cell=>!cell.includes('events.register')));
+ }
 });

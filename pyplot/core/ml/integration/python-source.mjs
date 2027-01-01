@@ -2,6 +2,21 @@
 // written as plain values. The rules here follow the data, repeat and split code of ML Studio, and tests compare the two on the same data.
 const text=(strings)=>strings.raw[0].replace(/^\n/,'').trimEnd()+'\n';
 
+/**
+ * The end of the first cell. A cell with a missing quote or bracket never starts, so nothing in it can end the run before it. Jupyter still tells
+ * afterwards that such a cell failed, whichever cell it was. In the script this does nothing: Python does not start a file that it cannot read.
+ */
+export const WATCH=text`
+# A notebook keeps what it made. A cell that Python cannot read, such as one with a missing quote, ends the run too.
+if "get_ipython" in globals() and "end_run" not in globals():
+    def end_run(result):
+        if result.error_before_exec is not None:
+            COMPLETED.clear()
+            if "forget_from" in globals():
+                forget_from(0)
+
+    get_ipython().events.register("post_run_cell", end_run)
+`;
 export const CHECK=text`
 import base64
 import csv
@@ -71,15 +86,20 @@ def remove_saved():
         (FOLDER / name).unlink(missing_ok=True)
 
 
-def begin_step(step):
-    """Starts a step only if every step before it has finished in this run, with the same settings and the same file. A notebook keeps what earlier
-    runs made, so this step and all later ones first lose what they made before."""
-    place = STEPS.index(step)
+def forget_from(place):
+    """Throws away what this step and all later ones made, and the saved results."""
     del COMPLETED[place:]
     for later in STEPS[place:]:
         for name in MADE.get(later, []):
             globals().pop(name, None)
     remove_saved()
+
+
+def begin_step(step):
+    """Starts a step only if every step before it has finished in this run, with the same settings and the same file. A notebook keeps what earlier
+    runs made, so this step and all later ones first lose what they made before."""
+    place = STEPS.index(step)
+    forget_from(place)
     problem = None
     if COMPLETED != STEPS[:place]:
         problem = f"The step {STEPS[len(COMPLETED)]!r} has not finished in this run"

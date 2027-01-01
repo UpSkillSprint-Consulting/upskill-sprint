@@ -162,7 +162,7 @@ RUN_FINAL_TEST = False
 ${mode==='replay'?'\n# An exact replay needs the package versions in requirements.txt.\nALLOW_OTHER_VERSIONS = False\n':'\nALLOW_OTHER_VERSIONS = True\n'}${filtered?'\n# The worksheet had a filter. Save only the rows that were shown, and then change this to True.\nHIDDEN_ROWS_REMOVED = False\n':'\nHIDDEN_ROWS_REMOVED = True\n'}`;
  const {kind:_,schemaVersion:_v,config,columns,...plain}=rest,usual=normalizeValidationPolicy({}),short=policy=>Object.fromEntries(Object.entries(policy).filter(([name,value])=>JSON.stringify(value)!==JSON.stringify(usual[name])));
  const data=JSON.parse(JSON.stringify({mode,filtered,recipe:config,...plain,columns:Object.fromEntries(Object.entries(columns).map(([name,column])=>[name,{...column,policy:short(column.policy)}]))}));
- return `${first}\n# The analysis as it was set up in PyPlot. ${mode==='replay'?'Changing it makes this another analysis.':'You can change it for your own data.'}\nANALYSIS = ${literal(data)}\nCOMPLETED = ["Settings"]\n`;
+ return `${first}\n# The analysis as it was set up in PyPlot. ${mode==='replay'?'Changing it makes this another analysis.':'You can change it for your own data.'}\nANALYSIS = ${literal(data)}\n\n${PYTHON.WATCH}COMPLETED = ["Settings"]\n`;
 }
 const end=title=>`\nend_step(${literal(title)})\n`;
 /** The sections of the analysis, in the order in which they run. Both file formats are made from this one list. Each one
