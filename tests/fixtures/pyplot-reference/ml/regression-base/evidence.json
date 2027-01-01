@@ -1,0 +1,513 @@
+{
+ "schemaVersion": 1,
+ "assets": "f6ac1fb009efe3a5adc35b8ba6c089d7023c958e516a1886d3b17028f0a12a67",
+ "code": "15b0beed3a766858c36eb04857c56944bc7905519c1a1ff8f6cfe0db39665fc7",
+ "commit": null,
+ "finishedAt": "2027-01-01T19:30:08.555Z",
+ "results": [
+  {
+   "engine": "chromium",
+   "failures": [],
+   "checks": {
+    "answers": {
+     "cases": {
+      "linear-all": {
+       "sameSplit": true,
+       "folds": 2.430071256141341e-15,
+       "foldPredictions": 1.2058690001221395e-16,
+       "final": 1.1254509895730602e-15,
+       "finalPredictions": 1.195687093539379e-16,
+       "features": true,
+       "warnings": [
+        "constant-column"
+       ]
+      },
+      "ridge-all": {
+       "sameSplit": true,
+       "folds": 9.934215205950971e-16,
+       "foldPredictions": 2.2085158816156714e-16,
+       "final": 8.009397803230453e-16,
+       "finalPredictions": 1.2260588827015052e-16,
+       "features": true,
+       "warnings": [
+        "constant-column"
+       ]
+      },
+      "ridge-rare-mean-unscaled": {
+       "sameSplit": true,
+       "folds": 4.58415976838955e-14,
+       "foldPredictions": 1.0897314026940413e-14,
+       "final": 6.927791673660977e-14,
+       "finalPredictions": 5.273068059308832e-15,
+       "features": true,
+       "warnings": [
+        "constant-column"
+       ]
+      },
+      "ridge-weak-unscaled": {
+       "sameSplit": true,
+       "folds": 6.117328865684613e-14,
+       "foldPredictions": 2.729011329972042e-14,
+       "final": 2.325904472559515e-12,
+       "finalPredictions": 1.9258787421779688e-13,
+       "features": true,
+       "warnings": [
+        "constant-column"
+       ]
+      },
+      "linear-numbers-unscaled": {
+       "sameSplit": true,
+       "folds": 4.9607954381853737e-14,
+       "foldPredictions": 7.298903708819144e-15,
+       "final": 8.221279373465337e-14,
+       "finalPredictions": 1.0831600357535518e-14,
+       "features": true,
+       "warnings": [
+        "constant-column"
+       ]
+      },
+      "ridge-categories": {
+       "sameSplit": true,
+       "folds": 1.0448804562892638e-15,
+       "foldPredictions": 1.180940244604988e-16,
+       "final": 1.5543122344752192e-15,
+       "finalPredictions": 1.1696554309068097e-16,
+       "features": true,
+       "warnings": []
+      },
+      "baseline-mean": {
+       "sameSplit": true,
+       "folds": 0,
+       "foldPredictions": 0,
+       "final": 0,
+       "finalPredictions": 0,
+       "features": true,
+       "warnings": []
+      },
+      "baseline-median": {
+       "sameSplit": true,
+       "folds": 0,
+       "foldPredictions": 0,
+       "final": 0,
+       "finalPredictions": 0,
+       "features": true,
+       "warnings": []
+      },
+      "linear-wide": {
+       "sameSplit": true,
+       "folds": 9.291021283228208e-16,
+       "foldPredictions": 6.986929868230008e-16,
+       "final": 1.9984014443252818e-15,
+       "finalPredictions": 7.987622272263571e-16,
+       "features": true,
+       "warnings": [
+        "unseen-category",
+        "more-columns-than-rows"
+       ]
+      },
+      "ridge-wide": {
+       "sameSplit": true,
+       "folds": 5.425655411617246e-16,
+       "foldPredictions": 3.705555178320278e-16,
+       "final": 4.440892098500626e-15,
+       "finalPredictions": 3.70008643639434e-16,
+       "features": true,
+       "warnings": [
+        "unseen-category"
+       ]
+      }
+     },
+     "workers": 1,
+     "heap": 135790592
+    },
+    "sealed": [
+     {
+      "name": "linear-all",
+      "hidden": true,
+      "same": true,
+      "finalDiffers": true
+     },
+     {
+      "name": "ridge-rare-mean-unscaled",
+      "hidden": true,
+      "same": true,
+      "finalDiffers": true
+     },
+     {
+      "name": "baseline-median",
+      "hidden": true,
+      "same": true,
+      "finalDiffers": true
+     }
+    ],
+    "large": {
+     "out": [
+      {
+       "rows": 10000,
+       "model": "linear",
+       "columns": 28,
+       "grewMB": 48,
+       "allowedMB": 88,
+       "longestSeconds": 0.14,
+       "allowedSeconds": 1.39
+      },
+      {
+       "rows": 10000,
+       "model": "ridge",
+       "columns": 82,
+       "grewMB": 31,
+       "allowedMB": 121,
+       "longestSeconds": 0.27,
+       "allowedSeconds": 4.53
+      },
+      {
+       "rows": 2000,
+       "model": "linear",
+       "columns": 416,
+       "grewMB": 0,
+       "allowedMB": 125,
+       "longestSeconds": 0.21,
+       "allowedSeconds": 18.81
+      },
+      {
+       "rows": 2000,
+       "model": "ridge",
+       "columns": 416,
+       "grewMB": 0,
+       "allowedMB": 125,
+       "longestSeconds": 0.87,
+       "allowedSeconds": 18.81
+      },
+      {
+       "rows": 1000,
+       "model": "linear",
+       "columns": 884,
+       "grewMB": 0,
+       "allowedMB": 156,
+       "longestSeconds": 0.51,
+       "allowedSeconds": 38.8
+      }
+     ],
+     "workers": 1,
+     "heapMB": 187
+    },
+    "refusals": {
+     "sameTarget": {
+      "status": "failed",
+      "code": "UNSUPPORTED",
+      "message": "R² cannot be worked out for fold 3, because all its actual values are the same. Choose another measure, or fewer folds",
+      "state": null,
+      "trials": null
+     },
+     "hugeTarget": {
+      "status": "failed",
+      "code": "FIT_FAILED",
+      "message": "A chosen column holds numbers above 1e100. Such numbers cannot be used for training",
+      "state": null,
+      "trials": null
+     },
+     "hugePredictor": {
+      "status": "failed",
+      "code": "FIT_FAILED",
+      "message": "A chosen column holds numbers above 1e100. Such numbers cannot be used for training",
+      "state": null,
+      "trials": null
+     },
+     "tooManyColumns": {
+      "status": "failed",
+      "code": "UNSUPPORTED",
+      "message": "The table has 3200 training rows and 270 columns after encoding, which is over the limit of this model",
+      "state": null,
+      "trials": null
+     },
+     "next": {
+      "status": "completed",
+      "code": null,
+      "message": null,
+      "state": "selected",
+      "trials": 1
+     },
+     "finalScores": [
+      [
+       "rmse",
+       "number"
+      ],
+      [
+       "mae",
+       "number"
+      ],
+      [
+       "r2",
+       "All actual values are the same, so R² cannot be worked out"
+      ]
+     ],
+     "workers": 1
+    },
+    "stopped": {
+     "stop": {
+      "status": "cancelled",
+      "code": null,
+      "message": null,
+      "state": null,
+      "trials": null
+     },
+     "same": true,
+     "grew": 0,
+     "workers": 1
+    }
+   }
+  },
+  {
+   "engine": "webkit",
+   "failures": [],
+   "checks": {
+    "answers": {
+     "cases": {
+      "linear-all": {
+       "sameSplit": true,
+       "folds": 2.430071256141341e-15,
+       "foldPredictions": 1.2058690001221395e-16,
+       "final": 1.1254509895730602e-15,
+       "finalPredictions": 1.195687093539379e-16,
+       "features": true,
+       "warnings": [
+        "constant-column"
+       ]
+      },
+      "ridge-all": {
+       "sameSplit": true,
+       "folds": 9.934215205950971e-16,
+       "foldPredictions": 2.2085158816156714e-16,
+       "final": 8.009397803230453e-16,
+       "finalPredictions": 1.2260588827015052e-16,
+       "features": true,
+       "warnings": [
+        "constant-column"
+       ]
+      },
+      "ridge-rare-mean-unscaled": {
+       "sameSplit": true,
+       "folds": 4.58415976838955e-14,
+       "foldPredictions": 1.0897314026940413e-14,
+       "final": 6.927791673660977e-14,
+       "finalPredictions": 5.273068059308832e-15,
+       "features": true,
+       "warnings": [
+        "constant-column"
+       ]
+      },
+      "ridge-weak-unscaled": {
+       "sameSplit": true,
+       "folds": 6.117328865684613e-14,
+       "foldPredictions": 2.729011329972042e-14,
+       "final": 2.325904472559515e-12,
+       "finalPredictions": 1.9258787421779688e-13,
+       "features": true,
+       "warnings": [
+        "constant-column"
+       ]
+      },
+      "linear-numbers-unscaled": {
+       "sameSplit": true,
+       "folds": 4.9607954381853737e-14,
+       "foldPredictions": 7.298903708819144e-15,
+       "final": 8.221279373465337e-14,
+       "finalPredictions": 1.0831600357535518e-14,
+       "features": true,
+       "warnings": [
+        "constant-column"
+       ]
+      },
+      "ridge-categories": {
+       "sameSplit": true,
+       "folds": 1.0448804562892638e-15,
+       "foldPredictions": 1.180940244604988e-16,
+       "final": 1.5543122344752192e-15,
+       "finalPredictions": 1.1696554309068097e-16,
+       "features": true,
+       "warnings": []
+      },
+      "baseline-mean": {
+       "sameSplit": true,
+       "folds": 0,
+       "foldPredictions": 0,
+       "final": 0,
+       "finalPredictions": 0,
+       "features": true,
+       "warnings": []
+      },
+      "baseline-median": {
+       "sameSplit": true,
+       "folds": 0,
+       "foldPredictions": 0,
+       "final": 0,
+       "finalPredictions": 0,
+       "features": true,
+       "warnings": []
+      },
+      "linear-wide": {
+       "sameSplit": true,
+       "folds": 9.291021283228208e-16,
+       "foldPredictions": 6.986929868230008e-16,
+       "final": 1.9984014443252818e-15,
+       "finalPredictions": 7.987622272263571e-16,
+       "features": true,
+       "warnings": [
+        "unseen-category",
+        "more-columns-than-rows"
+       ]
+      },
+      "ridge-wide": {
+       "sameSplit": true,
+       "folds": 5.425655411617246e-16,
+       "foldPredictions": 3.705555178320278e-16,
+       "final": 4.440892098500626e-15,
+       "finalPredictions": 3.70008643639434e-16,
+       "features": true,
+       "warnings": [
+        "unseen-category"
+       ]
+      }
+     },
+     "workers": 1,
+     "heap": 135790592
+    },
+    "sealed": [
+     {
+      "name": "linear-all",
+      "hidden": true,
+      "same": true,
+      "finalDiffers": true
+     },
+     {
+      "name": "ridge-rare-mean-unscaled",
+      "hidden": true,
+      "same": true,
+      "finalDiffers": true
+     },
+     {
+      "name": "baseline-median",
+      "hidden": true,
+      "same": true,
+      "finalDiffers": true
+     }
+    ],
+    "large": {
+     "out": [
+      {
+       "rows": 10000,
+       "model": "linear",
+       "columns": 28,
+       "grewMB": 48,
+       "allowedMB": 88,
+       "longestSeconds": 0.21,
+       "allowedSeconds": 1.39
+      },
+      {
+       "rows": 10000,
+       "model": "ridge",
+       "columns": 82,
+       "grewMB": 31,
+       "allowedMB": 121,
+       "longestSeconds": 0.31,
+       "allowedSeconds": 4.53
+      },
+      {
+       "rows": 2000,
+       "model": "linear",
+       "columns": 416,
+       "grewMB": 0,
+       "allowedMB": 125,
+       "longestSeconds": 0.25,
+       "allowedSeconds": 18.81
+      },
+      {
+       "rows": 2000,
+       "model": "ridge",
+       "columns": 416,
+       "grewMB": 0,
+       "allowedMB": 125,
+       "longestSeconds": 1.05,
+       "allowedSeconds": 18.81
+      },
+      {
+       "rows": 1000,
+       "model": "linear",
+       "columns": 884,
+       "grewMB": 0,
+       "allowedMB": 156,
+       "longestSeconds": 0.51,
+       "allowedSeconds": 38.8
+      }
+     ],
+     "workers": 1,
+     "heapMB": 187
+    },
+    "refusals": {
+     "sameTarget": {
+      "status": "failed",
+      "code": "UNSUPPORTED",
+      "message": "R² cannot be worked out for fold 3, because all its actual values are the same. Choose another measure, or fewer folds",
+      "state": null,
+      "trials": null
+     },
+     "hugeTarget": {
+      "status": "failed",
+      "code": "FIT_FAILED",
+      "message": "A chosen column holds numbers above 1e100. Such numbers cannot be used for training",
+      "state": null,
+      "trials": null
+     },
+     "hugePredictor": {
+      "status": "failed",
+      "code": "FIT_FAILED",
+      "message": "A chosen column holds numbers above 1e100. Such numbers cannot be used for training",
+      "state": null,
+      "trials": null
+     },
+     "tooManyColumns": {
+      "status": "failed",
+      "code": "UNSUPPORTED",
+      "message": "The table has 3200 training rows and 270 columns after encoding, which is over the limit of this model",
+      "state": null,
+      "trials": null
+     },
+     "next": {
+      "status": "completed",
+      "code": null,
+      "message": null,
+      "state": "selected",
+      "trials": 1
+     },
+     "finalScores": [
+      [
+       "rmse",
+       "number"
+      ],
+      [
+       "mae",
+       "number"
+      ],
+      [
+       "r2",
+       "All actual values are the same, so R² cannot be worked out"
+      ]
+     ],
+     "workers": 1
+    },
+    "stopped": {
+     "stop": {
+      "status": "cancelled",
+      "code": null,
+      "message": null,
+      "state": null,
+      "trials": null
+     },
+     "same": true,
+     "grew": 0,
+     "workers": 1
+    }
+   }
+  }
+ ]
+}

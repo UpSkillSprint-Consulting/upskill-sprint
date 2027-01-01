@@ -1,0 +1,54 @@
+// Makes cases.json: two made-up worksheets, the questions asked about them, and the split that PyPlot itself planned. It holds no answers:
+// make_reference.py works those out. Usage: node make_cases.mjs, then python make_reference.py
+import {writeFile} from 'node:fs/promises';
+import {addWorkerOperation,createWorkerService} from '../../../../../pyplot/core/worker-service.mjs';
+import {createMLDataService} from '../../../../../pyplot/core/ml/integration/data-service.mjs';
+import {enter,prepare,step} from './sheets.mjs';
+
+addWorkerOperation('mlData',createMLDataService);
+/** A small, fixed random source, so that the file is the same every time. */
+const source=seed=>{let state=seed;const next=()=>{state=Math.imul(state^state>>>15,state|1);state^=state+Math.imul(state^state>>>7,state|61);return ((state^state>>>14)>>>0)/2**32;};return {next:()=>{state=state+0x6d2b79f5|0;const keep=state,value=next();state=keep;return value;}};};
+const round=(value,digits)=>Number(value.toFixed(digits));
+function steel(){
+ const {next}=source(20270101),normal=()=>next()+next()+next()+next()+next()+next()-3,rows=[];
+ for(let heat=0;heat<48;heat++){
+  const carbon=.08+.012*normal(),base=4*normal(),grade=heat%16===5?'X70':heat===9?'Trial "A"':heat===20?'blank':['X52','X60','X65'][Math.floor(next()*3)];
+  for(let test=0;test<5;test++){
+   const place=rows.length,finish=820+15*normal(),speed=3+.4*normal(),copper=.02+.01*normal(),line=1+Math.floor(next()*4),load=1250000+40000*normal();
+   const strength=480+900*(carbon-.08)-.4*(finish-820)+3*(speed-3)+[0,6,-4,2][line-1]+(grade==='X70'?14:0)+load/2e5+base+5*normal();
+   rows.push([`H${100+heat}`,round(carbon+.001*normal(),4),place%17===3?null:round(finish,1),place%23===7?null:round(speed,2),copper<.015?'<0.015':round(copper,3),round(load,0),7,place%29===4?null:`Line ${line}`,place%41===6?null:grade,round(strength,1)]);
+  }
+ }
+ return {columns:[['heat','text'],['carbon','number'],['finish','number'],['speed','number'],['copper','number'],['load','number'],['plant','number'],['line','text'],['grade','text'],['strength','number']],rows};
+}
+/** Few rows and many categories, so that there are more columns than training rows. */
+function small(){
+ const {next}=source(77),rows=[];
+ for(let heat=0;heat<20;heat++)for(let test=0;test<2;test++)rows.push([`S${heat}`,round(10*next(),2),round(5*next(),3),`P${Math.floor(next()*26)}`,`Q${Math.floor(next()*22)}`,round(50+20*next(),2)]);
+ return {columns:[['heat','text'],['width','number'],['depth','number'],['part','text'],['place','text'],['strength','number']],rows};
+}
+const fill=strategy=>step('fill','fill-number',{strategy}),scale=step('scale','standardize'),blank=step('blank','fill-category'),encode=minRows=>step('encode','one-hot',{minRows}),model=(method,settings={})=>step('model',method,settings);
+const numbers=['carbon','finish','speed','copper','load','plant'].map(name=>[name,'numeric']),names=[['line','category'],['grade','category']],few=[['width','numeric'],['part','category'],['depth','numeric'],['place','category']];
+const usual={sheet:'steel',predictors:[...numbers,...names],numeric:[fill('median'),scale],category:[blank,encode(1)],measure:'rmse'},tight={sheet:'small',predictors:few,numeric:[fill('median'),scale],category:[blank,encode(1)],measure:'rmse'};
+export const CASES=[
+ {...usual,name:'linear-all',model:model('linear')},
+ {...usual,name:'ridge-all',model:model('ridge',{alpha:1})},
+ {...usual,name:'ridge-rare-mean-unscaled',numeric:[fill('mean')],category:[blank,encode(10)],model:model('ridge',{alpha:100}),measure:'mae',censored:'use-limit'},
+ {...usual,name:'ridge-weak-unscaled',numeric:[fill('median')],model:model('ridge',{alpha:.0001}),measure:'r2'},
+ {...usual,name:'linear-numbers-unscaled',predictors:numbers,numeric:[fill('mean')],category:[],model:model('linear'),measure:'mae'},
+ {...usual,name:'ridge-categories',predictors:names,numeric:[],model:model('ridge',{alpha:5})},
+ {...usual,name:'baseline-mean',model:model('baseline',{strategy:'mean'})},
+ {...usual,name:'baseline-median',model:model('baseline',{strategy:'median'}),measure:'mae'},
+ {...tight,name:'linear-wide',model:model('linear')},
+ {...tight,name:'ridge-wide',model:model('ridge',{alpha:.5})}
+];
+const sheets={steel:steel(),small:small()};
+export async function plan(name,sheet){
+ const service=createWorkerService(),ask=async(...args)=>service(...args),{split}=await prepare(ask,CASES.find(item=>item.sheet===name),await enter(ask,sheet)),list=values=>[...values];
+ return {train:list(split.holdout.train),test:list(split.holdout.test),folds:split.folds.map(fold=>({train:list(fold.train),check:list(fold.check)}))};
+}
+if(process.argv[1]===new URL(import.meta.url).pathname){
+ const splits={steel:await plan('steel',sheets.steel),small:await plan('small',sheets.small)};
+ const text=JSON.stringify({note:'Made-up worksheets. Made by make_cases.mjs.',sheets,splits,cases:CASES},null,1).replace(/\[\s+([^[\]{}]*?)\s+\]/g,(_,inner)=>'['+inner.replace(/\s*\n\s*/g,' ')+']');
+ await writeFile(new URL('cases.json',import.meta.url),text+'\n');console.log(splits.steel.train.length,splits.steel.test.length,splits.small.train.length,splits.small.test.length);
+}
