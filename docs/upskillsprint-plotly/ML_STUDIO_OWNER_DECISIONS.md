@@ -43,7 +43,7 @@ Each record has a `type` and exact `authorizes` lists. The checker uses only tho
 | --- | --- | --- |
 | Proposed decision | Recommended, not approved | Any decision without an approved record |
 | Owner approval | The owner said yes, for the stated scope | OD-1 to OD-8 |
-| Verified evidence | An independent reviewer confirmed an exact commit. Status `verified` | None of the 22 accepted records |
+| Verified evidence | An independent reviewer confirmed an exact commit. Status `verified` | `ML-GATE-R3`. None of the 22 accepted records |
 | Activation approval | The owner turns a feature on for users | **None. ML Studio is not authorized for users** |
 
 ## What may start
@@ -51,15 +51,16 @@ Each record has a `type` and exact `authorizes` lists. The checker uses only tho
 | Package or gate | Now | What it still needs |
 | --- | --- | --- |
 | ML00, ML01, ML02, ML03, ML04, `ML-GATE-P9`, ML06 | Done. Implemented, not verified | |
-| `ML-GATE-R3` | **May start** | An independent reviewer who did not build ML04 or ML06. It opens the next step only once it is `verified` |
-| ML05, ML07, ML08, ML09, ML10 | Blocked | The steps before them, including independent review at `ML-GATE-R3` |
+| `ML-GATE-R3` | Done. Verified by an independent reviewer | |
+| ML05, ML07, ML08, ML09 | **May start,** one at a time | The owner names which one |
+| ML10 | Blocked | ML05, ML07, ML08 and ML09 |
 | ML11 and later | Blocked, even once ML10 is done | `ML-GATE-R6-DEVELOPMENT`, and accepted phase exits or a new exception |
 | `ML-GATE-R5-ACTIVATION` | Blocked | ML10, every item under "Still owed", the open phase exits, and its own owner decision |
 
 Check any of them after `git fetch`:
 
 ```
-node scripts/pyplot-ml-eligibility.mjs ML-GATE-R3
+node scripts/pyplot-ml-eligibility.mjs ML07
 ```
 
 It reads `main`, so an unmerged approval does not count. Anything missing, unknown, withdrawn or expired counts as a blocker.
@@ -133,7 +134,7 @@ ML06 changes files that people use today, among them the ones that save projects
 - ML Studio stays disabled throughout.
 - If ML04 is reopened, the approval of `ML-GATE-P9` waits until ML04 is finished again.
 
-All four are merged, and ML06 is `implemented`. It is not verified: that is the work of `ML-GATE-R3`.
+All four are merged, and ML06 is `implemented`. `ML-GATE-R3` confirmed that it works together with ML04. ML06 itself is not marked verified.
 
 | | Pull request | Audited commit | Merged at |
 | --- | --- | --- | --- |
@@ -147,16 +148,46 @@ Two things about the record of final tests stay on file, both explained in the [
 - **`ML06-CLOUD-HISTORY` is open and blocks the release.** An older cloud revision does not know about later final tests. It does not hold up building while ML Studio is disabled, because the cloud publish function refuses every project with ML results.
 - **`ML06-ORDINARY-HISTORY` is solved.** An ordinary project that becomes an ML project gets the record that the visit knows.
 
+## The independent review (ML-GATE-R3)
+
+**Result: PASS** on 2027-01-01, for commit `ff37e172026a14ca52583f0678b7fc23de184308`. No critical, high or medium finding. The reviewer was an AI system that did not build ML04 or ML06. The owner received its report and passed it on. SHA-256 of the report: `7cf6efd4d32db60a592e509cdb76ad87cff1ba21cccbbe35a66b436f5a9952e4`.
+
+It ran the browser checks in Chromium and WebKit, the offline Python and notebook files, and all 1,589 tests. It worked out the reference numbers again by itself, made four attacks of its own, and switched off six safeguards. All attacks were refused, and all six were noticed.
+
+| Observation | What was seen | What follows |
+| --- | --- | --- |
+| R3-01 | In WebKit, Python once broke off in the middle of the long run (`wrong-answers`). The job failed safely, the next one worked, and the check passed when repeated. | Nothing now, because ML jobs are refused in Safari (OD-7). It has to be looked at before OD-7 may be lifted. |
+| R3-02 | The 44 files of `pyplot/core/ml/` are published with the site. No page loads them. | Nothing. They hold no data, and the ML runtime is not published. |
+
+**Not covered by the review:**
+
+- It used Python 3.13.5, and the exported files are tested with 3.14. The same checks passed with 3.14 on GitHub, for the same code ([run](https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/53095663909)).
+- It did not run the ten-minute job. That passed on GitHub too ([run](https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/53095663958)).
+- Real Safari, the live site and the real cloud storage were not tested.
+- It is not the human specialist review that 2A.16 and 2B.08 ask for.
+
+**Frozen for ML05, ML07, ML08 and ML09.** They use these parts and do not change them. A change needs its own ML01, ML04 or ML06 pull request with an independent audit.
+
+- the contracts of ML01 in `pyplot/core/ml/contracts/`
+- the worker and its limits in `pyplot/core/ml/runtime/`
+- worksheet data and splits in `pyplot/core/ml/data/` and `pyplot/core/ml/splits/`, and the `mlData` requests
+- saved results in `pyplot/core/ml/persistence/`, with project version 80
+- the list of features, the charts and the Python export in `pyplot/core/ml/integration/`. New methods and charts come in through its list, which ML10 fills
+
+Layout, the choice of models and the look of pages are not frozen.
+
+**This permits building, and not activation.** ML Studio stays disabled, and everything under "Still owed" is still owed.
+
 ## One package at a time, for now
 
-Claims are meant to be enforced by GitHub. **They are not yet.** On 2026-12-30 GitHub refused to start every `pull_request_target` run of the claim workflow (`startup_failure`), no pull request had received the "ML Studio claim" status, and the rules for `main` required neither that status nor up-to-date branches.
+Claims are meant to be enforced by GitHub. **They are not yet.** On 2026-12-30 GitHub refused to start every `pull_request_target` run of the claim workflow (`startup_failure`), no pull request had received the "ML Studio claim" status, and the rules for `main` required neither that status nor up-to-date branches. On 2027-01-01 the owner allowed `pull_request_target` for this one workflow. Since then it runs and publishes its status. The rules for `main` still require neither.
 
 `ML-CLAIM-ENFORCEMENT` tracks this. Before two packages may be worked on at the same time, each condition needs evidence:
 
 | Condition | What must be shown | Evidence |
 | --- | --- | --- |
-| `trusted-workflow` | The trusted claim-reporting workflow runs successfully when a pull request changes. | None |
-| `status-published` | The "ML Studio claim" status is seen on the newest commit of a pull request. | None |
+| `trusted-workflow` | The trusted claim-reporting workflow runs successfully when a pull request changes. | [Run on #649](https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/53158503469) |
+| `status-published` | The "ML Studio claim" status is seen on the newest commit of a pull request. | [Commit of #649](https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/649/commits/dc8ee1b31d6b5f290aebe4b91bbb68f8ffbff8c2) |
 | `status-required` | The rules for main require the "ML Studio claim" status. | None |
 | `up-to-date` | The rules for main require branches to be up to date before merging. | None |
 

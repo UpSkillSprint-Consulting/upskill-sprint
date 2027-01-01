@@ -960,14 +960,17 @@
       "requires": [
         "ML06"
       ],
-      "status": "proposed",
+      "status": "verified",
+      "pr": 649,
+      "head": "ff37e172026a14ca52583f0678b7fc23de184308",
       "acceptance": "Independent reviewer verifies actual browser end-to-end fixture, worker/worksheet isolation, split invariants, no retrain on restore, schema/version migration, security enforcement, exact-head reference parity; freeze only core seams before production UI. Gate consumes ML04-owned tests/fixtures/pyplot-reference/ml/runtime/ridge-probe.json and tests/pyplot-ml-runtime-probe.test.js plus ML06 end-to-end integration witness; reviewer Q verifies only, does not implement; no ML08 dependency.",
       "writeGlobs": [],
       "sharedWriteReservations": [],
       "evidence": [
         "mlStudioPlan",
         "mlStudioRemediation",
-        "mlStudioExecution"
+        "mlStudioExecution",
+        "mlStudioOwnerDecisions"
       ]
     },
     {
@@ -1260,12 +1263,12 @@
             {
               "id": "trusted-workflow",
               "requires": "The trusted claim-reporting workflow runs successfully when a pull request changes.",
-              "evidence": null
+              "evidence": "https://github.com/UpSkillSprint-Consulting/upskill-sprint/actions/runs/53158503469"
             },
             {
               "id": "status-published",
               "requires": "The \"ML Studio claim\" status is seen on the newest commit of a pull request.",
-              "evidence": null
+              "evidence": "https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/649/commits/dc8ee1b31d6b5f290aebe4b91bbb68f8ffbff8c2"
             },
             {
               "id": "status-required",

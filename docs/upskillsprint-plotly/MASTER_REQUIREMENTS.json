@@ -919,7 +919,7 @@
       "id": "ML-CLAIM-ENFORCEMENT",
       "status": "externally-blocked",
       "impact": "external-qualification",
-      "acceptance": "Claims are enforced by GitHub itself: the trusted workflow runs, publishes the \"ML Studio claim\" status, and main requires both that status and up-to-date branches. On 2026-12-30 GitHub refused to start every pull_request_target run (startup_failure), and main required neither.",
+      "acceptance": "Claims are enforced by GitHub itself: the trusted workflow runs, publishes the \"ML Studio claim\" status, and main requires both that status and up-to-date branches. On 2026-12-30 GitHub refused to start every pull_request_target run (startup_failure), and main required neither. Since 2027-01-01 the workflow runs and publishes its status. Main still requires neither.",
       "accountableOwner": "Repository owner and integrator",
       "evidence": [
         "mlStudioOwnerDecisions"
