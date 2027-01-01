@@ -201,7 +201,7 @@ export function normalizeResultWorkspace(input,validateRequest=()=>{},validateHi
       (histogram&&input.schemaVersion>=HISTOGRAM_SUMMARY_WORKSPACE_VERSION);
     const allowsHistogramView=boxHistogram||histogram&&input.schemaVersion>=HISTOGRAM_PANELS_WORKSPACE_VERSION;
     const allowsScatterGroupView=scatter&&input.schemaVersion>=SCATTER_PANELS_WORKSPACE_VERSION;
-    fields(document,['id','title','kind','request','policy','graph',...(histogram?['snapshot']:[]),...(added?['experiment']:[]),
+    fields(document,['id','title','kind','request','policy','graph',...(histogram?['snapshot']:[]),...(added?['experiment','chartView']:[]),
       ...(quantileModel&&input.schemaVersion>=QUANTILE_DASHBOARD_WORKSPACE_VERSION?['quantileDashboard']:[]),
       ...(timeSeries?['timeSeriesView']:[]),...(allowsSummary?['showDataSummary']:[]),...(allowsHistogramView?['histogramView']:[]),...(allowsScatterGroupView?['scatterGroupView']:[])]);
     if(allowsSummary&&Object.hasOwn(document,'showDataSummary')&&typeof document.showDataSummary!=='boolean')invalid();

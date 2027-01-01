@@ -1,4 +1,5 @@
-// Checks ML06 Parts 1 and 2 in real Chromium and WebKit: a worksheet, its rows, a split, the ML04 test model against ordinary Python, and saved results.
+// Checks ML06 Parts 1 to 3 in real Chromium and WebKit: a worksheet, its rows, a split, the ML04 test model against ordinary Python, saved results,
+// and how they are shown in PyPlot's results area.
 //   node scripts/pyplot-ml-foundation-browser.mjs [--engine chromium|webkit] [--site FOLDER] [--out FILE]
 import assert from 'node:assert/strict';
 import {createServer} from 'node:http';
@@ -26,6 +27,14 @@ export const CHECKS={
   assert.deepEqual(value.older,{opened:{experiments:1,interrupted:false},status:'used',trained:false,same:false,state:'selected',events:['opened','scored'],scores:null});
   // The newest revision was damaged in the real database. The older one opens, and still nobody can use those rows again.
   const {newestCode,...damage}=value.damage;assert.ok(newestCode);assert.deepEqual(damage,{spoiled:true,flag:true,reopened:{experiments:1,interrupted:true,incomplete:true},status:'used',refused:'ML_CONTRACT_STATE'});
+ },
+ ordinary(value){assert.deepEqual(value,{first:'evaluated',after:1,held:true,blind:['not-saved','FINAL_TEST_RECORD_LOST'],version:1,before:'unknown',status:'used',again:'ML_CONTRACT_STATE',scored:1});},
+ shown(value){
+  const {numbers,again,before,themes,...rest}=value;assert.ok(numbers.folds<=TOLERANCE&&numbers.final<=TOLERANCE&&again.final<=TOLERANCE,JSON.stringify(value));assert.ok(themes>=10);
+  // Before the final test only the training rows are drawn, and no label of a held-back row is on the page.
+  assert.deepEqual(before,{cards:['probe-agreement','probe-residuals'],text:true,points:384,named:false},JSON.stringify(value));
+  assert.deepEqual(rest,{same:true,mode:'not-qualified',tested:'evaluated',trained:true,cards:['probe-agreement','probe-final-agreement','probe-residuals'],wrong:[],kept:true},JSON.stringify(value));
+  const {final:_,...restored}=again;assert.deepEqual(restored,{cards:true,same:true,theme:true,used:true,mlWorkers:0});
  },
  large(value){assert.deepEqual([value.rows,value.test,value.stopped,value.next],[10000,2000,'ABORTED',1]);assert.ok(value.ms<30000&&value.stoppedMs<5000&&value.longestPageStallMs<1500,JSON.stringify(value));},
  live(value){assert.deepEqual(value,{answer:'UNKNOWN_OPERATION',datasets:0});}

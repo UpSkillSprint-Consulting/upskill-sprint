@@ -347,3 +347,64 @@ test('ML06-P2-05: what one account has lost is not known to another in the same 
  assert.equal((await ws('localRestore',{id:lost.id,revision:lost.chosen})).finalTestRecordIncomplete,true);assert.equal((await ws('importPortable',{blob:lost.older})).finalTestRecordIncomplete,true);
  owner='admin-b';assert.equal((await ws('importPortable',{blob:lost.older})).finalTestRecordIncomplete,undefined);
 });
+// ML06-P3-01 (ML06-ORDINARY-HISTORY), from the audit of PR #646, at commit 7d0c5194.
+/** Opens an ordinary project in a visit that knows something, and adds ML results to it. `naive` stands for a page that never asks the worker. */
+async function ordinaryToML(visit,{id,blob},{naive=false}={}){
+ const answer=id?await visit.ws('localRestore',{id,confirmed:true}):await visit.ws('importPortable',{blob,confirmed:true}),asked=[],fake=visit.fakeSession(),state={id:answer.workspace?.id,revision:answer.workspace?.revision};
+ assert.equal(answer.configuration.results.schemaVersion,1,'It opens as an ordinary project');assert.equal(answer.finalTestRecordIncomplete,undefined);
+ const store=visit.createExperimentStore({session:{holdsML:()=>true,finalTestML:input=>{asked.push(input);return fake.finalTestML({...input,testRows:visit.testPredictions(visit.prepared)});}},...(naive?{}:{history:record=>visit.ws('finalTestRecord',record)}),
+  save:async()=>{const {workspace,revision}=await visit.ws('localSave',{id:state.id,name:'Was ordinary',expectedRevision:state.revision??null,requestId:'request-0000000021',configuration:{results:store.addTo(answer.configuration.results)}});Object.assign(state,{id:workspace.id,revision:revision.id});}});
+ store.open(answer.configuration.results);const run=visit.madeRun(visit.prepared,1);store.add({id:'ml-1',title:'New',graph:visit.GRAPH,experiment:run.experiment});
+ return {store,run,asked,state,answer,final:confirmed=>store.finalTest('ml-1',{context:run.context,confirmed,runId:'final-9',limits:{seconds:60,resultBytes:1e6}})};
+}
+test('ML06-P3-01: an ordinary project that becomes an ML project after a lost record never says unused, and its final test is not scored',async()=>{
+ const {visit:seen,world,copies,ordinary}=await lostRecord(),visit={...seen,prepared:world.prepared};
+ for(const [label,from] of [['by name',{id:copies.ordinary}],['from a file',{blob:ordinary}]]){
+  const own=await ordinaryToML(visit,from);assert.equal(own.store.status('ml-1',own.run.context),'unknown',label+', before asking');
+  await own.store.consult();assert.deepEqual([own.store.incomplete,own.store.status('ml-1',own.run.context)],[true,'unknown'],label);
+  for(const confirmed of ['unused','same-rows','maybe-seen','unknown'])await assert.rejects(own.final(confirmed),/record of final tests in this project is lost/,label);assert.equal(own.asked.length,0);
+  assert.equal(own.store.addTo(own.answer.configuration.results).ledgerIncomplete,true,label);
+ }
+});
+test('ML06-P3-01: the worksheet worker refuses the save before scoring, also when the page never asked or hides what it knows',async()=>{
+ const {visit:seen,world,copies}=await lostRecord(),visit={...seen,prepared:world.prepared},own=await ordinaryToML(visit,{id:copies.ordinary},{naive:true}),outcome=await own.final('unused');
+ assert.deepEqual([outcome.status,outcome.saved,outcome.code,own.asked.length],['not-saved',false,'FINAL_TEST_RECORD_LOST',0]);
+ // The page now says that the record is incomplete, but opens a test all the same.
+ const results=own.store.addTo(own.answer.configuration.results);await assert.rejects(visit.ws('capture',{confirmed:true,configuration:{results:{...results,ledgerIncomplete:true}}}),{code:'FINAL_TEST_RECORD_LOST'});
+ // Without a new test the results themselves can be saved, with the mark.
+ const {emptyLedger}=await all();assert.equal((await visit.ws('capture',{confirmed:true,configuration:{results:{...results,ledger:emptyLedger(),ledgerIncomplete:true}}})).configuration.results.ledgerIncomplete,true);
+});
+test('ML06-P3-01: rows that were used in one project count as used when its ordinary copy becomes an ML project',async()=>{
+ const world=await project(),run=world.add(),blob=(await world.ws('capture',{confirmed:true,compatible:true,configuration:{results:base(world)}})).blob,copy=async()=>({id:(await world.ws('localCopy',{name:'Ordinary',requestId:'request-0000000024',blob,confirmed:true})).workspace.id}),from=[await copy(),await copy()];await world.final(run);
+ // As long as no ML result is added, the ordinary project is saved as before.
+ const still=await world.ws('localRestore',{id:from[0].id,confirmed:true});assert.equal((await world.ws('capture',{confirmed:true,configuration:still.configuration})).configuration.results.schemaVersion,1);
+ const naive=await ordinaryToML(world,from[0],{naive:true}),refused=await naive.final('unused');assert.deepEqual([refused.status,refused.code,naive.asked.length],['not-saved','FINAL_TEST_RECORD_LOST',0]);
+ const own=await ordinaryToML(world,from[1]);await assert.rejects(own.final('unused'),/already used its final test/);assert.deepEqual([own.store.status('ml-1',own.run.context),events(own.store.ledger),own.asked.length],['used',['opened','scored'],0]);
+ // The record is now part of this project, also for a visit that has seen nothing.
+ const {emptyLedger}=await all();const results=own.store.addTo(own.answer.configuration.results);await assert.rejects(world.ws('capture',{confirmed:true,configuration:{results:{...results,ledger:emptyLedger()}}}),{code:'FINAL_TEST_RECORD_LOST'});
+ const saved=await world.ws('localSave',{name:'With record',expectedRevision:null,requestId:'request-0000000022',configuration:{results}}),fresh=await project({storage:world.storage});await fresh.open(undefined,saved.workspace.id);assert.equal(fresh.store.status('ml-1',own.run.context),'used');
+});
+test('ML06-P3-01: ordinary projects, other worksheets and other accounts stay as they were',async()=>{
+ const lost=await lostRecord(),{copies,ordinary}=lost,visit={...lost.visit,prepared:lost.world.prepared};
+ // Asking changes nothing: the ordinary project is saved as before, byte for byte.
+ const own=await ordinaryToML(visit,{id:copies.ordinary});await own.store.consult();const plain=await visit.ws('capture',{confirmed:true,configuration:own.answer.configuration}),before=await visit.ws('inspectPortable',{blob:ordinary});
+ assert.equal(plain.configuration.results.schemaVersion,1);assert.deepEqual(Object.keys(plain.configuration.results).sort(),['active','documents','layout','open','schemaVersion']);assert.ok(before);
+ await visit.ws('localSave',{id:own.state.id,name:'Plain',expectedRevision:own.state.revision,requestId:'request-0000000023',configuration:own.answer.configuration});
+ // Another worksheet in the same visit: an ordinary project becomes an ML project and may use its final test.
+ const other=await project(),file=(await other.ws('capture',{confirmed:true,compatible:true,configuration:{results:base(other)}})).blob,mixed={...other,ws:visit.ws},clean=await ordinaryToML(mixed,{blob:file});await clean.store.consult();
+ assert.equal(clean.store.status('ml-1',clean.run.context),'unused');assert.equal((await clean.final('unused')).status,'evaluated');assert.equal(clean.asked.length,1);
+ // Another account in the same worker knows nothing of it.
+ const lib=await all();let owner='admin-a';const dispatch=lib.createWorkerService({persistenceOwner:()=>owner,localStorageFactory:lost.world.storage.factory,portableImportsEnabled:true}),ws=(action,args)=>dispatch('workspacePersistence',{action,...args}),none={ledger:lib.emptyLedger(),ledgerIncomplete:false};
+ await ws('localRestore',{id:lost.id,revision:lost.chosen,confirmed:true});assert.equal((await ws('finalTestRecord',none)).incomplete,true);owner='admin-b';await ws('importPortable',{blob:ordinary,confirmed:true});assert.deepEqual(await ws('finalTestRecord',none),{ledger:lib.emptyLedger(),incomplete:false});
+});
+test('ML06-P3-01: a worker that cannot answer leaves the status unknown, and a project that changes meanwhile is not touched',async()=>{
+ const world=await project(),{prepared,GRAPH}=world,make=history=>{const store=world.createExperimentStore({session:world.session,save:async()=>{},history}),run=world.madeRun(prepared,1);store.add({id:'ml-1',title:'x',graph:GRAPH,experiment:run.experiment});return {store,run};};
+ const broken=make(async()=>{throw Object.assign(Error('gone'),{code:'WORKER_LOST'});});await assert.rejects(broken.store.consult(),{code:'WORKER_LOST'});assert.equal(broken.store.status('ml-1',broken.run.context),'unknown');await assert.rejects(broken.store.finalTest('ml-1',{context:broken.run.context,confirmed:'unused',runId:'r',limits:{seconds:60,resultBytes:1e6}}),{code:'WORKER_LOST'});assert.equal(world.session.asked.length,0);broken.store.remove('ml-1');
+ let answer;const slow=make(()=>new Promise(resolve=>answer=resolve)),asking=slow.store.consult();await new Promise(setImmediate);slow.store.open(undefined);answer({ledger:world.emptyLedger(),incomplete:true});await asking;assert.equal(slow.store.incomplete,false);
+ // Two questions at once are one request, also while a final test starts. The worker takes only one at a time.
+ let running=0,most=0,count=0;const shared=make(async record=>{count++;most=Math.max(most,++running);await new Promise(done=>setTimeout(done,5));running--;return {ledger:record.ledger,incomplete:false};});
+ const both=[shared.store.consult(),shared.store.consult()];await Promise.all(both);assert.deepEqual([count,most],[1,1]);const late=shared.store.consult();await new Promise(setImmediate);shared.store.open(undefined);const next=shared.store.consult();await Promise.all([late,next]);assert.deepEqual([count,most],[3,1]);
+ // An answer that forgets what the page knows is refused.
+ const short=make(async()=>({ledger:world.emptyLedger(),incomplete:false}));short.store.open({ledger:world.emptyLedger(),ledgerIncomplete:true,documents:[],schemaVersion:80});await assert.rejects(short.store.consult(),/does not know the record/);assert.equal(short.store.incomplete,true);
+ const wrong=make(async()=>({ledger:{...world.emptyLedger(),entries:[{}]},incomplete:false}));await assert.rejects(wrong.store.consult());assert.equal(wrong.store.status('ml-1',wrong.run.context),'unknown');
+});

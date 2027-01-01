@@ -4,6 +4,7 @@ import {checkFields} from '../../validation-policy.mjs';
 import {ML_RESULTS_WORKSPACE_VERSION} from '../../result-workspace-contract.mjs';
 import {fingerprint,refuse,storedBytes} from '../contracts/base.mjs';
 import {emptyLedger,readMLLedger,testRowsHash} from '../contracts/ledger.mjs';
+import {readMLChartView} from './chart-view.mjs';
 import {readSavedExperiment,rowIdsHash,splitOf,usedRows} from './saved-experiment.mjs';
 
 export const ML_EXPERIMENT='ml-experiment';
@@ -29,12 +30,12 @@ export const ML_RESULTS=Object.freeze({
  kind:ML_EXPERIMENT,
  /** Takes one result slot, however many combinations were tried. */
  readDocument(document){
-  const {request,policy,experiment}=document;
+  const {request,policy,experiment,chartView}=document;
   checkFields(request,['source'],'INVALID_RESULT_CONFIGURATION');checkFields(request.source,['datasetId','version'],'INVALID_RESULT_CONFIGURATION');
   if(policy!=='frozen')refuse('invalid','An ML result is always frozen');
   const saved=readSavedExperiment(experiment),{source}=saved.config;
   if(request.source.datasetId!==source.datasetId||request.source.version!==source.version)refuse('mismatch','An ML result points to another worksheet version');
-  return {id:document.id,title:document.title,kind:ML_EXPERIMENT,request:{source:{...source}},policy,graph:document.graph,experiment:saved};
+  return {id:document.id,title:document.title,kind:ML_EXPERIMENT,request:{source:{...source}},policy,graph:document.graph,experiment:saved,...(chartView===undefined?{}:{chartView:readMLChartView(chartView)})};
  },
  /** Reads the record of final tests: `ledger`, and `ledgerIncomplete` when a part of it is known to be lost. */
  readRecord({ledger:value,ledgerIncomplete},documents){
@@ -69,8 +70,21 @@ export const ML_RESULTS=Object.freeze({
   const results=configuration?.results;
   return {ledger:results?.ledger?readMLLedger(results.ledger):emptyLedger(),incomplete:results?.ledgerIncomplete===true,ml:results?.schemaVersion===ML_RESULTS_WORKSPACE_VERSION};
  },
+ /** The record of a page that is about to add ML results. */
+ recordFrom:({ledger,ledgerIncomplete})=>({ledger:readMLLedger(ledger),incomplete:ledgerIncomplete===true,ml:true}),
  /** Whether saving `next` loses nothing that `earlier` knew. */
  covers:(next,earlier)=>continues(next.ledger,earlier.ledger)&&(next.incomplete||!earlier.incomplete),
+ /**
+  * Whether `next` may be saved. `open` is the record that the open project had, `whole` is `next` with everything that the visit knows about
+  * its worksheets, and `seen` holds the records of the visit. While a part of the record is lost, no new final test may be opened.
+  */
+ allows(next,{open,seen,whole}){
+  if(open&&!ML_RESULTS.covers(next,open))return false;
+  if(whole.ledger.entries.length!==next.ledger.entries.length||whole.incomplete!==next.incomplete)return false;
+  if(!next.incomplete)return true;
+  const known=new Set([...(open?[open]:[]),...seen].flatMap(item=>item.ledger.entries.map(entry=>entry.hash)));
+  return next.ledger.entries.every(entry=>entry.event!=='opened'||known.has(entry.hash));
+ },
  /** Two records of the same history as one, or null if they are not of the same history. */
  merge(a,b){
   const longer=continues(a.ledger,b.ledger)?a:continues(b.ledger,a.ledger)?b:null;
