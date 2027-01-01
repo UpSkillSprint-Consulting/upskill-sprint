@@ -525,7 +525,8 @@ test('accepting the ML04-08 risk opens nothing and does not settle it for activa
 /** The registers as they were before the owner decided on ML-GATE-P9. */
 const undecided = ({ node }) => { node('ML-GATE-P9').status = 'proposed'; delete node('ML-GATE-P9').authorization; };
 // ML06 with everything it needs, including a separate decision on ML-GATE-P9.
-const readyForSix = ({ approve }) => approve('ML-GATE-P9');
+// As it was before ML06 was finished.
+const readyForSix = ({ approve, node }) => { approve('ML-GATE-P9'); node('ML06').status = 'proposed'; };
 const verifyRisk = ({ governance }) => { governance.requirements.gates.find(item => item.id === 'ML04-08').status = 'verified'; };
 /** Ways in which OD-6 can fail, and what the checker says. */
 const badAcceptance = [
@@ -621,7 +622,7 @@ test('ML06 waits for ML-GATE-P9, which waits for ML04 and its own owner decision
   await refused('ML-GATE-P9', early, 'ML04', /is proposed/);
   await refused('ML-GATE-P9', early, 'ML-GATE-P9', /no recorded owner decision/);
   await refused('ML-GATE-P9', world => { early(world); world.node('ML04').status = 'externally-blocked'; }, 'ML04', /externally-blocked/);
-  const ready = world => { undecided(world); world.finish('ML01', 'ML04'); };
+  const ready = world => { undecided(world); world.finish('ML01', 'ML04'); world.node('ML06').status = 'proposed'; };
   await refused('ML06', ready, 'ML-GATE-P9', /is proposed/);
   await refused('ML06', world => { ready(world); world.node('ML-GATE-P9').status = 'implemented'; }, 'ML-GATE-P9', /no recorded owner decision/);
   assert.equal(await state('ML06', world => { ready(world); world.approve('ML-GATE-P9'); }), 'eligible');
@@ -828,10 +829,10 @@ test('OD-1 to OD-5 cover exactly what the owner approved', () => {
 
 test('activation waits for every obligation, the phase exits and its own approval', async () => {
   const { activationObligations: due, openRequirements: limits } = nodes.get('ML-GATE-R5-ACTIVATION');
-  assert.deepEqual(ids(due).sort(), ['2A-VISUAL', '2A.14', '2A.15', '2A.16', '2A.17', '2B.08', 'ML04-08', 'ML04-CSP', 'ML04-LICENCE']);
+  assert.deepEqual(ids(due).sort(), ['2A-VISUAL', '2A.14', '2A.15', '2A.16', '2A.17', '2B.08', 'ML04-08', 'ML04-CSP', 'ML04-LICENCE', 'ML06-CLOUD-HISTORY']);
   for (const item of due) assert.ok(item.remaining && item.accountableOwner && item.scope && item.closure && item.blocks === 'activation', item.id);
   const gate = id => req.gates.find(item => item.id === id);
-  assert.deepEqual([...ids(limits), '2A-VISUAL', 'ML04-08', 'ML04-CSP', 'ML04-LICENCE'].sort(), ids(req.gates.filter(item => item.status !== 'verified')).sort());
+  assert.deepEqual([...ids(limits), '2A-VISUAL', 'ML04-08', 'ML04-CSP', 'ML04-LICENCE', 'ML06-CLOUD-HISTORY'].sort(), ids(req.gates.filter(item => item.status !== 'verified')).sort());
   for (const id of ['P1-PARSERS', 'P1-CAPACITY', 'P1-CLOUD', 'P1-PORTABLE']) assert.match(limits.find(item => item.id === id).effect, /^Limit in force/);
   assert.equal(nodes.get('2A.17').status, 'proposed');
   assert.equal(gate('2A-VISUAL').status, 'externally-blocked');
@@ -850,7 +851,7 @@ test('activation waits for every obligation, the phase exits and its own approva
     await refused('ML-GATE-R5-ACTIVATION', undo, item.id, /due at activation/);
     const settle = (names, type = 'obligation-disposition') => world => { undo(world); world.records['T-item'] = decide(type, type === 'obligation-disposition' ? { obligations: names } : { gates: names }); world.node('ML-GATE-R5-ACTIVATION').activationObligations.find(value => value.id === item.id).disposition = 'T-item'; };
     // Independent review can only be done, never settled by a decision.
-    if (['2A.16', '2B.08', 'ML04-CSP', 'ML04-LICENCE'].includes(item.id)) {
+    if (['2A.16', '2B.08', 'ML04-CSP', 'ML04-LICENCE', 'ML06-CLOUD-HISTORY'].includes(item.id)) {
       assert.equal(item.ownerMaySettle, false);
       await refused('ML-GATE-R5-ACTIVATION', settle([item.id]), item.id, /cannot replace independent review/);
       await refused('ML-GATE-R5-ACTIVATION', world => { settle([item.id])(world); delete world.node('ML-GATE-R5-ACTIVATION').activationObligations.find(value => value.id === item.id).ownerMaySettle; }, item.id, /cannot replace independent review/);
@@ -890,4 +891,22 @@ test('the owner decision record matches the registers and has a registered owner
   for (const item of nodes.get('ML-GATE-R5-ACTIVATION').activationObligations) assert.ok(text.includes(`| ${item.id} | ${status(item.id)} | ${item.remaining} |`), item.id);
   assert.ok(execution.claim_protocol.required_before_edit.some(step => step.includes('scripts/pyplot-ml-eligibility.mjs')));
   assert.match(nodes.get('ML04').acceptance, /scripts\/pyplot-ml-eligibility\.mjs/);
+});
+
+test('ML06 is finished but not verified, so only its independent review may start, and its open blocker stays due at release', async () => {
+  const { eligibility, loadGovernance } = await import('../scripts/pyplot-ml-eligibility.mjs'), now = loadGovernance({ root });
+  assert.equal(nodes.get('ML06').status, 'implemented');
+  if (nodes.get('ML-GATE-R3').status === 'proposed') {
+    assert.deepEqual(ids(ml).filter(id => eligibility(id, now).state === 'eligible'), ['ML-GATE-R3']);
+    for (const id of ['ML05', 'ML07', 'ML08', 'ML09', 'ML10']) assert.equal(eligibility(id, now).state, 'blocked', id);
+  }
+  // Calling the review done is not enough. It has to be verified.
+  const claimed = structuredClone(now); claimed.matrix.nodes.find(item => item.id === 'ML-GATE-R3').status = 'implemented';
+  assert.match(eligibility('ML05', claimed).blockers.find(item => item.id === 'ML-GATE-R3').why, /needs independent verification/);
+  const blocker = nodes.get('ML-GATE-R5-ACTIVATION').activationObligations.find(item => item.id === 'ML06-CLOUD-HISTORY');
+  assert.deepEqual([blocker.blocks, blocker.ownerMaySettle], ['activation', false]);
+  if (req.gates.find(item => item.id === 'ML06-CLOUD-HISTORY').status !== 'verified') assert.ok(eligibility('ML-GATE-R5-ACTIVATION', now).blockers.some(item => item.id === 'ML06-CLOUD-HISTORY'));
+  const shared = readFileSync(join(root, 'tests/fixtures/pyplot-reference/ml/foundation/README.md'), 'utf8'), text = read('ML_STUDIO_OWNER_DECISIONS.md');
+  for (const id of ['ML06-CLOUD-HISTORY', 'ML06-ORDINARY-HISTORY']) assert.ok(shared.includes(id) && text.includes(id), id);
+  for (const number of [644, 645, 646, 648]) assert.match(text, new RegExp(`pull/${number}\\) \\| \`[0-9a-f]{8}\` \\| \`[0-9a-f]{8}\` \\|`), String(number));
 });

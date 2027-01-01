@@ -34,7 +34,8 @@
     "mlStudioHandoff": "scripts/pyplot-ml-experiments/runtime/HANDOFF.md",
     "mlStudioUxPrototype": "scripts/pyplot-ml-experiments/ux/README.md",
     "mlStudioContracts": "tests/fixtures/pyplot-reference/ml/contracts/README.md",
-    "mlStudioRuntimeFoundation": "tests/fixtures/pyplot-reference/ml/runtime/README.md"
+    "mlStudioRuntimeFoundation": "tests/fixtures/pyplot-reference/ml/runtime/README.md",
+    "mlStudioSharedFoundation": "tests/fixtures/pyplot-reference/ml/foundation/README.md"
   },
   "requirements": [
     {
@@ -902,6 +903,16 @@
       "accountableOwner": "PyPlot qualification lead and owner",
       "evidence": [
         "mlStudioRuntimeFoundation"
+      ]
+    },
+    {
+      "id": "ML06-CLOUD-HISTORY",
+      "status": "externally-blocked",
+      "impact": "activation-only",
+      "acceptance": "A final test may be scored only once. An older cloud revision that is opened in a new visit does not know about later final tests, so it could allow another one. ML Studio may not be used with cloud projects until this is solved. Today the cloud publish function refuses every project with ML results.",
+      "accountableOwner": "PyPlot qualification lead and owner",
+      "evidence": [
+        "mlStudioSharedFoundation"
       ]
     },
     {

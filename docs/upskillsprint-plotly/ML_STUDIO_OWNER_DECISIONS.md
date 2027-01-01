@@ -50,8 +50,8 @@ Each record has a `type` and exact `authorizes` lists. The checker uses only tho
 
 | Package or gate | Now | What it still needs |
 | --- | --- | --- |
-| ML00, ML01, ML02, ML03, ML04, `ML-GATE-P9` | Done | |
-| ML06 | **May start,** in four pull requests | |
+| ML00, ML01, ML02, ML03, ML04, `ML-GATE-P9`, ML06 | Done. Implemented, not verified | |
+| `ML-GATE-R3` | **May start** | An independent reviewer who did not build ML04 or ML06. It opens the next step only once it is `verified` |
 | ML05, ML07, ML08, ML09, ML10 | Blocked | The steps before them, including independent review at `ML-GATE-R3` |
 | ML11 and later | Blocked, even once ML10 is done | `ML-GATE-R6-DEVELOPMENT`, and accepted phase exits or a new exception |
 | `ML-GATE-R5-ACTIVATION` | Blocked | ML10, every item under "Still owed", the open phase exits, and its own owner decision |
@@ -59,7 +59,7 @@ Each record has a `type` and exact `authorizes` lists. The checker uses only tho
 Check any of them after `git fetch`:
 
 ```
-node scripts/pyplot-ml-eligibility.mjs ML06
+node scripts/pyplot-ml-eligibility.mjs ML-GATE-R3
 ```
 
 It reads `main`, so an unmerged approval does not count. Anything missing, unknown, withdrawn or expired counts as a blocker.
@@ -88,8 +88,9 @@ None of these holds up building ML01 to ML10.
 | ML04-08 | externally-blocked | Make sure that pyodide.asm.mjs is checked before any of its code runs, or review the accepted risk again. | A change that closes the gap, then status verified. Or a new owner decision made at activation. OD-6 does not count. |
 | ML04-CSP | externally-blocked | Enforce the content policy on the PyPlot page, and check it on the live site with real sign-in. Today it is only reported. | Recorded results with the policy enforced, then status verified. |
 | ML04-LICENCE | externally-blocked | A person reviews the licences of the bundled Python runtime. | Named human reviewer, then status verified. |
+| ML06-CLOUD-HISTORY | externally-blocked | Let an older cloud revision, opened in a new visit, know about final tests that were run later. Until then, projects with ML results stay out of cloud storage. | A change that closes the gap, with the test named after it turned around, then status verified. |
 
-Accountable for all nine: PyPlot qualification lead and owner. Each needs status `verified`. For 2A.14, 2A.15, 2A.17, 2A-VISUAL and ML04-08, the owner may instead record an `obligation-disposition` that names the item. **2A.16 and 2B.08 are independent reviews, so no decision can replace them.** Nor can one replace ML04-CSP, which ML04 itself requires, or ML04-LICENCE.
+Accountable for all ten: PyPlot qualification lead and owner. Each needs status `verified`. For 2A.14, 2A.15, 2A.17, 2A-VISUAL and ML04-08, the owner may instead record an `obligation-disposition` that names the item. **2A.16 and 2B.08 are independent reviews, so no decision can replace them.** Nor can one replace ML04-CSP, which ML04 itself requires, or ML04-LICENCE, nor ML06-CLOUD-HISTORY, which needs a real fix.
 
 ## ML04 and its remaining risk (OD-6)
 
@@ -128,11 +129,23 @@ ML06 changes files that people use today, among them the ones that save projects
 | 4 | Python export | The shared descriptor and assembler for .py and .ipynb files, also for a draft without results. Nothing is fitted or scored on download. |
 
 - Each one is independently audited before it is merged. The next one starts only after that.
-- ML06 stays `proposed` until the fourth is merged. No package that needs ML06 may start before then.
+- ML06 stayed `proposed` until the fourth was merged.
 - ML Studio stays disabled throughout.
 - If ML04 is reopened, the approval of `ML-GATE-P9` waits until ML04 is finished again.
 
-The checker does not count the four parts. Whoever claims the next one names it in the pull request.
+All four are merged, and ML06 is `implemented`. It is not verified: that is the work of `ML-GATE-R3`.
+
+| | Pull request | Audited commit | Merged at |
+| --- | --- | --- | --- |
+| 1 | [#644](https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/644) | `61f652ce` | `65bd7fd5` |
+| 2 | [#645](https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/645) | `ae4a2be3` | `e84d1b0d` |
+| 3 | [#646](https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/646) | `3ca46ea5` | `7853a15d` |
+| 4 | [#648](https://github.com/UpSkillSprint-Consulting/upskill-sprint/pull/648) | `c433fd99` | `ebde4ea7` |
+
+Two things about the record of final tests stay on file, both explained in the [README](../../tests/fixtures/pyplot-reference/ml/foundation/README.md) of ML06:
+
+- **`ML06-CLOUD-HISTORY` is open and blocks the release.** An older cloud revision does not know about later final tests. It does not hold up building while ML Studio is disabled, because the cloud publish function refuses every project with ML results.
+- **`ML06-ORDINARY-HISTORY` is solved.** An ordinary project that becomes an ML project gets the record that the visit knows.
 
 ## One package at a time, for now
 
