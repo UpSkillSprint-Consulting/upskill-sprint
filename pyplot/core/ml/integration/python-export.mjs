@@ -11,7 +11,7 @@ import {identityColumns,READABLE} from '../data/source-identity.mjs';
 import {DEFAULT_CHART_VIEW,readMLChartView} from '../persistence/chart-view.mjs';
 import {readSavedExperiment} from '../persistence/saved-experiment.mjs';
 import {chartStates,exportedCharts} from './charts.mjs';
-import {chartBody,expression,helperCode,literal,setting} from './python-code.mjs';
+import {chartBody,expression,helperCode,libraryName,literal,setting,takenNames} from './python-code.mjs';
 import * as PYTHON from './python-source.mjs';
 import {zipFiles} from './zip-files.mjs';
 
@@ -125,23 +125,32 @@ export function describePython({features,runtime,mode='template',config:given,ex
   final_measures:replay?.recorded.final_test?Object.keys(replay.recorded.final_test):features.python.measuresFor(task),candidates:JSON.parse(JSON.stringify(candidates)),trials_planned:search.candidates,tolerance:TOLERANCE,
   rows:replay?.rows??null,recorded:replay?.recorded??null,charts:included.map(({entry,title})=>({id:entry.id,needs:[...entry.needs],look:lookOf(title,graph,view,entry.id)}))}),config};
 }
-/** Every name that the shared code gives to something. A function of a slice cannot have one of them. */
-const TAKEN=new Set(Object.values(PYTHON).flatMap(code=>[...code.matchAll(/^(?:(?:def|class) )?([A-Za-z_]\w*)(?= ?[=(:,])/gm)].map(item=>item[1])).concat('build_model','feature_names','np','pd','go'));
+/**
+ * Scores with a function of a slice. It gets copies, so whatever it does to them, the saved predictions and the other scores stay as they are.
+ */
+const APART=`def scored_on_copies(score_of):
+    """The function gets copies. Whatever it does to them, the predictions and the other scores stay as they are."""
+    def score_copies(actual, predicted):
+        return score_of(actual.copy(), predicted.copy())
+    return score_copies`;
+/** Every name in the shared code and in the code around the model. Nothing that a slice brings is written under one of them. */
+const TAKEN=takenNames([...Object.values(PYTHON),APART,'build_model feature_names settings numeric category columns model NUMERIC CATEGORY MEASURES CHARTS STEPS np pd go']);
 /** The function that builds the untrained model, with every setting that the person chose. */
 function modelCode(features,config,description){
- const imports=new Map([['Pipeline','sklearn.pipeline'],['ColumnTransformer','sklearn.compose']]),{pipeline}=config;
+ const imports=new Map([['Pipeline','sklearn.pipeline'],['ColumnTransformer','sklearn.compose']]),{pipeline}=config,write=item=>expression(item,imports,TAKEN);
  const tree=(step,more={})=>features.python.steps.get(step.method)({...more,
   /** A tuned setting is read from the combination that is being tried. */
   setting:name=>Object.hasOwn(step.tune,name)?setting(step.id,name):step.settings[name],
-  fixed(name){if(Object.hasOwn(step.tune,name))refuse('state',`The setting "${name}" cannot be tuned in a Python file`);return step.settings[name];}}),make=step=>expression(tree(step),imports);
+  fixed(name){if(Object.hasOwn(step.tune,name))refuse('state',`The setting "${name}" cannot be tuned in a Python file`);return step.settings[name];}}),make=step=>write(tree(step));
  const steps=items=>`[${items.map((step,index)=>`(${literal('step_'+(index+1))}, ${make(step)})`).join(', ')}]`,lanes=['numeric','category'].filter(lane=>config.roles.predictors.some(item=>item.as===lane));
  const lines=[...lanes.map(lane=>`    ${lane} = ${pipeline[lane].length?`Pipeline(${steps(pipeline[lane])})`:'"passthrough"'}`),
   `    columns = ColumnTransformer([${lanes.map(lane=>`("${lane}", ${lane}, ${lane.toUpperCase()})`).join(', ')}], sparse_threshold=1.0)`,
-  `    return Pipeline([("columns", columns), ${pipeline.features.map((step,index)=>`(${literal('feature_'+(index+1))}, ${make(step)}), `).join('')}("model", ${pipeline.targetTransform?expression(tree(pipeline.targetTransform,{model:tree(pipeline.model)}),imports):make(pipeline.model)})])`];
- const names=[...new Set([config.measure,...description.final_measures])],measures=names.map(name=>`    ${literal(name)}: ${expression(features.python.measures.get(name),imports)},`),helpers=helperCode(features.python.helpers,[...imports].filter(item=>item[1]==='helper').map(item=>item[0]),imports,TAKEN),byLibrary=new Map();
- for(const [name,from] of imports)if(from!=='helper')byLibrary.set(from,[...(byLibrary.get(from)??[]),name].sort());
+  `    return Pipeline([("columns", columns), ${pipeline.features.map((step,index)=>`(${literal('feature_'+(index+1))}, ${make(step)}), `).join('')}("model", ${pipeline.targetTransform?write(tree(pipeline.targetTransform,{model:tree(pipeline.model)})):make(pipeline.model)})])`];
+ const names=[...new Set([config.measure,...description.final_measures])],own=name=>features.python.measures.get(name).use==='helper',scoring=names.map(name=>`    ${literal(name)}: ${own(name)?`scored_on_copies(${write(features.python.measures.get(name))})`:write(features.python.measures.get(name))},`),helpers=helperCode(features.python.helpers,[...imports].filter(item=>item[1]==='helper').map(item=>item[0].slice('helper_'.length)),imports,TAKEN),byLibrary=new Map();
+ if(names.some(own))helpers.push(APART);
+ for(const [name,from] of imports){const written=libraryName(name,TAKEN);if(from!=='helper')byLibrary.set(from,[...(byLibrary.get(from)??[]),written===name?name:`${name} as ${written}`].sort());}
  const head=[...byLibrary].sort((a,b)=>a[0]<b[0]?-1:1).map(([from,items])=>`from ${from} import ${items.join(', ')}`);
- return `${[head.join('\n'),...helpers].filter(Boolean).join('\n\n\n')}\n\n\ndef build_model(settings):\n    """The untrained model. "settings" holds the values that are being tried."""\n${lines.join('\n')}\n\n\ndef feature_names(model):\n    try:\n        return [str(name) for name in model[:-1].get_feature_names_out()]\n    except Exception:\n        return []\n\n\nMEASURES = {\n${measures.join('\n')}\n}\n`;
+ return `${[head.join('\n'),...helpers].filter(Boolean).join('\n\n\n')}\n\n\ndef build_model(settings):\n    """The untrained model. "settings" holds the values that are being tried."""\n${lines.join('\n')}\n\n\ndef feature_names(model):\n    try:\n        return [str(name) for name in model[:-1].get_feature_names_out()]\n    except Exception:\n        return []\n\n\nMEASURES = {\n${scoring.join('\n')}\n}\n`;
 }
 function settingsCode({mode,filtered,...rest}){
  const first=`COMPLETED = []  # Running this cell starts a new run. Nothing of the run before it is used again.
