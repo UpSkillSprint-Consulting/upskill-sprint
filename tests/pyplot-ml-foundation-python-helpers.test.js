@@ -6,7 +6,7 @@ let parts;
 const all=()=>parts??=(async()=>{
  const lib=Object.assign({},...await Promise.all(['worker-service','ml/integration/data-service','ml/integration/features','ml/integration/python-export','ml/integration/python-code','ml/contracts/config','ml/runtime/asset-list'].map(name=>load(CORE+name+'.mjs'))),...await Promise.all(['worksheet','results','python-probe'].map(name=>load(FOLDER+name+'.mjs'))));
  const fixture=JSON.parse(await readFile(join(root,'tests/fixtures/pyplot-reference/ml/runtime/ridge-probe.json'),'utf8'));lib.addWorkerOperation('mlData',lib.createMLDataService);
- const dispatch=lib.createWorkerService(),ask=async(...args)=>dispatch(...args),sheet=await lib.enterWorksheet(ask,lib.buildWorksheet(fixture).input),{columns,validationPolicy}=await ask('metadata',sheet.source);
+ const dispatch=lib.createWorkerService(),ask=async(...args)=>dispatch(...args),input=lib.input=lib.buildWorksheet(fixture).input,sheet=await lib.enterWorksheet(ask,input),{columns,validationPolicy}=await ask('metadata',sheet.source);
  lib.config=lib.configFor(fixture,sheet);lib.base={runtime:lib.RUNTIME,columns,validationPolicy,graph:lib.GRAPH,rules:lib.rulesFor(sheet.id)};return lib;
 })();
 const TARGET={id:'changed',version:1,lane:'target',tasks:['regression'],settings:{},blanks:'keeps',encodes:false,sparse:{accepts:false,gives:'same',denseSetting:null},weights:false,probabilities:false,internalSplit:'none',explain:'none',limits:{rows:10000,encodedCells:840000}};
@@ -32,11 +32,11 @@ const count=(text,part)=>text.split(part).length-1;
 
 test('a target transform goes around the model, and only the functions that are used are written, each once and in order',async()=>{
  const {script,book,guide}=await write();
- assert.match(script,/\("model", TransformedTargetRegressor\(regressor=OwnRidge\(alpha=settings\["model"\]\["alpha"\]\), func=there, inverse_func=back, check_inverse=False\)\)\]\)/);
- for(const name of ['def refuse_high(','def there(','def back(','class OwnRidge(','def own_score('])assert.equal(count(script,'\n'+name),1,name);assert.ok(!script.includes('never_used'));
+ assert.match(script,/\("model", TransformedTargetRegressor\(regressor=helper_OwnRidge\(alpha=settings\["model"\]\["alpha"\]\), func=helper_there, inverse_func=helper_back, check_inverse=False\)\)\]\)/);
+ for(const name of ['def helper_refuse_high(','def helper_there(','def helper_back(','class helper_OwnRidge(','def helper_own_score('])assert.equal(count(script,'\n'+name),1,name);assert.ok(!script.includes('never_used'));
  const at=part=>{const place=script.indexOf(part);assert.ok(place>0,part);return place;};
- assert.ok(at('from sklearn.linear_model import Ridge')<at('def refuse_high(')&&at('def refuse_high(')<at('def there(')&&at('def refuse_high(')<at('class OwnRidge(')&&at('class OwnRidge(')<at('def build_model('));
- assert.ok(!/import .*(?:OwnRidge|there|back|own_score)|from helper/.test(script));assert.match(script,/"mae": own_score,/);assert.match(guide,/learns a changed target.*unit of the worksheet/);
+ assert.ok(at('from sklearn.linear_model import Ridge')<at('def helper_refuse_high(')&&at('def helper_refuse_high(')<at('def helper_there(')&&at('def helper_refuse_high(')<at('class helper_OwnRidge(')&&at('class helper_OwnRidge(')<at('def build_model('));
+ assert.ok(!/import .*(?:OwnRidge|there|back|own_score)|from helper/.test(script));assert.match(script,/"mae": scored_on_copies\(helper_own_score\),/);assert.match(guide,/learns a changed target.*unit of the worksheet/);
  const code=book.cells.filter(cell=>cell.cell_type==='code').map(cell=>cell.source.join('').trimEnd());assert.equal(code.length,10);for(const cell of code)assert.ok(script.includes(cell));
  // Python can read every part. Running it needs the packages: scripts/pyplot-ml-foundation-python.mjs does that for the shared code, and ML08 for its own.
  const read=spawnSync('python3',['-c','import ast,sys\nfor part in sys.stdin.read().split("\\x00"): ast.parse(part)'],{input:[script,...code].join('\0'),encoding:'utf8'});if(!read.error)assert.equal(read.status,0,read.stderr);
@@ -51,13 +51,129 @@ test('a target transform without proof or without Python still stops the whole e
 });
 test('a function of a slice is one plain definition that stays inside what it is given',async()=>{
  const use=(await all()).use,bad=(name,change,message)=>assert.rejects(write(made=>{made.python.helpers[name]={...made.python.helpers[name],...change};}),message,JSON.stringify(change)),body=line=>({code:`def back(learned):\n    ${line}\n`});
- for(const line of ['import os','return open("x")','return eval("1")','return learned.__class__','TARGET[0] = 1','return TABLE','RUN_SETTINGS = 1','global x','print(SPLIT)','return "\u00b2"','sys.exit()'])await bad('back',body(line),/may only work with what it is given/);
+ for(const line of ['import os','return open("x")','return eval("1")','return learned.__class__','global x','return "\u00b2"','return (i for i in learned).gi_frame','learned.tofile("x")'])await bad('back',body(line),/may only work with what it is given/);
+ for(const line of ['TARGET[0] = 1','return TABLE','RUN_SETTINGS = RUN_SETTINGS2','print(SPLIT)','sys.exit()','return json.loads("1")'])await bad('back',body(line),/which it was not given/);
  for(const code of ['back = 5\n','def other(x):\n    return x\n','def back(x):\n    return x\nprint(1)\n','def back(x):\n    return x\ndef more(x):\n    return x\n','def back(x): return x\n','x = 1\ndef back(x):\n    return x\n','def back(x):\n    return 1\n'+'    # long\n'.repeat(500),5])await bad('back',{code},/must be one definition/);
  await bad('back',{needs:[use('helper','missing')]},/no slice brings: missing/);await bad('back',{needs:[use('helper','back')]},/needs itself/);await bad('refuse_high',{needs:[use('helper','there')]},/needs itself/);await bad('back',{needs:[use('os','system')]},/not allowed in a Python file/);await bad('back',{needs:['np']},/can only name what it uses/);
 });
-test('a function cannot take the name of shared code, of a library part that is used, or of another slice',async()=>{
- const lib=await all(),named=name=>made=>{made.python.helpers[name]={needs:[],code:`def ${name}(learned):\n    return learned\n`};const {changed}=made.python.steps;made.python.steps.changed=tools=>{const tree=changed(tools);return {...tree,args:{...tree.args,inverse_func:lib.use('helper',name)}};};};
- for(const name of ['score','compare','choose_rows','build_model','feature_names','random_numbers','DataProblem','np','pd','begin_step','axis','chart','limits'])await assert.rejects(write(named(name)),/already has a "|not allowed/,name);
- await assert.rejects(write(named('Pipeline')),/Two steps need a different "Pipeline"/);await assert.rejects(write(named('class')),/not allowed in a Python file/);await write(named('something_else'));
- const one=feature(lib),two={manifest:{...clone(lib.PROBE_LOCAL.manifest),id:'other',methods:[],measures:[],splits:[],searches:[],charts:[],presets:[]},charts:{},python:{helpers:{back:one.python.helpers.back}}};assert.throws(()=>lib.createFeatures([one,two]),/Two features bring a Python function called "back"/);
+/** Exports the test model with one function of a slice as its score. */
+const scored=(code,needs=[],name='own')=>write(made=>{made.python.helpers={...made.python.helpers,[name]:{needs,code}};made.python.measures.mae={use:'helper',name};});
+const body=(...lines)=>`def own(actual, predicted):\n${lines.map(line=>'    '+line).join('\n')}\n`;
+test('656-01: no name of a function or of what it uses can replace another name, or be replaced',async()=>{
+ const {use,PYTHON}=await all(),names=['math','len','sum','settings','columns','model','mean','guesses','score','np','pd','Pipeline','build_model','feature_names','scored_on_copies','DataProblem','MEASURES','print','Ridge'];
+ for(const name of names){
+  const {script}=await scored(`def ${name}(actual, predicted):\n    return float(np.abs(actual - predicted).mean())\n`,[],name);assert.equal(count(script,`\ndef helper_${name}(actual`),1,name);assert.ok(script.includes(`"mae": scored_on_copies(helper_${name}),`));assert.equal(count(script,`\ndef ${name}(actual, predicted)`),0,name);
+ }
+ // The shared code has a `mean` of its own and uses `sum`. A part of a library with such a name comes in under another one, and the function says so too.
+ const {script}=await scored(body('mean_of = mean','return float(mean(abs(actual - predicted)) + sum([0]) * mean_of([0]) + np.mean([0]))'),[use('numpy','mean'),use('numpy','sum')]);
+ assert.match(script,/^from numpy import mean as library_mean, sum as library_sum$/m);assert.match(script,/mean_of = library_mean\n    return float\(library_mean\(abs\(actual - predicted\)\) \+ library_sum\(\[0\]\) \* mean_of\(\[0\]\) \+ np\.mean\(\[0\]\)\)/);assert.doesNotMatch(script,/^from numpy import .*\bmean(?:,|$)/m);
+ const direct=await write(made=>{made.python.measures.mae=use('numpy','max');});assert.match(direct.script,/import max as library_max$/m);assert.match(direct.script,/"mae": library_max,/);
+ // Nothing that already exists starts like these names.
+ const shared=await readFile(join(root,CORE,'ml/integration/python-source.mjs'),'utf8');assert.doesNotMatch(shared,/\b(?:helper_|library_)\w|scored_on_copies|score_copies/);assert.ok(PYTHON);
+});
+test('656-02: a function cannot read or change anything of the run, however it is written',async()=>{
+ const lines=['guesses[:] = 0','guesses *= 0\n    guesses[:] = 0\n    x = guesses2','x = HEADER','x = f"{HEADER}"','x = f"{HEADER=}"','x = f"{actual[0]:.2f} {len(HEADER)!r}"','x = [guesses for guesses in actual]; guesses[:] = 0','x = [guesses for guesses in actual]\n    guesses[:] = 0','x = [item for item in guesses]','x = [guesses for guesses in guesses]','x = [a for b in actual for a in HEADER]','x = (lambda guesses: 0)(1)\n    guesses[:] = 0','x = lambda: guesses','x = [1 for a in guesses for guesses in actual]','x = [1 for a in [guesses] if a for guesses in actual]','x = lambda a=guesses: a','x = dict(a=guesses)','x = {"a": guesses}','x = {guesses: 1}','x = actual[HEADER]','def inner(x=guesses):\n        return x','def inner():\n        return guesses','def inner():\n        guesses = 1\n        return guesses\n    guesses[:] = 0','del guesses[0]','for guesses[0] in actual:\n        pass','with guesses as x:\n        pass','(x, guesses[0]) = 1, 2','x = (guesses.fill(0), 1)','if guesses is None:\n        pass','x = not guesses','x = score','x = choose_rows(1)','x = TRIALS','x = trial','x = settings','x = model','x = math.pi','x = pd','x = own.cache'];
+ for(const line of lines.filter(line=>line!=='x = own.cache'))await assert.rejects(scored(body(line,'return 1.0')),/was not given|line of its own|sign that is not allowed|not its own/,line);
+ for(const line of ['np.mean = max','np.abs.x = 1','Ridge.fit = None','actual.flags = 1'])await assert.rejects(scored(body(line,'return 1.0'),[(await all()).use('sklearn.linear_model','Ridge')]),/not its own/,line);
+ for(const line of ['x = lambda: (guesses := 1)\n    guesses[:] = 0','x = lambda a=1: max(a)((guesses := 1))\n    guesses[:] = 0'])await assert.rejects(scored(body(line,'return 1.0')),/lambda that is not plain/,line);
+ for(const line of ['x = np','x = np.load("a")','np.random.seed(1)','np.seterr(all="ignore")','np.save("a", actual)','x = [np]'])await assert.rejects(scored(body(line,'return 1.0')),/uses numpy for something else than numbers/,line);
+ for(const line of ['x: int = 5','if actual is None: x = 1','x = 1; y = 2','match actual:\n        case guesses:\n            pass','class Inner:\n        pass','x = f"{f\'{guesses}\'}"','x = f"{1:{guesses}}"','x = \'a','x = (1','x = $'])await assert.rejects(scored(body(line,'return 1.0')),/The Python function "own"/,line);
+ // The same in a class: a method does not see names of its class, so those are not allowed at all.
+ for(const inside of ['    guesses = 1\n','    def fit(self, X, y):\n        guesses[:] = 0\n        return self\n','    @property\n    def a(self):\n        return 1\n'])await assert.rejects(write(made=>{made.python.helpers.OwnRidge.code='class OwnRidge(Ridge):\n'+inside;}),/The Python function "OwnRidge"/,inside);
+ await assert.rejects(write(made=>{made.python.helpers.OwnRidge.code='class OwnRidge(HEADER):\n    pass\n';}),/uses "HEADER"/);
+});
+const PLAIN=`def own(actual, predicted, guesses=1, *rest, scale: float = 1.0, **more):
+    """It may speak of "guesses", HEADER and mean in its description."""
+    # guesses and HEADER in a remark are words too
+    settings, (columns, *model) = 1, [2, 3, 4]
+    mean = sum(value * 1.0 for value in np.abs(actual - predicted)) / len(actual)
+    table = {"HEADER": mean, "other": [row for row in range(3) if row]}
+    table["HEADER"] += 0
+    def inner(HEADER, *, guesses=2):
+        return HEADER + guesses - guesses
+    order = sorted(table["other"], key=lambda trial, scores=1: -trial * scores)
+    for place, trial in enumerate(order):
+        mean += 0 * (place + trial)
+    try:
+        number = float(dict(guesses=mean)["guesses"])
+    except (ValueError, TypeError) as error:
+        raise DataProblem(f"It was {error!r} for {len(actual)} rows, not {{guesses}}")
+    while (left := len(order)) and order.pop():
+        pass
+    if not np.isfinite(number) or settings == columns == model:
+        raise DataProblem("No number")
+    elif guesses is None:
+        return 0.0
+    with np.errstate(all="ignore"):
+        number = inner(number) * scale
+    predicted[:] = 0
+    actual *= 0
+    return number if left == 0 or True else [0][-1]
+`;
+test('656-02: ordinary code keeps working: arguments, own variables, inner functions, comprehensions, and words in texts and remarks',async()=>{
+ const {script}=await scored(PLAIN);assert.ok(script.includes(PLAIN.trimEnd().replace('def own(','def helper_own(')),'Only its own name is written in another way');
+ const recursive=await scored('def own(actual, predicted, depth=0):\n    own_error = abs(actual - predicted).mean()\n    return own_error if depth else own(actual, predicted, depth=1)\n');assert.match(recursive.script,/own_error if depth else helper_own\(actual, predicted, depth=1\)/);
+});
+test('656-02: what the exporter accepts reaches nothing outside, also by the symbol table of Python itself, for thousands of made-up functions',async t=>{
+ const {helperCode,use,takenNames}=await all();let seed=6562;
+ const random=()=>{seed=(seed+0x6d2b79f5)>>>0;let bits=Math.imul(seed^(seed>>>15),seed|1);bits^=bits+Math.imul(bits^(bits>>>7),bits|61);return ((bits^(bits>>>14))>>>0)/2**32;},pick=list=>list[Math.floor(random()*list.length)],any=()=>pick(['a','b','c','guesses','HEADER','mean','len','own']),name=()=>pick(['a','b','c','guesses','HEADER','mean']);
+ /** An expression with names of every kind: own ones, allowed ones, and shared ones that only sometimes are own ones here. */
+ const value=depth=>{const x=()=>value(depth-1);return depth<=0?pick([any,any,()=>'1',()=>'"HEADER"',()=>'np.abs'])():pick([()=>`(${x()} + ${x()})`,()=>`max(${x()}, ${name()}=${x()})`,()=>`[${x()} for ${name()} in ${x()} if ${x()}]`,()=>`{${x()}: ${x()} for ${name()}, ${name()} in ${x()} for ${name()} in ${x()} if ${x()}}`,()=>`sum(${x()} for ${name()} in ${x()} for ${name()} in ${x()})`,
+  ()=>`(lambda ${name()}=${x()}, *args: ${x()})(${x()})`,()=>`(lambda: ${x()})`,()=>`${name()}[${x()}:${x()}]`,()=>`(${x()} if ${x()} else ${x()})`,()=>`(${pick(['a','b','w'])} := ${x()})`,()=>`f"{${name()}}{${name()}[0]!r:>3}"`,()=>`sorted(${x()}, key=lambda ${name()}: ${x()})`])();};
+ const part=(indent,depth)=>{const pad=' '.repeat(indent),x=()=>value(1+Math.floor(random()*2)),inner=()=>part(indent+4,depth-1);return pick([()=>`${pad}${name()}, (${name()}, *${name()}) = ${x()}\n`,()=>`${pad}${name()} += ${x()}\n`,()=>`${pad}${name()}[${x()}] = ${x()}\n`,()=>`${pad}return ${x()}\n`,()=>`${pad}${name()} = lambda ${name()}=1: ${x()}\n`,
+  ...(depth>0?[()=>`${pad}for ${name()} in ${x()}:\n${inner()}`,()=>`${pad}if ${x()}:\n${inner()}${pad}else:\n${inner()}`,()=>`${pad}with ${x()} as ${name()}:\n${inner()}`,()=>`${pad}try:\n${inner()}${pad}except ValueError as ${name()}:\n${inner()}`,()=>`${pad}def ${pick(['inner','guesses','a'])}(${name()}, x=${x()}):\n${inner()}${inner()}`]:[])])();};
+ const taken=takenNames(['mean guesses HEADER']),accepted=[];
+ for(let round=0;round<20000;round++){const code=`def own(${pick(['a','a, b','a, guesses','a, b=mean','a, *b, HEADER=1'])}):\n${part(4,2)}${part(4,2)}`;try{accepted.push(helperCode(new Map([['own',{needs:[use('numpy','mean')],code}]]),['own'],new Map(),taken)[0]);}catch(error){assert.match(error.message,/The Python function "own"/);}}
+ assert.ok(accepted.length>4000,String(accepted.length));
+ const done=spawnSync('python3',['-c',`import builtins, json, sys, symtable
+def outside(table):
+    found = {item.get_name() for item in table.get_symbols() if table.get_type() != "module" and item.is_global()}
+    return found.union(*(outside(one) for one in table.get_children()))
+read, wrong = 0, []
+for code in json.load(sys.stdin):
+    try: table = symtable.symtable(code, "own", "exec")
+    except SyntaxError: continue
+    read += 1
+    if outside(table) - {"library_mean", "helper_own", "np", "DataProblem"} - set(dir(builtins)): wrong.append(code)
+print(json.dumps([read, wrong[:3]]))`],{input:JSON.stringify(accepted),encoding:'utf8',maxBuffer:1e8});
+ if(done.error)return t.diagnostic('There is no python3 here, so nothing was compared');assert.equal(done.status,0,done.stderr);const [readable,wrong]=JSON.parse(done.stdout);assert.deepEqual(wrong,[]);assert.ok(readable>3000,String(readable));
+});
+/** Runs Python text in the standard library alone, with a small stand-in for an array. Every computer with Python can do this. */
+function run(text){const done=spawnSync('python3',['-c',text],{encoding:'utf8'});return done.error?null:{code:done.status,out:done.stdout.trim(),problem:done.stderr};}
+test('656-01 and 02: the functions really run, shared names stay what they are, and a function that changes its arguments changes only copies',async t=>{
+ const STAND_IN='import math\nfrom copy import copy\nclass DataProblem(SystemExit):\n    pass\nclass row(list):\n    def copy(self):\n        return row(self)\nmean = {"kept": 1}\nsettings = columns = model = guesses = "kept"\n',cut=(script,name)=>{const from=script.indexOf('\ndef '+name+'(');return script.slice(from,script.indexOf('\n\n\n',from));};let ran=0;
+ for(const name of ['math','len','sum','settings','columns','model','guesses','mean']){
+  // For `len` and `sum` the function would call itself, so it counts by hand.
+  const {script}=await scored(`def ${name}(actual, predicted):\n    found, rows = 0, 0\n    for one, two in zip(actual, predicted):\n        found += abs(one - two)\n        rows += 1\n    predicted[:] = [0, 0]\n    actual[:] = []\n    return found / rows\n`,[],name);
+  const own=run(STAND_IN+cut(script,'helper_'+name)+'\n'+cut(script,'scored_on_copies')+`\nactual, predicted = row([1, 2]), row([2, 4])\nprint(scored_on_copies(helper_${name})(actual, predicted), actual, predicted, mean, settings, columns, model, guesses, math.floor(1.5), len([1]), sum([1, 2]))\n`);
+  if(own){assert.equal(own.code,0,own.problem);assert.equal(own.out,"1.5 [1, 2] [2, 4] {'kept': 1} kept kept kept kept 1 1 3");ran++;}
+ }
+ if(!ran)t.diagnostic('There is no python3 here, so nothing was run');
+});
+/** With PYPLOT_ML_PYTHON set to a Python that has the packages of requirements.txt, whole files run. Without it, this part is skipped and says so. */
+test('656-01 and 02: whole files with such functions give the predictions and scores of the plain ones',{skip:process.env.PYPLOT_ML_PYTHON?false:'Set PYPLOT_ML_PYTHON to run whole files'},async()=>{
+ const lib=await all(),{mkdtemp,writeFile,rm}=require('node:fs/promises'),{tmpdir}=require('node:os');
+ async function result(change){
+  const folder=await mkdtemp(join(tmpdir(),'pyplot-helpers-')),part={...lib.PROBE_LOCAL,python:{...lib.PYTHON,helpers:{},steps:{...lib.PYTHON.steps},measures:{...lib.PYTHON.measures}}};change(part.python);
+  try{
+   const text=lib.exportPython({...lib.base,features:lib.createFeatures([part]),config:lib.config}).files[0].text.replace('DATA_PATH = "worksheet.csv"','DATA_PATH = "data.csv"').replace('RUN_FINAL_TEST = False','RUN_FINAL_TEST = True');
+   await writeFile(join(folder,'data.csv'),lib.csvOf([lib.input.columns.map(column=>column.name),...lib.input.rows]));await writeFile(join(folder,'analysis.py'),text);
+   const done=spawnSync(process.env.PYPLOT_ML_PYTHON,['analysis.py'],{cwd:folder,encoding:'utf8',env:{PATH:process.env.PATH,HOME:folder,PYTHONDONTWRITEBYTECODE:'1'}});assert.equal(done.status,0,done.stderr);return JSON.parse(await readFile(join(folder,'ml-output','results.json'),'utf8')).result;
+  }finally{await rm(folder,{recursive:true,force:true});}
+ }
+ const plain=await result(()=>{}),check=(own,name)=>{
+  // The saved predictions are the plain ones, and the saved scores follow from them.
+  for(const key of ['trials','selected','fold_predictions','features'])assert.deepEqual(own[key],plain[key],name+key);assert.deepEqual(own.final_test.predictions,plain.final_test.predictions,name);
+  const {actual,predicted}=own.final_test.predictions,mae=actual.reduce((sum,value,index)=>sum+Math.abs(value-predicted[index]),0)/actual.length;
+  for(const {measure,score} of own.final_test.scores){assert.equal(score.reason,null,`${name} ${measure}`);const known=plain.final_test.scores.find(item=>item.measure===measure).score.value;assert.ok(Math.abs(score.value-known)<=1e-9*Math.abs(known),`${name} ${measure} ${score.value} ${known}`);if(measure==='mae')assert.ok(Math.abs(score.value-mae)<1e-9*mae);}
+ };
+ for(const name of ['math','len','sum','settings','columns','model'])check(await result(python=>{python.helpers[name]={needs:[],code:`def ${name}(actual, predicted):\n    return float(np.abs(actual - predicted).mean())\n`};python.measures.mae=lib.use('helper',name);}),name);
+ check(await result(python=>{python.helpers.own={needs:[lib.use('numpy','mean')],code:body('return float(mean(abs(actual - predicted)))')};python.measures.mae=lib.use('helper','own');}),'mean of numpy');
+ check(await result(python=>{python.helpers.own={needs:[],code:PLAIN};python.measures.mae=lib.use('helper','own');}),'a function that overwrites its arguments');
+ // Inside the model too: a class and a function with names of the code around them.
+ check(await result(python=>{python.helpers.columns={needs:[lib.use('sklearn.linear_model','Ridge'),lib.use('helper','settings')],code:'class columns(Ridge):\n    def fit(self, X, y):\n        return super().fit(X, settings(y))\n'};python.helpers.settings={needs:[],code:'def settings(target):\n    return target.copy()\n'};python.steps.ridge=({setting})=>lib.call('helper','columns',{alpha:setting('alpha'),tol:1e-12});}),'a model');
+});
+test('two slices cannot bring a function with the same name, and a wrong name is refused',async()=>{
+ const lib=await all(),one=feature(lib),two={manifest:{...clone(lib.PROBE_LOCAL.manifest),id:'other',methods:[],measures:[],splits:[],searches:[],charts:[],presets:[]},charts:{},python:{helpers:{back:one.python.helpers.back}}};assert.throws(()=>lib.createFeatures([one,two]),/Two features bring a Python function called "back"/);
+ for(const name of ['a-b','1a','','a b'])await assert.rejects(write(made=>{made.python.measures.mae=lib.use('helper',name);}),/not allowed in a Python file/,name);
 });
