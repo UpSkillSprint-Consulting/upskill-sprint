@@ -20,17 +20,19 @@ test('every method, measure and split of the browser can be written as Python, a
 test('each question becomes a script and a notebook with only the functions that it needs, and with the chosen settings',async()=>{
  const {questions,write}=await all();
  for(const [item,sheet] of questions){
-  const {made,script,model}=await write(item,sheet),has=(text,wanted)=>assert.equal(model.includes(text),wanted,`${item.name}: ${text}`),steps=[...item.numeric,...item.category].map(step=>step.method),used=as=>item.predictors.some(([,lane])=>lane===as);
+  const {made,script,model}=await write(item,sheet),has=(text,wanted)=>assert.equal(model.includes(text),wanted,`${item.name}: ${text}`),steps=[...item.numeric,...item.category].map(step=>step.method),used=as=>item.model.method!=='baseline'&&item.predictors.some(([,lane])=>lane===as);
   assert.deepEqual(made.files.map(file=>file.name),['analysis.py','analysis.ipynb','requirements.txt','requirements-notebook.txt','README.md']);assert.match(script,/^RUN_FINAL_TEST = False$/m);assert.ok(JSON.parse(made.files[1].text).cells.some(cell=>cell.source.join('').includes('def build_model')));
-  const {method,settings}=item.model;has('CheckedBaseline(strategy=',method==='baseline');has('CheckedLinear()',method==='linear');has(`CheckedRidge(alpha=${settings.alpha}, solver="svd")`,method==='ridge');
-  has('class helper_CheckedScaler(StandardScaler):',steps.includes('standardize')&&used('numeric'));has('def helper_column_name(',used('category'));has('SimpleImputer(strategy="mean")',item.numeric.some(step=>step.settings.strategy==='mean'));has('handle_unknown="infrequent_if_exist", min_frequency=10',item.category.some(step=>step.settings.minRows===10));
+  const {method,settings}=item.model;has('CheckedBaseline(strategy=',method==='baseline');const changed=item.target!==undefined;has('helper_FiniteLinear()',method==='linear'&&!changed);has('=helper_CheckedLinear()',method==='linear'&&changed);has(`helper_FiniteRidge(alpha=${settings.alpha}, solver="svd")`,method==='ridge'&&!changed);has(`=helper_CheckedRidge(alpha=${settings.alpha}, solver="svd")`,method==='ridge'&&changed);
+  // The baseline looks at no predictor, so nothing is prepared for it.
+  has('"drop"',method==='baseline');has('Pipeline([("step_1"',method!=='baseline');has('class helper_CheckedEncoder(',used('category'));
+  has('class helper_CheckedScaler(StandardScaler):',steps.includes('standardize')&&used('numeric'));has('def helper_column_name(',used('category'));has('SimpleImputer(strategy="mean")',used('numeric')&&item.numeric.some(step=>step.settings.strategy==='mean'));has('handle_unknown="infrequent_if_exist", min_frequency=10',used('category')&&item.category.some(step=>step.settings.minRows===10));
   const target=item.target?.method??null;has('func=helper_to_log, inverse_func=helper_from_log,',target==='target-log');has('func=helper_to_log1p, inverse_func=helper_from_log1p,',target==='target-log1p');has('TransformedTargetRegressor',target!==null);
   for(const name of ['safe_rmse','safe_mae','safe_r2'])assert.equal(model.split(`def helper_${name}(`).length,2,name);assert.doesNotMatch(model,/root_mean_squared_error|r2_score|mean_absolute_error/);
   for(const cell of sheet.rows[0].filter(value=>typeof value==='string'&&!/^(?:Plate|Coil|Strip)$/.test(value)))assert.ok(!script.includes(JSON.stringify(cell)),cell);
  }
 });
 test('a file refuses in the words of the engine',async()=>{
- const engine=await read(ENGINE+'regression_base.py'),{HELPERS}=await all(),own=Object.values(HELPERS).map(item=>item.code).join('\n'),said=[...own.matchAll(/raise (?:DataProblem|ValueError)\("([^"]+)"\)/g)].map(item=>item[1]);assert.equal(said.length,13);
+ const engine=await read(ENGINE+'regression_base.py')+await read(ENGINE+'engine.mjs'),{HELPERS}=await all(),own=Object.values(HELPERS).map(item=>item.code).join('\n'),said=[...own.matchAll(/raise (?:DataProblem|ValueError)\("([^"]+)"\)/g)].map(item=>item[1]);assert.equal(said.length,17);
  // The engine writes the two limits of the transforms and the sign for a square in another way.
  const plain=engine.replaceAll('R²','R2'),known=text=>plain.includes(text)||plain.includes(text.replace(/(?:above|close to) (?:0|-1)\b/g,part=>part.replace(/0|-1/,'{self.above}')));for(const text of said)assert.ok(known(text),text);
 });

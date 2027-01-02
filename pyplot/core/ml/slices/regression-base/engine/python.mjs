@@ -4,13 +4,29 @@ import {call,use} from '../../../integration/python-code.mjs';
 
 const own=name=>use('helper',name),library=(from,name)=>use('sklearn.'+from,name),text=strings=>strings.raw[0].trim()+'\n';
 const helper=(needs,code)=>Object.freeze({needs:Object.freeze(needs),code});
-/** One model that first looks at its numbers. */
+/** One model that first looks at its numbers. A held-back number can be too large for the scale of its column, and the browser stops there too. */
 const checked=(name,from,base)=>helper([library(from,base),own('refuse_far_numbers')],`class ${name}(${base}):
     """${base}, which first refuses numbers that are too large for it."""
 
     def fit(self, X, y):
-        refuse_far_numbers(${base==='DummyRegressor'?'y':'X, y'})
+        refuse_far_numbers(X, y)
         return super().fit(X, y)
+
+    def predict(self, X):
+        if np.isinf(np.asarray(X, dtype=float)).any():
+            raise DataProblem("The model could not be trained on this data")
+        with np.errstate(all="ignore"):
+            return super().predict(X)
+`);
+/** The same model with no target transform around it. With one, the way back to the unit of the worksheet makes this check, in its own words. */
+const finite=(name,base)=>helper([own(base)],`class ${name}(${base}):
+    """Stops if a prediction is not a number, such as an infinite one. It must never be scored or saved."""
+
+    def predict(self, X):
+        found = super().predict(X)
+        if not np.isfinite(found).all():
+            raise DataProblem("The model predicted something that is not a number")
+        return found
 `);
 export const HELPERS=Object.freeze({
  refuse_far_numbers:helper([],text`
@@ -36,9 +52,32 @@ def column_name(feature, category):
     """Values are in quotes, so blank cells and a value called "nan" have columns with different names."""
     return f"{feature}: blank" if category is None or category != category else f'{feature} = "{category}"'
 `),
- CheckedBaseline:checked('CheckedBaseline','dummy','DummyRegressor'),
+ CheckedEncoder:helper([library('preprocessing','OneHotEncoder'),own('column_name')],text`
+class CheckedEncoder(OneHotEncoder):
+    """OneHotEncoder with a name for each column that no other one has. The library calls the rare values "infrequent_sklearn", which can also be a real value."""
+
+    def get_feature_names_out(self, input_features=None):
+        names = []
+        for place, (feature, values) in enumerate(zip(self.feature_names_in_, self.categories_)):
+            rare = self.infrequent_categories_[place] if self.min_frequency is not None else None
+            rare = [] if rare is None else list(rare)
+            # A blank is not equal to itself, and "in" still finds it, because it is the same object.
+            names += [column_name(feature, value) for value in values if value not in rare]
+            names += [f"{feature}: rare values"] if rare else []
+        return np.array(names, dtype=object)
+`),
+ CheckedBaseline:helper([library('dummy','DummyRegressor'),own('refuse_far_numbers')],text`
+class CheckedBaseline(DummyRegressor):
+    """DummyRegressor, which first refuses targets that are too large for it. It looks at no predictor."""
+
+    def fit(self, X, y):
+        refuse_far_numbers(y)
+        return super().fit(X, y)
+`),
  CheckedLinear:checked('CheckedLinear','linear_model','LinearRegression'),
  CheckedRidge:checked('CheckedRidge','linear_model','Ridge'),
+ FiniteLinear:finite('FiniteLinear','CheckedLinear'),
+ FiniteRidge:finite('FiniteRidge','CheckedRidge'),
  ...Object.fromEntries([['log',0,'log','exp'],['log1p',-1,'log1p','expm1']].flatMap(([name,above,there,back])=>[
   ['to_'+name,helper([own('refuse_far_numbers')],`def to_${name}(target):
     """What the model learns in place of the target. Its predictions are typical values, usually lower than the average of the same rows."""
@@ -108,17 +147,19 @@ def safe_r2(actual, predicted):
     return 1 - lost
 `)
 });
-const around=name=>({model})=>call('sklearn.compose','TransformedTargetRegressor',{regressor:model,func:own('to_'+name),inverse_func:own('from_'+name),check_inverse:false});
+const LEARNS={FiniteLinear:'CheckedLinear',FiniteRidge:'CheckedRidge'};
+const around=name=>({model})=>call('sklearn.compose','TransformedTargetRegressor',{regressor:call('helper',LEARNS[model.name]??model.name,model.args),func:own('to_'+name),inverse_func:own('from_'+name),check_inverse:false});
 export const PYTHON=Object.freeze({helpers:HELPERS,
  steps:{
   'fill-number':({fixed})=>call('sklearn.impute','SimpleImputer',{strategy:fixed('strategy')}),
   standardize:()=>call('helper','CheckedScaler'),
   /** The encoder gives blank cells a column of their own. No word stands in for them, because a worksheet could hold that word. */
   'fill-category':()=>call('sklearn.preprocessing','FunctionTransformer',{feature_names_out:'one-to-one'}),
-  'one-hot':({fixed})=>{const rows=fixed('minRows');return call('sklearn.preprocessing','OneHotEncoder',{handle_unknown:rows>1?'infrequent_if_exist':'ignore',min_frequency:rows>1?rows:null,sparse_output:false,feature_name_combiner:own('column_name')});},
-  baseline:({fixed})=>call('helper','CheckedBaseline',{strategy:fixed('strategy')}),
-  linear:()=>call('helper','CheckedLinear'),
-  ridge:({fixed})=>call('helper','CheckedRidge',{alpha:fixed('alpha'),solver:'svd'}),
+  'one-hot':({fixed})=>{const rows=fixed('minRows');return call('helper','CheckedEncoder',{handle_unknown:rows>1?'infrequent_if_exist':'ignore',min_frequency:rows>1?rows:null,sparse_output:false});},
+  /** It looks at no predictor, so the file prepares none for it. */
+  baseline:({fixed})=>({...call('helper','CheckedBaseline',{strategy:fixed('strategy')}),readsPredictors:false}),
+  linear:()=>call('helper','FiniteLinear'),
+  ridge:({fixed})=>call('helper','FiniteRidge',{alpha:fixed('alpha'),solver:'svd'}),
   'target-log':around('log'),'target-log1p':around('log1p')
  },
  measures:{rmse:own('safe_rmse'),mae:own('safe_mae'),r2:own('safe_r2')}});

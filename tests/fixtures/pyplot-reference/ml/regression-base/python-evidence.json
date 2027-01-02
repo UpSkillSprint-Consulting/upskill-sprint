@@ -17,16 +17,17 @@
   "et-xmlfile": "2.0.0"
  },
  "offline": true,
- "code": "6097cbf86c1852c498b975d0dae13fc1749364c5aac816f0e6c16442deb96bca",
+ "code": "f5844984be7f78addca98bfdd88f93eea895ed44d5cd1cb73011405c99eba0ec",
  "commit": null,
- "finishedAt": "2027-01-02T15:33:15.469Z",
- "runs": 243,
+ "finishedAt": "2027-01-02T17:43:58.196Z",
+ "runs": 408,
  "failures": [],
  "checks": {
   "questions": {
    "questions": 47,
    "runs": 94,
    "worst": 1.2706715888338578e-12,
+   "features": 682,
    "ways": [
     "script, CSV",
     "notebook, Excel"
@@ -45,9 +46,7 @@
   "refusals": {
    "sameWords": 8,
    "saved": 0,
-   "stricter": [
-    "tinyBaseline"
-   ]
+   "accepted": 4
   },
   "boundaries": {
    "refused": 10,
@@ -59,6 +58,26 @@
    "huge": 0,
    "far": 0,
    "close": 0
+  },
+  "identity": {
+   "runs": 20,
+   "bothInOneModel": 8,
+   "baselineFeatures": 0
+  },
+  "finite": {
+   "over": 16,
+   "untrained": 4,
+   "saved": 0
+  },
+  "closeness": {
+   "tiny": 21,
+   "small": 21,
+   "ordinary": 21,
+   "large": 21,
+   "huge": 21,
+   "zeroModel": 3,
+   "largeTraining": 3,
+   "perfectFit": 5
   },
   "blanks": {
    "scripts": 2,

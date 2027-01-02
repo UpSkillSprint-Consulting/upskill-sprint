@@ -100,17 +100,21 @@ The shared exporter of ML06 writes the script and the notebook, and `python.mjs`
 - **The same library and the same settings** as in the browser: each model, filling, scaling, encoding, target transform, measure and split.
 - **The same refusals in the same words.** A file brings short functions of its own for that. It also scores as the engine does, because the functions of the library call a model perfect when squares of tiny errors become 0.
 - **No word stands in for a blank category.** The encoder gives blank cells a column of their own, so a value called "Missing" or "nan" is an ordinary one.
+- **Each feature has a name that no other one has.** It holds the place of its column in the settings, so two columns with the same header stay apart. Values are in quotes: a real value called `infrequent_sklearn`, which is the library's name for the rare values together, is not mistaken for them. The list has the features of the browser. Only the values of one column come in the order of the alphabet and not in that of the worksheet.
+- **The baseline looks at no predictor.** The file prepares none for it, and lists no feature.
+- **A prediction that is not a number stops the file,** in a fold and in the final test, before anything is scored or saved.
 - **The final test is off in every file.** PyPlot does not learn about one that is run there.
 
 The check runs each of the 47 questions four times, without a network: as a script from CSV and as a notebook from Excel, each untrained and as a repeat of a finished run. (Repeats with very small or large targets use CSV in the notebook too, because the program that writes the test workbooks keeps only 16 digits.) All have to agree with the plain numpy answers within 1e-9. It compares each refusal with the stored answer of the browser, and a repeat stops if a score or a cell was changed. The finished runs are made from the plain numpy answers, which the browser agrees with.
 
 **Where a file differs from PyPlot:**
 
-- It gives no interval for the final test. That is worked out in PyPlot only.
-- The baseline looks at no predictor in the browser. In a file the steps before it run all the same, so a file can refuse a column that the browser does not look at. It never accepts more.
+- **It gives no interval for the final test.** That is worked out in PyPlot only. This is not an accepted difference: `ML08-PYTHON-INTERVAL` is an outstanding requirement, and blocks the activation of ML Studio.
+- The browser looks at all training rows before it trains, and a file looks at them fold by fold. If one training row holds a number above 1e100, both stop, but the file can say that a prediction is not a number.
 - If a fold has no score, it says only that no combination has one, and not why.
 - It has no limit on the size of the table. That limit protects the browser.
-- A repeated score may differ by one millionth of its size, or by 0.000001 if it is smaller than 1. So for very small targets the comparison with the recorded RMSE and MAE says little. R² is compared all the same.
+
+**How close a repeated score has to be:** within one millionth of its size. RMSE and MAE are errors in the unit of the target. If a fit is nearly perfect, only rounding is left of them, and that can differ between two computers by much more than a millionth of itself. So differences up to 1e-11 of the largest number that was scored are taken as rounding, and never more than 0.000001. The file prints both numbers then, so a 0 never passes for an error without a word. The largest difference seen in the 94 repeats was about 1e-12. R² has no unit, and 0.000001 is always allowed.
 
 ## The numbers
 
