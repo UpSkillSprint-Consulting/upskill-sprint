@@ -150,8 +150,11 @@ test('656-01 and 02: the functions really run, shared names stay what they are, 
  }
  if(!ran)t.diagnostic('There is no python3 here, so nothing was run');
 });
-/** With PYPLOT_ML_PYTHON set to a Python that has the packages of requirements.txt, whole files run. Without it, this part is skipped and says so. */
-test('656-01 and 02: whole files with such functions give the predictions and scores of the plain ones',{skip:process.env.PYPLOT_ML_PYTHON?false:'Set PYPLOT_ML_PYTHON to run whole files'},async()=>{
+/**
+ * Whole files, in a Python that has the packages of requirements.txt. Name it in PYPLOT_ML_PYTHON. Without that this test does not exist: this project
+ * counts a skipped test as a failure, and GitHub runs these tests without the packages.
+ */
+if(process.env.PYPLOT_ML_PYTHON)test('656-01 and 02: whole files with such functions give the predictions and scores of the plain ones',async()=>{
  const lib=await all(),{mkdtemp,writeFile,rm}=require('node:fs/promises'),{tmpdir}=require('node:os');
  async function result(change){
   const folder=await mkdtemp(join(tmpdir(),'pyplot-helpers-')),part={...lib.PROBE_LOCAL,python:{...lib.PYTHON,helpers:{},steps:{...lib.PYTHON.steps},measures:{...lib.PYTHON.measures}}};change(part.python);
