@@ -142,10 +142,11 @@ function modelCode(features,config,description){
   /** A tuned setting is read from the combination that is being tried. */
   setting:name=>Object.hasOwn(step.tune,name)?setting(step.id,name):step.settings[name],
   fixed(name){if(Object.hasOwn(step.tune,name))refuse('state',`The setting "${name}" cannot be tuned in a Python file`);return step.settings[name];}}),make=step=>write(tree(step));
- const steps=items=>`[${items.map((step,index)=>`(${literal('step_'+(index+1))}, ${make(step)})`).join(', ')}]`,lanes=['numeric','category'].filter(lane=>config.roles.predictors.some(item=>item.as===lane));
- const lines=[...lanes.map(lane=>`    ${lane} = ${pipeline[lane].length?`Pipeline(${steps(pipeline[lane])})`:'"passthrough"'}`),
-  `    columns = ColumnTransformer([${lanes.map(lane=>`("${lane}", ${lane}, ${lane.toUpperCase()})`).join(', ')}], sparse_threshold=1.0)`,
-  `    return Pipeline([("columns", columns), ${pipeline.features.map((step,index)=>`(${literal('feature_'+(index+1))}, ${make(step)}), `).join('')}("model", ${pipeline.targetTransform?write(tree(pipeline.targetTransform,{model:tree(pipeline.model)})):make(pipeline.model)})])`];
+ const steps=items=>`[${items.map((step,index)=>`(${literal('step_'+(index+1))}, ${make(step)})`).join(', ')}]`,lanes=['numeric','category'].filter(lane=>config.roles.predictors.some(item=>item.as===lane)),model=tree(pipeline.model),unread=model.readsPredictors===false;
+ // A model that looks at no predictor gets none, as in the browser. So nothing is prepared for it, and no column can stop it or be called a feature of it.
+ const lines=[...(unread?[]:lanes).map(lane=>`    ${lane} = ${pipeline[lane].length?`Pipeline(${steps(pipeline[lane])})`:'"passthrough"'}`),
+  `    columns = ColumnTransformer([${lanes.map(lane=>`("${lane}", ${unread?'"drop"':lane}, ${lane.toUpperCase()})`).join(', ')}], sparse_threshold=1.0)`,
+  `    return Pipeline([("columns", columns), ${pipeline.features.map((step,index)=>`(${literal('feature_'+(index+1))}, ${make(step)}), `).join('')}("model", ${pipeline.targetTransform?write(tree(pipeline.targetTransform,{model})):write(model)})])`];
  const names=[...new Set([config.measure,...description.final_measures])],own=name=>features.python.measures.get(name).use==='helper',scoring=names.map(name=>`    ${literal(name)}: ${own(name)?`scored_on_copies(${write(features.python.measures.get(name))})`:write(features.python.measures.get(name))},`),helpers=helperCode(features.python.helpers,[...imports].filter(item=>item[1]==='helper').map(item=>item[0].slice('helper_'.length)),imports,TAKEN),byLibrary=new Map();
  if(names.some(own))helpers.push(APART);
  for(const [name,from] of imports){const written=libraryName(name,TAKEN);if(from!=='helper')byLibrary.set(from,[...(byLibrary.get(from)??[]),written===name?name:`${name} as ${written}`].sort());}
