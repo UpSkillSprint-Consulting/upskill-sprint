@@ -150,16 +150,66 @@ test('656-01 and 02: the functions really run, shared names stay what they are, 
  }
  if(!ran)t.diagnostic('There is no python3 here, so nothing was run');
 });
+/** The four cases of 656-01A, each {own, needs, more}: the function of the score, what it lists, and the other functions. */
+const CASES=use=>({
+ 'a variable called like a library part':{own:body('library_mean = mean(np.abs(actual - predicted))','return library_mean'),needs:[use('numpy','mean')],other:text=>text.replaceAll('library_mean','found')},
+ 'a variable called like a function':{own:body('helper_abs_diff = abs_diff(actual, predicted)','return helper_abs_diff.mean()'),needs:[use('helper','abs_diff')],more:{abs_diff:{needs:[],code:'def abs_diff(one, two):\n    return np.abs(one - two)\n'}},other:text=>text.replaceAll('helper_abs_diff','found')},
+ 'an argument called like a library part':{own:'def own(actual, predicted, library_mean=max):\n    return mean(np.abs(actual - predicted))\n',needs:[use('numpy','mean')],other:text=>text.replaceAll('library_mean','unused')}
+});
+const MADE=/uses the name "(?:library_|helper_)\w+"\. Names that start with "helper_" or "library_" belong to the exporter/;
+const scoredWith=({own,needs,more={}},name='own')=>write(made=>{made.python.helpers={...made.python.helpers,...more,[name]:{needs,code:own}};made.python.measures.mae={use:'helper',name};});
+test('656-01A: a name that the exporter makes cannot be hidden by an argument or a variable, wherever it is bound',async()=>{
+ const {use,call,expression}=await all();
+ for(const [name,item] of Object.entries(CASES(use))){await assert.rejects(scoredWith(item),MADE,name);await scoredWith({...item,own:item.other(item.own)});}
+ const needs=[use('numpy','mean')];
+ for(const line of ['library_mean: int = 1','library_mean += 1','for library_mean in actual:\n        pass','with actual as library_mean:\n        pass','x = [library_mean for library_mean in actual]','x = lambda library_mean: 1','x = lambda a, *library_mean: 1','x = (library_mean := 1)','def library_mean():\n        return 1','def inner(library_mean):\n        return mean(actual)','try:\n        pass\n    except ValueError as library_mean:\n        pass','a, (b, *helper_own) = 1, (2, 3)','x = f"{library_mean}"','helper_anything = 1','del library_mean'])await assert.rejects(scoredWith({own:body(line,'return mean(actual)'),needs}),MADE,line);
+ await assert.rejects(scoredWith({own:'def helper_own(actual, predicted):\n    return 1.0\n',needs:[]},'helper_own'),MADE);assert.throws(()=>expression(call('numpy','library_mean'),new Map()),/not allowed in a Python file/);
+ // Words in texts, in remarks and after a dot are not names of their own.
+ await scoredWith({own:body('"""About library_mean."""','x = actual.library_mean  # helper_own','return mean(actual)'),needs});
+});
+test('656-01A: a name with two meanings is refused, and `np` is always numpy',async()=>{
+ const {use}=await all(),twice=/could be itself or a part of Python/;
+ for(const name of ['len','max','sum','abs','float','print','DataProblem'])await assert.rejects(scoredWith({own:`def ${name}(actual, predicted):\n    return ${name}(actual)\n`,needs:[]},name),twice,name);
+ await assert.rejects(scoredWith({own:'def mean(actual, predicted):\n    return mean(actual - predicted)\n',needs:[use('numpy','mean')]},'mean'),/needs a part of a library that has its own name/);
+ for(const item of [use('numpy','np'),use('scipy','DataProblem')])await assert.rejects(scoredWith({own:body('return 1.0'),needs:[item]}),/which every function has already/);
+ await assert.rejects(scoredWith({own:body('return np(actual)'),needs:[use('helper','np')],more:{np:{needs:[],code:'def np(a):\n    return a\n'}}}),/which every function has already/);
+ await assert.rejects(scoredWith({own:'def np(actual, predicted):\n    return np(actual, predicted)\n',needs:[]},'np'),/uses numpy for something else than numbers/);
+ // A name of Python as an argument or a variable has one meaning only, and so has one that is listed.
+ await scoredWith({own:'def len(actual, predicted):\n    len = 2\n    return len\n',needs:[]},'len');await scoredWith({own:body('return sum(actual)'),needs:[use('numpy','sum')]});
+});
+test('656-01A: the written functions give the right number when Python runs them',async t=>{
+ const {use}=await all(),cases=CASES(use),NUMPY=`class DataProblem(SystemExit):
+    pass
+class row(list):
+    def __sub__(self, other):
+        return row(a - b for a, b in zip(self, other))
+    def mean(self):
+        return sum(self) / len(self)
+    def copy(self):
+        return row(self)
+class np:
+    abs = staticmethod(lambda values: row(abs(value) for value in values))
+library_mean = lambda values: sum(values) / len(values)
+`;
+ const list=[...Object.values(cases).map(item=>['own',{...item,own:item.other(item.own)}]),['np',{own:'def np(actual, predicted):\n    return np.abs(actual - predicted).mean()\n',needs:[]}]];
+ for(const [name,item] of list){
+  const {script,book}=await scoredWith(item,name),cell=book.cells.find(one=>one.cell_type==='code'&&one.source.join('').includes('def build_model(')).source.join('');
+  for(const text of [script,cell]){
+   const cut=one=>{const from=text.indexOf('\ndef '+one+'(');return from<0?'':text.slice(from,text.indexOf('\n\n\n',from));},done=run(NUMPY+cut('helper_abs_diff')+'\n'+cut('helper_'+name)+'\n'+cut('scored_on_copies')+`\nprint(scored_on_copies(helper_${name})(row([1, 2, 3]), row([2, 4, 9])))\n`);
+   if(!done)return t.diagnostic('There is no python3 here, so nothing was run');assert.equal(done.code,0,done.problem);assert.equal(done.out,'3.0',item.own);
+  }
+ }
+});
 /**
  * Whole files, in a Python that has the packages of requirements.txt. Name it in PYPLOT_ML_PYTHON. Without that this test does not exist: this project
  * counts a skipped test as a failure, and GitHub runs these tests without the packages.
  */
 if(process.env.PYPLOT_ML_PYTHON)test('656-01 and 02: whole files with such functions give the predictions and scores of the plain ones',async()=>{
  const lib=await all(),{mkdtemp,writeFile,rm}=require('node:fs/promises'),{tmpdir}=require('node:os');
- async function result(change){
+ async function result(change,book=false){
   const folder=await mkdtemp(join(tmpdir(),'pyplot-helpers-')),part={...lib.PROBE_LOCAL,python:{...lib.PYTHON,helpers:{},steps:{...lib.PYTHON.steps},measures:{...lib.PYTHON.measures}}};change(part.python);
   try{
-   const text=lib.exportPython({...lib.base,features:lib.createFeatures([part]),config:lib.config}).files[0].text.replace('DATA_PATH = "worksheet.csv"','DATA_PATH = "data.csv"').replace('RUN_FINAL_TEST = False','RUN_FINAL_TEST = True');
+   const {files}=lib.exportPython({...lib.base,features:lib.createFeatures([part]),config:lib.config}),text=(book?JSON.parse(files.find(file=>file.name==='analysis.ipynb').text).cells.filter(cell=>cell.cell_type==='code').map(cell=>cell.source.join('')).join('\n\n'):files[0].text).replace('DATA_PATH = "worksheet.csv"','DATA_PATH = "data.csv"').replace('RUN_FINAL_TEST = False','RUN_FINAL_TEST = True');
    await writeFile(join(folder,'data.csv'),lib.csvOf([lib.input.columns.map(column=>column.name),...lib.input.rows]));await writeFile(join(folder,'analysis.py'),text);
    const done=spawnSync(process.env.PYPLOT_ML_PYTHON,['analysis.py'],{cwd:folder,encoding:'utf8',env:{PATH:process.env.PATH,HOME:folder,PYTHONDONTWRITEBYTECODE:'1'}});assert.equal(done.status,0,done.stderr);return JSON.parse(await readFile(join(folder,'ml-output','results.json'),'utf8')).result;
   }finally{await rm(folder,{recursive:true,force:true});}
@@ -173,6 +223,8 @@ if(process.env.PYPLOT_ML_PYTHON)test('656-01 and 02: whole files with such funct
  for(const name of ['math','len','sum','settings','columns','model'])check(await result(python=>{python.helpers[name]={needs:[],code:`def ${name}(actual, predicted):\n    return float(np.abs(actual - predicted).mean())\n`};python.measures.mae=lib.use('helper',name);}),name);
  check(await result(python=>{python.helpers.own={needs:[lib.use('numpy','mean')],code:body('return float(mean(abs(actual - predicted)))')};python.measures.mae=lib.use('helper','own');}),'mean of numpy');
  check(await result(python=>{python.helpers.own={needs:[],code:PLAIN};python.measures.mae=lib.use('helper','own');}),'a function that overwrites its arguments');
+ // The cases of 656-01A, as a script and as the code of the notebook.
+ for(const [name,item] of [...Object.entries(CASES(lib.use)).map(([name,item])=>[name,{...item,own:item.other(item.own)}]),['np',{own:'def np(actual, predicted):\n    return np.abs(actual - predicted).mean()\n',needs:[]}]])for(const book of [false,true])check(await result(python=>{const own=name==='np'?'np':'own';Object.assign(python.helpers,item.more,{[own]:{needs:item.needs,code:item.own}});python.measures.mae=lib.use('helper',own);},book),name);
  // Inside the model too: a class and a function with names of the code around them.
  check(await result(python=>{python.helpers.columns={needs:[lib.use('sklearn.linear_model','Ridge'),lib.use('helper','settings')],code:'class columns(Ridge):\n    def fit(self, X, y):\n        return super().fit(X, settings(y))\n'};python.helpers.settings={needs:[],code:'def settings(target):\n    return target.copy()\n'};python.steps.ridge=({setting})=>lib.call('helper','columns',{alpha:setting('alpha'),tol:1e-12});}),'a model');
 });

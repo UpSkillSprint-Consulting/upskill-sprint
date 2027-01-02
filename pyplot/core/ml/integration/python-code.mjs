@@ -20,6 +20,8 @@ export function literal(value,indent=0){
 export const call=(from,name,args={})=>Object.freeze({call:from,name,args:Object.freeze({...args})});
 export const use=(from,name)=>Object.freeze({use:from,name});
 export const setting=(step,key)=>Object.freeze({setting:[step,key]});
+/** Names that start like this are made by the exporter. Nothing else may have one, or it could stand in front of a made one without a word. */
+const MADE=new RegExp(`^(?:${PREFIX}|${LIBRARY})`);
 /** The name under which a library part is written. */
 export const libraryName=(name,taken)=>taken.has(name)?LIBRARY+name:name;
 /**
@@ -31,7 +33,7 @@ export function expression(tree,imports,taken=new Set()){
  if(tree===null||typeof tree!=='object')return literal(tree);
  if(tree.setting)return `settings[${literal(tree.setting[0])}][${literal(tree.setting[1])}]`;
  const from=tree.call??tree.use,{name}=tree;
- if(from===HELPER?!NAME.test(name):typeof from!=='string'||from.split('.').some(part=>!NAME.test(part)||KEYWORDS.has(part))||!LIBRARIES.includes(from.split('.')[0])||!NAME.test(name)||KEYWORDS.has(name))refuse('invalid','A step uses something that is not allowed in a Python file');
+ if(from===HELPER?!NAME.test(name):typeof from!=='string'||from.split('.').some(part=>!NAME.test(part)||KEYWORDS.has(part))||!LIBRARIES.includes(from.split('.')[0])||!NAME.test(name)||KEYWORDS.has(name)||MADE.test(name))refuse('invalid','A step uses something that is not allowed in a Python file');
  const key=from===HELPER?PREFIX+name:name,written=from===HELPER?key:libraryName(name,taken);
  if(imports.get(key)&&imports.get(key)!==from)refuse('invalid',`Two steps need a different "${name}"`);
  imports.set(key,from);
@@ -149,6 +151,9 @@ function outsideNames(code,allowed,fail){
    const {text}=token,inside=spans.some(span=>index>span.from&&index<span.to&&span.names.includes(text)&&!span.except.includes(token));
    if(inside||scopes.some(scope=>scope.has(text)))return;
    if(text==='np'&&!(is(after,'.')&&tokens[index+2]?.kind==='name'&&!NUMPY_OUTSIDE.has(tokens[index+2].text)))fail('uses numpy for something else than numbers');
+   // Inside a function called `np`, `np` is still numpy. Any other name that is its own and also one of Python could mean both.
+   if(text===own&&text==='np')return;
+   if(text===own&&KNOWN.has(text))fail(`uses "${text}", which could be itself or a part of Python. Give the function another name`);
    if(allowed.has(text))places.push({at:token.at,name:text});else if(!KNOWN.has(text))fail(`uses "${text}", which it was not given`);
   });
  }
@@ -175,7 +180,9 @@ function outsideNames(code,allowed,fail){
   if(opens.some(name=>word(first,name))?colon!==tokens.length-1:colon>=0)fail('must have each statement on a line of its own, without types for variables');
   return tokens;
  }
- const [head]=lines;places.push({at:head.tokens[1].at,name:head.tokens[1].text});
+ const [head]=lines,own=head.tokens[1].text;
+ for(const {tokens} of lines)tokens.forEach((token,index)=>{if(token.kind==='name'&&MADE.test(token.text)&&!is(tokens[index-1],'.'))fail(`uses the name "${token.text}". Names that start with "${PREFIX}" or "${LIBRARY}" belong to the exporter`);});
+ places.push({at:head.tokens[1].at,name:head.tokens[1].text});
  if(word(head.tokens[0],'def'))readFunction(0,[],false);
  else{
   if(!is(head.tokens.at(-1),':'))fail('must have its body on lines of its own');check(head.tokens.slice(2),[]);
@@ -200,7 +207,7 @@ export function helperCode(helpers,names,imports,taken){
   if(typeof code!=='string'||code.length>4000||!new RegExp(`^(?:def|class) ${name}\\b[^\\n]*:\\n`).test(code)||code.trimEnd().split('\n').slice(1).some(line=>line&&!/^ {4}/.test(line)))fail('must be one definition');
   if(NEVER.test(code))fail('may only work with what it is given');
   const written=new Map([[name,PREFIX+name]]);
-  open.add(name);for(const item of needs){if(!item.use)fail('can only name what it uses');if(written.has(item.name)&&item.name!==name)fail(`needs "${item.name}" twice`);if(item.use===HELPER)add(item.name);const text=expression(item,imports,taken);if(item.name!==name)written.set(item.name,text);}open.delete(name);
+  open.add(name);for(const item of needs){if(!item.use)fail('can only name what it uses');if(item.name==='np'||item.name==='DataProblem')fail(`needs something called "${item.name}", which every function has already`);if(item.use!==HELPER&&item.name===name)fail('needs a part of a library that has its own name');if(written.has(item.name)&&item.name!==name)fail(`needs "${item.name}" twice`);if(item.use===HELPER)add(item.name);const text=expression(item,imports,taken);if(item.name!==name)written.set(item.name,text);}open.delete(name);
   let text=code.trimEnd();for(const place of outsideNames(text,written,fail).sort((a,b)=>b.at-a.at))text=text.slice(0,place.at)+written.get(place.name)+text.slice(place.at+place.name.length);
   done.set(name,text);
  };
