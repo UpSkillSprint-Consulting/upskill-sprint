@@ -1,0 +1,457 @@
+{
+ "note": "Real output of make_coverage.py. Each share is the part of the tests whose 95% interval held the true score.",
+ "tests": 2000,
+ "draws": 999,
+ "results": [
+  {
+   "errors": "normal",
+   "unit": "rows",
+   "units": 10,
+   "used": {
+    "rmse": 0.926,
+    "mae": 0.951,
+    "r2": 0.934
+   },
+   "percentile": {
+    "rmse": 0.83,
+    "mae": 0.907,
+    "r2": 0.874
+   }
+  },
+  {
+   "errors": "normal",
+   "unit": "rows",
+   "units": 20,
+   "used": {
+    "rmse": 0.939,
+    "mae": 0.95,
+    "r2": 0.932
+   },
+   "percentile": {
+    "rmse": 0.876,
+    "mae": 0.916,
+    "r2": 0.896
+   }
+  },
+  {
+   "errors": "normal",
+   "unit": "rows",
+   "units": 30,
+   "used": {
+    "rmse": 0.946,
+    "mae": 0.953,
+    "r2": 0.946
+   },
+   "percentile": {
+    "rmse": 0.904,
+    "mae": 0.931,
+    "r2": 0.929
+   }
+  },
+  {
+   "errors": "normal",
+   "unit": "rows",
+   "units": 50,
+   "used": {
+    "rmse": 0.946,
+    "mae": 0.956,
+    "r2": 0.947
+   },
+   "percentile": {
+    "rmse": 0.92,
+    "mae": 0.942,
+    "r2": 0.932
+   }
+  },
+  {
+   "errors": "normal",
+   "unit": "rows",
+   "units": 100,
+   "used": {
+    "rmse": 0.942,
+    "mae": 0.944,
+    "r2": 0.955
+   },
+   "percentile": {
+    "rmse": 0.924,
+    "mae": 0.936,
+    "r2": 0.944
+   }
+  },
+  {
+   "errors": "normal",
+   "unit": "groups of 5",
+   "units": 10,
+   "used": {
+    "rmse": 0.93,
+    "mae": 0.945,
+    "r2": 0.922
+   },
+   "percentile": {
+    "rmse": 0.85,
+    "mae": 0.878,
+    "r2": 0.882
+   }
+  },
+  {
+   "errors": "normal",
+   "unit": "groups of 5",
+   "units": 20,
+   "used": {
+    "rmse": 0.942,
+    "mae": 0.944,
+    "r2": 0.932
+   },
+   "percentile": {
+    "rmse": 0.898,
+    "mae": 0.921,
+    "r2": 0.908
+   }
+  },
+  {
+   "errors": "normal",
+   "unit": "groups of 5",
+   "units": 30,
+   "used": {
+    "rmse": 0.936,
+    "mae": 0.941,
+    "r2": 0.938
+   },
+   "percentile": {
+    "rmse": 0.91,
+    "mae": 0.924,
+    "r2": 0.92
+   }
+  },
+  {
+   "errors": "normal",
+   "unit": "groups of 5",
+   "units": 50,
+   "used": {
+    "rmse": 0.943,
+    "mae": 0.948,
+    "r2": 0.948
+   },
+   "percentile": {
+    "rmse": 0.922,
+    "mae": 0.94,
+    "r2": 0.943
+   }
+  },
+  {
+   "errors": "normal",
+   "unit": "groups of 5",
+   "units": 100,
+   "used": {
+    "rmse": 0.939,
+    "mae": 0.938,
+    "r2": 0.94
+   },
+   "percentile": {
+    "rmse": 0.929,
+    "mae": 0.93,
+    "r2": 0.936
+   }
+  },
+  {
+   "errors": "heavy tails",
+   "unit": "rows",
+   "units": 10,
+   "used": {
+    "rmse": 0.874,
+    "mae": 0.937,
+    "r2": 0.91
+   },
+   "percentile": {
+    "rmse": 0.712,
+    "mae": 0.865,
+    "r2": 0.885
+   }
+  },
+  {
+   "errors": "heavy tails",
+   "unit": "rows",
+   "units": 20,
+   "used": {
+    "rmse": 0.88,
+    "mae": 0.939,
+    "r2": 0.911
+   },
+   "percentile": {
+    "rmse": 0.785,
+    "mae": 0.901,
+    "r2": 0.913
+   }
+  },
+  {
+   "errors": "heavy tails",
+   "unit": "rows",
+   "units": 30,
+   "used": {
+    "rmse": 0.912,
+    "mae": 0.946,
+    "r2": 0.939
+   },
+   "percentile": {
+    "rmse": 0.828,
+    "mae": 0.917,
+    "r2": 0.93
+   }
+  },
+  {
+   "errors": "heavy tails",
+   "unit": "rows",
+   "units": 50,
+   "used": {
+    "rmse": 0.908,
+    "mae": 0.942,
+    "r2": 0.928
+   },
+   "percentile": {
+    "rmse": 0.845,
+    "mae": 0.926,
+    "r2": 0.928
+   }
+  },
+  {
+   "errors": "heavy tails",
+   "unit": "rows",
+   "units": 100,
+   "used": {
+    "rmse": 0.917,
+    "mae": 0.951,
+    "r2": 0.937
+   },
+   "percentile": {
+    "rmse": 0.876,
+    "mae": 0.941,
+    "r2": 0.929
+   }
+  },
+  {
+   "errors": "heavy tails",
+   "unit": "groups of 5",
+   "units": 10,
+   "used": {
+    "rmse": 0.886,
+    "mae": 0.92,
+    "r2": 0.908
+   },
+   "percentile": {
+    "rmse": 0.788,
+    "mae": 0.854,
+    "r2": 0.887
+   }
+  },
+  {
+   "errors": "heavy tails",
+   "unit": "groups of 5",
+   "units": 20,
+   "used": {
+    "rmse": 0.916,
+    "mae": 0.938,
+    "r2": 0.932
+   },
+   "percentile": {
+    "rmse": 0.85,
+    "mae": 0.901,
+    "r2": 0.924
+   }
+  },
+  {
+   "errors": "heavy tails",
+   "unit": "groups of 5",
+   "units": 30,
+   "used": {
+    "rmse": 0.906,
+    "mae": 0.932,
+    "r2": 0.928
+   },
+   "percentile": {
+    "rmse": 0.856,
+    "mae": 0.91,
+    "r2": 0.918
+   }
+  },
+  {
+   "errors": "heavy tails",
+   "unit": "groups of 5",
+   "units": 50,
+   "used": {
+    "rmse": 0.914,
+    "mae": 0.932,
+    "r2": 0.928
+   },
+   "percentile": {
+    "rmse": 0.873,
+    "mae": 0.916,
+    "r2": 0.928
+   }
+  },
+  {
+   "errors": "heavy tails",
+   "unit": "groups of 5",
+   "units": 100,
+   "used": {
+    "rmse": 0.922,
+    "mae": 0.942,
+    "r2": 0.936
+   },
+   "percentile": {
+    "rmse": 0.898,
+    "mae": 0.938,
+    "r2": 0.938
+   }
+  },
+  {
+   "errors": "lopsided",
+   "unit": "rows",
+   "units": 10,
+   "used": {
+    "rmse": 0.698,
+    "mae": 0.888,
+    "r2": 0.872
+   },
+   "percentile": {
+    "rmse": 0.61,
+    "mae": 0.826,
+    "r2": 0.908
+   }
+  },
+  {
+   "errors": "lopsided",
+   "unit": "rows",
+   "units": 20,
+   "used": {
+    "rmse": 0.792,
+    "mae": 0.893,
+    "r2": 0.859
+   },
+   "percentile": {
+    "rmse": 0.708,
+    "mae": 0.87,
+    "r2": 0.886
+   }
+  },
+  {
+   "errors": "lopsided",
+   "unit": "rows",
+   "units": 30,
+   "used": {
+    "rmse": 0.834,
+    "mae": 0.894,
+    "r2": 0.884
+   },
+   "percentile": {
+    "rmse": 0.743,
+    "mae": 0.876,
+    "r2": 0.902
+   }
+  },
+  {
+   "errors": "lopsided",
+   "unit": "rows",
+   "units": 50,
+   "used": {
+    "rmse": 0.886,
+    "mae": 0.916,
+    "r2": 0.899
+   },
+   "percentile": {
+    "rmse": 0.8,
+    "mae": 0.908,
+    "r2": 0.897
+   }
+  },
+  {
+   "errors": "lopsided",
+   "unit": "rows",
+   "units": 100,
+   "used": {
+    "rmse": 0.932,
+    "mae": 0.942,
+    "r2": 0.926
+   },
+   "percentile": {
+    "rmse": 0.872,
+    "mae": 0.932,
+    "r2": 0.918
+   }
+  },
+  {
+   "errors": "lopsided",
+   "unit": "groups of 5",
+   "units": 10,
+   "used": {
+    "rmse": 0.826,
+    "mae": 0.92,
+    "r2": 0.909
+   },
+   "percentile": {
+    "rmse": 0.721,
+    "mae": 0.856,
+    "r2": 0.916
+   }
+  },
+  {
+   "errors": "lopsided",
+   "unit": "groups of 5",
+   "units": 20,
+   "used": {
+    "rmse": 0.85,
+    "mae": 0.904,
+    "r2": 0.906
+   },
+   "percentile": {
+    "rmse": 0.782,
+    "mae": 0.884,
+    "r2": 0.912
+   }
+  },
+  {
+   "errors": "lopsided",
+   "unit": "groups of 5",
+   "units": 30,
+   "used": {
+    "rmse": 0.878,
+    "mae": 0.903,
+    "r2": 0.906
+   },
+   "percentile": {
+    "rmse": 0.816,
+    "mae": 0.884,
+    "r2": 0.905
+   }
+  },
+  {
+   "errors": "lopsided",
+   "unit": "groups of 5",
+   "units": 50,
+   "used": {
+    "rmse": 0.905,
+    "mae": 0.918,
+    "r2": 0.924
+   },
+   "percentile": {
+    "rmse": 0.852,
+    "mae": 0.91,
+    "r2": 0.931
+   }
+  },
+  {
+   "errors": "lopsided",
+   "unit": "groups of 5",
+   "units": 100,
+   "used": {
+    "rmse": 0.922,
+    "mae": 0.932,
+    "r2": 0.93
+   },
+   "percentile": {
+    "rmse": 0.88,
+    "mae": 0.931,
+    "r2": 0.926
+   }
+  }
+ ]
+}

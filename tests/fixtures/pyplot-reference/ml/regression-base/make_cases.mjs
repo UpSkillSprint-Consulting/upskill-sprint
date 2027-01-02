@@ -45,13 +45,43 @@ export const CASES=[
 /** The same questions with every target multiplied by a very small or very large number. Squares of such numbers do not fit in a computer's numbers. */
 export const SCALED=[[1e-200,'tiny'],[1e-160,'small'],[1e97,'large']].flatMap(([scale,size])=>[
  {...usual,name:'linear-'+size,model:model('linear'),measure:'r2',scale},{...usual,name:'ridge-'+size,model:model('ridge',{alpha:1}),scale},{...usual,name:'baseline-'+size,model:model('baseline',{strategy:'mean'}),measure:'mae',scale}]);
-const sheets={steel:steel(),small:small()};
+/**
+ * 90 heats in the order they were cast. Every sixth heat has one more sample weeks later, so it runs across cuts in time. Some samples are
+ * entered twice. The target is never 0 or less, and differs by a factor, as a life or a toughness does.
+ */
+function dated(){
+ const {next}=source(8891),normal=()=>next()+next()+next()+next()+next()+next()-3,rows=[],start=Date.UTC(2026,0,5,6),iso=time=>new Date(time).toISOString();
+ for(let heat=0;heat<90;heat++){
+  const carbon=.09+.015*normal(),base=.12*normal(),cast=start+heat*15*3600000,count=2+Math.floor(next()*3);
+  for(let test=0;test<count;test++){
+   const late=heat%6===4&&test===count-1,finish=830+18*normal(),plate=['Plate','Coil','Strip'][Math.floor(next()*3)],drift=heat/300;
+   rows.push([`D${100+heat}`,iso(cast+test*1800000+(late?16*86400000:0)),round(carbon+.001*normal(),4),rows.length%19===3?null:round(finish,1),plate,round(Math.exp(4.6-6*(carbon-.09)-.006*(finish-830)+(plate==='Coil'?.15:0)+drift+base+.15*normal()),2)]);
+  }
+ }
+ for(const row of [12,77,140,201])rows.push([...rows[row]]);
+ return {columns:[['heat','text'],['cast','datetime'],['carbon','number'],['finish','number'],['form','text'],['strength','number']],rows};
+}
+const learned=method=>step('learn',method),parts=[['carbon','numeric'],['finish','numeric'],['form','category']],later={sheet:'dated',predictors:parts,numeric:[fill('median'),scale],category:[blank,encode(1)],measure:'rmse',model:model('ridge',{alpha:1})};
+const PLANS={random:{method:'random',rowsAreIndependent:true,seed:5},ordered:{method:'ordered'},gap:{method:'ordered',gapDays:4.5,testPercent:25},'grouped-ordered':{method:'grouped-ordered',folds:3},'grouped-gap':{method:'grouped-ordered',gapDays:2,folds:3,testPercent:25},grouped:{method:'grouped',seed:3,testPercent:30},few:{method:'grouped',seed:3,testPercent:15}};
+/** Every split with its own plan, the two target transforms, and the intervals of the final test. */
+export const EVALUATION=[
+ ...Object.entries(PLANS).flatMap(([plan,split])=>[{...later,name:'ridge-'+plan,plan,split},{...later,name:'linear-'+plan,plan,split,model:model('linear'),measure:'r2'},{...later,name:'baseline-'+plan,plan,split,model:model('baseline',{strategy:'mean'}),measure:'mae'}]),
+ ...['target-log','target-log1p'].flatMap(method=>[{...later,name:'ridge-'+method,plan:'grouped',split:PLANS.grouped,target:learned(method)},{...later,name:'linear-later-'+method,plan:'grouped-gap',split:PLANS['grouped-gap'],target:learned(method),model:model('linear'),measure:'mae'},{...later,name:'baseline-'+method,plan:'random',split:PLANS.random,target:learned(method),model:model('baseline',{strategy:method==='target-log'?'mean':'median'}),measure:'r2'}]),
+ {...later,name:'ridge-repeats',plan:'repeats',split:PLANS.random,rules:{mode:'keep-together',keys:['heat','cast'],blanks:'differ',keep:null}}];
+const sheets={steel:steel(),small:small()},evaluation={sheet:dated()};
 export async function plan(name,sheet){
  const service=createWorkerService(),ask=async(...args)=>service(...args),{split}=await prepare(ask,CASES.find(item=>item.sheet===name),await enter(ask,sheet)),list=values=>[...values];
  return {train:list(split.holdout.train),test:list(split.holdout.test),folds:split.folds.map(fold=>({train:list(fold.train),check:list(fold.check)}))};
 }
+export async function evaluationPlans(sheet){
+ const service=createWorkerService(),ask=async(...args)=>service(...args),list=values=>[...values],entered=await enter(ask,sheet),plans={};
+ for(const item of EVALUATION)if(!plans[item.plan]){const {split,projection}=await prepare(ask,item,entered);plans[item.plan]={train:list(split.holdout.train),test:list(split.holdout.test),folds:split.folds.map(fold=>({train:list(fold.train),check:list(fold.check)})),links:projection.links&&list(projection.links)};}
+ return plans;
+}
 if(process.argv[1]===new URL(import.meta.url).pathname){
  const splits={steel:await plan('steel',sheets.steel),small:await plan('small',sheets.small)};
  const text=JSON.stringify({note:'Made-up worksheets. Made by make_cases.mjs.',sheets,splits,cases:CASES,scaled:SCALED},null,1).replace(/\[\s+([^[\]{}]*?)\s+\]/g,(_,inner)=>'['+inner.replace(/\s*\n\s*/g,' ')+']');
- await writeFile(new URL('cases.json',import.meta.url),text+'\n');console.log(splits.steel.train.length,splits.steel.test.length,splits.small.train.length,splits.small.test.length);
+ await writeFile(new URL('cases.json',import.meta.url),text+'\n');
+ const more=JSON.stringify({note:'A made-up worksheet with dates. Made by make_cases.mjs.',sheet:evaluation.sheet,plans:await evaluationPlans(evaluation.sheet),cases:EVALUATION},null,1).replace(/\[\s+([^[\]{}]*?)\s+\]/g,(_,inner)=>'['+inner.replace(/\s*\n\s*/g,' ')+']');
+ await writeFile(new URL('evaluation.json',import.meta.url),more+'\n');console.log(splits.steel.train.length,splits.steel.test.length,splits.small.train.length,splits.small.test.length);
 }

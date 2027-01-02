@@ -1,9 +1,9 @@
 {
  "schemaVersion": 1,
  "assets": "f6ac1fb009efe3a5adc35b8ba6c089d7023c958e516a1886d3b17028f0a12a67",
- "code": "6c4a4e83d5bb4ab65e26ed7ea88c256a00da59e98b29c7eb56d22a11298c2007",
+ "code": "ff7a1b1a192064eb3465952e4554ead2146f25081c13f3379ed0b8e58868b9fc",
  "commit": null,
- "finishedAt": "2027-01-01T23:09:22.784Z",
+ "finishedAt": "2027-01-02T01:56:41.039Z",
  "results": [
   {
    "engine": "chromium",
@@ -478,6 +478,473 @@
       "imitated": true
      }
     ],
+    "evaluation": {
+     "cases": {
+      "ridge-random": {
+       "sameSplit": true,
+       "folds": 1.7403793637388845e-16,
+       "foldPredictions": 4.489208522825031e-16,
+       "final": 2.8579280188563547e-16,
+       "finalPredictions": 2.2197922799060436e-16,
+       "warnings": [],
+       "leftOut": 0,
+       "interval": 6.661338147750939e-16,
+       "again": true,
+       "units": 57,
+       "unit": "row",
+       "quick": true
+      },
+      "linear-random": {
+       "sameSplit": true,
+       "folds": 2.220446049250313e-16,
+       "foldPredictions": 5.45588688012157e-16,
+       "final": 2.220446049250313e-16,
+       "finalPredictions": 4.567596412280272e-16,
+       "warnings": [],
+       "leftOut": 0,
+       "interval": 9.450580682254509e-16,
+       "again": true,
+       "units": 57,
+       "unit": "row",
+       "quick": true
+      },
+      "baseline-random": {
+       "sameSplit": true,
+       "folds": 0,
+       "foldPredictions": 0,
+       "final": 0,
+       "finalPredictions": 0,
+       "warnings": [],
+       "leftOut": 0,
+       "interval": 8.978302756818446e-16,
+       "again": true,
+       "units": 57,
+       "unit": "row",
+       "quick": true
+      },
+      "ridge-ordered": {
+       "sameSplit": true,
+       "folds": 2.1386874721175527e-16,
+       "foldPredictions": 1.5593432479087568e-15,
+       "final": 3.0304134366736405e-16,
+       "finalPredictions": 3.273510564151788e-16,
+       "warnings": [],
+       "leftOut": 0,
+       "interval": "The held-back rows are one later period. Rows that are close in time are often alike, so an interval from these rows alone would look too sure",
+       "again": true,
+       "units": 57,
+       "unit": "row",
+       "quick": true
+      },
+      "linear-ordered": {
+       "sameSplit": true,
+       "folds": 4.440892098500626e-16,
+       "foldPredictions": 1.89939875008758e-15,
+       "final": 1.2428668719607415e-16,
+       "finalPredictions": 6.145546239548464e-16,
+       "warnings": [],
+       "leftOut": 0,
+       "interval": "The held-back rows are one later period. Rows that are close in time are often alike, so an interval from these rows alone would look too sure",
+       "again": true,
+       "units": 57,
+       "unit": "row",
+       "quick": true
+      },
+      "baseline-ordered": {
+       "sameSplit": true,
+       "folds": 0,
+       "foldPredictions": 0,
+       "final": 4.440892098500626e-16,
+       "finalPredictions": 0,
+       "warnings": [],
+       "leftOut": 0,
+       "interval": "The held-back rows are one later period. Rows that are close in time are often alike, so an interval from these rows alone would look too sure",
+       "again": true,
+       "units": 57,
+       "unit": "row",
+       "quick": true
+      },
+      "ridge-gap": {
+       "sameSplit": true,
+       "folds": 3.681096106414923e-16,
+       "foldPredictions": 5.262067414992133e-16,
+       "final": 6.661338147750939e-16,
+       "finalPredictions": 2.857024550844895e-16,
+       "warnings": [],
+       "leftOut": 26,
+       "interval": "The held-back rows are one later period. Rows that are close in time are often alike, so an interval from these rows alone would look too sure",
+       "again": true,
+       "units": 71,
+       "unit": "row",
+       "quick": true
+      },
+      "linear-gap": {
+       "sameSplit": true,
+       "folds": 3.3306690738754696e-16,
+       "foldPredictions": 5.347185933070811e-16,
+       "final": 1.3185527562273695e-16,
+       "finalPredictions": 3.838272867621054e-16,
+       "warnings": [],
+       "leftOut": 26,
+       "interval": "The held-back rows are one later period. Rows that are close in time are often alike, so an interval from these rows alone would look too sure",
+       "again": true,
+       "units": 71,
+       "unit": "row",
+       "quick": true
+      },
+      "baseline-gap": {
+       "sameSplit": true,
+       "folds": 0,
+       "foldPredictions": 0,
+       "final": 0,
+       "finalPredictions": 0,
+       "warnings": [],
+       "leftOut": 26,
+       "interval": "The held-back rows are one later period. Rows that are close in time are often alike, so an interval from these rows alone would look too sure",
+       "again": true,
+       "units": 71,
+       "unit": "row",
+       "quick": true
+      },
+      "ridge-grouped-ordered": {
+       "sameSplit": true,
+       "folds": 0,
+       "foldPredictions": 4.3043405036701274e-16,
+       "final": 8.881784197001252e-16,
+       "finalPredictions": 1.3333280688475542e-15,
+       "warnings": [],
+       "leftOut": 13,
+       "interval": "The held-back rows are one later period. Rows that are close in time are often alike, so an interval from these rows alone would look too sure",
+       "again": true,
+       "units": 19,
+       "unit": "group",
+       "quick": true
+      },
+      "linear-grouped-ordered": {
+       "sameSplit": true,
+       "folds": 3.3306690738754696e-16,
+       "foldPredictions": 4.3450922636837496e-16,
+       "final": 2.675322002696065e-16,
+       "finalPredictions": 1.6399286398858718e-15,
+       "warnings": [],
+       "leftOut": 13,
+       "interval": "The held-back rows are one later period. Rows that are close in time are often alike, so an interval from these rows alone would look too sure",
+       "again": true,
+       "units": 19,
+       "unit": "group",
+       "quick": true
+      },
+      "baseline-grouped-ordered": {
+       "sameSplit": true,
+       "folds": 0,
+       "foldPredictions": 0,
+       "final": 0,
+       "finalPredictions": 0,
+       "warnings": [],
+       "leftOut": 13,
+       "interval": "The held-back rows are one later period. Rows that are close in time are often alike, so an interval from these rows alone would look too sure",
+       "again": true,
+       "units": 19,
+       "unit": "group",
+       "quick": true
+      },
+      "ridge-grouped-gap": {
+       "sameSplit": true,
+       "folds": 4.646399939181577e-16,
+       "foldPredictions": 4.217761109847467e-16,
+       "final": 1.3612999663947178e-16,
+       "finalPredictions": 2.687388985018446e-16,
+       "warnings": [],
+       "leftOut": 20,
+       "interval": "The held-back rows are one later period. Rows that are close in time are often alike, so an interval from these rows alone would look too sure",
+       "again": true,
+       "units": 24,
+       "unit": "group",
+       "quick": true
+      },
+      "linear-grouped-gap": {
+       "sameSplit": true,
+       "folds": 1.9984014443252818e-15,
+       "foldPredictions": 8.298413361864418e-16,
+       "final": 2.220446049250313e-16,
+       "finalPredictions": 2.574939519391468e-16,
+       "warnings": [],
+       "leftOut": 20,
+       "interval": "The held-back rows are one later period. Rows that are close in time are often alike, so an interval from these rows alone would look too sure",
+       "again": true,
+       "units": 24,
+       "unit": "group",
+       "quick": true
+      },
+      "baseline-grouped-gap": {
+       "sameSplit": true,
+       "folds": 0,
+       "foldPredictions": 0,
+       "final": 0,
+       "finalPredictions": 0,
+       "warnings": [],
+       "leftOut": 20,
+       "interval": "The held-back rows are one later period. Rows that are close in time are often alike, so an interval from these rows alone would look too sure",
+       "again": true,
+       "units": 24,
+       "unit": "group",
+       "quick": true
+      },
+      "ridge-grouped": {
+       "sameSplit": true,
+       "folds": 1.642454370551165e-16,
+       "foldPredictions": 3.384188108454292e-16,
+       "final": 4.440892098500626e-16,
+       "finalPredictions": 5.447322430205732e-16,
+       "warnings": [],
+       "leftOut": 0,
+       "interval": 1.3322676295501878e-15,
+       "again": true,
+       "units": 24,
+       "unit": "group",
+       "quick": true
+      },
+      "linear-grouped": {
+       "sameSplit": true,
+       "folds": 4.440892098500626e-16,
+       "foldPredictions": 7.417347914823136e-16,
+       "final": 1.5297790411872289e-16,
+       "finalPredictions": 3.1607801810758384e-16,
+       "warnings": [],
+       "leftOut": 0,
+       "interval": 9.350588946347285e-16,
+       "again": true,
+       "units": 24,
+       "unit": "group",
+       "quick": true
+      },
+      "baseline-grouped": {
+       "sameSplit": true,
+       "folds": 0,
+       "foldPredictions": 0,
+       "final": 0,
+       "finalPredictions": 0,
+       "warnings": [],
+       "leftOut": 0,
+       "interval": 4.6254283684260017e-14,
+       "again": true,
+       "units": 24,
+       "unit": "group",
+       "quick": true
+      },
+      "ridge-few": {
+       "sameSplit": true,
+       "folds": 4.510750709613446e-16,
+       "foldPredictions": 8.250999102847253e-16,
+       "final": 6.661338147750939e-16,
+       "finalPredictions": 3.220721992266261e-16,
+       "warnings": [],
+       "leftOut": 0,
+       "interval": "The held-back rows come from 12 groups. An interval needs at least 20",
+       "again": true,
+       "units": 12,
+       "unit": "group",
+       "quick": true
+      },
+      "linear-few": {
+       "sameSplit": true,
+       "folds": 3.3306690738754696e-16,
+       "foldPredictions": 5.569529740528983e-16,
+       "final": 8.881784197001252e-16,
+       "finalPredictions": 3.227076657989667e-16,
+       "warnings": [],
+       "leftOut": 0,
+       "interval": "The held-back rows come from 12 groups. An interval needs at least 20",
+       "again": true,
+       "units": 12,
+       "unit": "group",
+       "quick": true
+      },
+      "baseline-few": {
+       "sameSplit": true,
+       "folds": 0,
+       "foldPredictions": 0,
+       "final": 0,
+       "finalPredictions": 0,
+       "warnings": [],
+       "leftOut": 0,
+       "interval": "The held-back rows come from 12 groups. An interval needs at least 20",
+       "again": true,
+       "units": 12,
+       "unit": "group",
+       "quick": true
+      },
+      "ridge-target-log": {
+       "sameSplit": true,
+       "folds": 4.3950180627473785e-16,
+       "foldPredictions": 9.713894819876714e-16,
+       "final": 8.881784197001252e-16,
+       "finalPredictions": 1.0644602170442477e-15,
+       "warnings": [
+        "target-transform"
+       ],
+       "leftOut": 0,
+       "interval": 8.141594654278103e-16,
+       "again": true,
+       "units": 24,
+       "unit": "group",
+       "quick": true
+      },
+      "linear-later-target-log": {
+       "sameSplit": true,
+       "folds": 6.41440327729606e-16,
+       "foldPredictions": 9.856002477763291e-16,
+       "final": 1.9984014443252818e-15,
+       "finalPredictions": 9.766784512525589e-16,
+       "warnings": [
+        "target-transform"
+       ],
+       "leftOut": 20,
+       "interval": "The held-back rows are one later period. Rows that are close in time are often alike, so an interval from these rows alone would look too sure",
+       "again": true,
+       "units": 24,
+       "unit": "group",
+       "quick": true
+      },
+      "baseline-target-log": {
+       "sameSplit": true,
+       "folds": 2.220446049250313e-16,
+       "foldPredictions": 0,
+       "final": 0,
+       "finalPredictions": 0,
+       "warnings": [
+        "target-transform"
+       ],
+       "leftOut": 0,
+       "interval": 1.5765166949677223e-14,
+       "again": true,
+       "units": 57,
+       "unit": "row",
+       "quick": true
+      },
+      "ridge-target-log1p": {
+       "sameSplit": true,
+       "folds": 9.226254861112043e-16,
+       "foldPredictions": 1.075245599273757e-15,
+       "final": 3.3306690738754696e-16,
+       "finalPredictions": 1.036990243863567e-15,
+       "warnings": [
+        "target-transform"
+       ],
+       "leftOut": 0,
+       "interval": 1.7763568394002505e-15,
+       "again": true,
+       "units": 24,
+       "unit": "group",
+       "quick": true
+      },
+      "linear-later-target-log1p": {
+       "sameSplit": true,
+       "folds": 8.558607529158343e-16,
+       "foldPredictions": 1.0911643207339765e-15,
+       "final": 3.1086244689504383e-15,
+       "finalPredictions": 1.0302346442330173e-15,
+       "warnings": [
+        "target-transform"
+       ],
+       "leftOut": 20,
+       "interval": "The held-back rows are one later period. Rows that are close in time are often alike, so an interval from these rows alone would look too sure",
+       "again": true,
+       "units": 24,
+       "unit": "group",
+       "quick": true
+      },
+      "baseline-target-log1p": {
+       "sameSplit": true,
+       "folds": 0,
+       "foldPredictions": 0,
+       "final": 0,
+       "finalPredictions": 0,
+       "warnings": [
+        "target-transform"
+       ],
+       "leftOut": 0,
+       "interval": 2.220446049250313e-15,
+       "again": true,
+       "units": 57,
+       "unit": "row",
+       "quick": true
+      },
+      "ridge-repeats": {
+       "sameSplit": true,
+       "folds": 3.0033794630581466e-16,
+       "foldPredictions": 4.426703979454293e-16,
+       "final": 1.1646890423407678e-16,
+       "finalPredictions": 4.240253258402624e-16,
+       "warnings": [],
+       "leftOut": 0,
+       "interval": 5.852274768460111e-16,
+       "again": true,
+       "units": 56,
+       "unit": "set of repeated rows",
+       "quick": true
+      }
+     },
+     "workers": 1
+    },
+    "later": [
+     {
+      "name": "ridge-grouped-gap",
+      "leftRun": true,
+      "leftFinal": true,
+      "leftSeen": false,
+      "heldRun": true,
+      "heldFinal": false,
+      "heldBefore": false,
+      "heldAfter": true
+     },
+     {
+      "name": "linear-later-target-log",
+      "leftRun": true,
+      "leftFinal": true,
+      "leftSeen": false,
+      "heldRun": true,
+      "heldFinal": false,
+      "heldBefore": false,
+      "heldAfter": true
+     }
+    ],
+    "boundaries": {
+     "out": {
+      "target-log fold -1000": "The model predicted a value so close to 0 that it cannot be told apart from it. With this target transform every value has to be above 0",
+      "target-log fold -40": 4.248354255291619e-18,
+      "target-log fold -5": 0.006737946999085473,
+      "target-log fold 0": 1,
+      "target-log fold 1000": "The model predicted something that is not a number",
+      "target-log final -1000": "The model predicted a value so close to 0 that it cannot be told apart from it. With this target transform every value has to be above 0",
+      "target-log final -40": 4.248354255291589e-18,
+      "target-log final -5": 0.006737946999085467,
+      "target-log final 0": 1,
+      "target-log final 1000": "The model predicted something that is not a number",
+      "target-log1p fold -1000": "The model predicted a value so close to -1 that it cannot be told apart from it. With this target transform every value has to be above -1",
+      "target-log1p fold -40": "The model predicted a value so close to -1 that it cannot be told apart from it. With this target transform every value has to be above -1",
+      "target-log1p fold -5": -0.9932620530009145,
+      "target-log1p fold 0": 1.1102230246251565e-16,
+      "target-log1p fold 1000": "The model predicted something that is not a number",
+      "target-log1p final -1000": "The model predicted a value so close to -1 that it cannot be told apart from it. With this target transform every value has to be above -1",
+      "target-log1p final -40": "The model predicted a value so close to -1 that it cannot be told apart from it. With this target transform every value has to be above -1",
+      "target-log1p final -5": -0.9932620530009145,
+      "target-log1p final 0": 0,
+      "target-log1p final 1000": "The model predicted something that is not a number",
+      "none fold -1000": -999.9999999999999,
+      "none fold -40": -39.99999999999999,
+      "none fold -5": -4.999999999999999,
+      "none fold 0": 1.1102230246251565e-16,
+      "none fold 1000": 999.9999999999999,
+      "none final -1000": -1000,
+      "none final -40": -40,
+      "none final -5": -5,
+      "none final 0": 0,
+      "none final 1000": 1000
+     },
+     "learned": 32,
+     "workers": 1
+    },
     "large": {
      "out": [
       {
@@ -495,7 +962,7 @@
        "columns": 82,
        "grewMB": 31,
        "allowedMB": 121,
-       "longestSeconds": 0.24,
+       "longestSeconds": 0.28,
        "allowedSeconds": 4.53
       },
       {
@@ -513,7 +980,7 @@
        "columns": 416,
        "grewMB": 0,
        "allowedMB": 125,
-       "longestSeconds": 0.87,
+       "longestSeconds": 0.88,
        "allowedSeconds": 18.81
       },
       {
@@ -522,7 +989,7 @@
        "columns": 884,
        "grewMB": 0,
        "allowedMB": 156,
-       "longestSeconds": 0.5,
+       "longestSeconds": 0.46,
        "allowedSeconds": 38.8
       }
      ],
@@ -587,6 +1054,34 @@
       "trials": 1
      },
      "tinyConstant": {
+      "status": "completed",
+      "code": null,
+      "message": null,
+      "state": "selected",
+      "trials": 1
+     },
+     "logOfZero": {
+      "status": "failed",
+      "code": "FIT_FAILED",
+      "message": "The target transform needs values above 0, and a training row has one that is not",
+      "state": null,
+      "trials": null
+     },
+     "log1pOfMinusOne": {
+      "status": "failed",
+      "code": "FIT_FAILED",
+      "message": "The target transform needs values above -1, and a training row has one that is not",
+      "state": null,
+      "trials": null
+     },
+     "log1pOfZero": {
+      "status": "completed",
+      "code": null,
+      "message": null,
+      "state": "selected",
+      "trials": 1
+     },
+     "logOfHeldBack": {
       "status": "completed",
       "code": null,
       "message": null,
@@ -1110,6 +1605,473 @@
       "imitated": true
      }
     ],
+    "evaluation": {
+     "cases": {
+      "ridge-random": {
+       "sameSplit": true,
+       "folds": 1.7403793637388845e-16,
+       "foldPredictions": 4.489208522825031e-16,
+       "final": 2.8579280188563547e-16,
+       "finalPredictions": 2.2197922799060436e-16,
+       "warnings": [],
+       "leftOut": 0,
+       "interval": 6.661338147750939e-16,
+       "again": true,
+       "units": 57,
+       "unit": "row",
+       "quick": true
+      },
+      "linear-random": {
+       "sameSplit": true,
+       "folds": 2.220446049250313e-16,
+       "foldPredictions": 5.45588688012157e-16,
+       "final": 2.220446049250313e-16,
+       "finalPredictions": 4.567596412280272e-16,
+       "warnings": [],
+       "leftOut": 0,
+       "interval": 9.450580682254509e-16,
+       "again": true,
+       "units": 57,
+       "unit": "row",
+       "quick": true
+      },
+      "baseline-random": {
+       "sameSplit": true,
+       "folds": 0,
+       "foldPredictions": 0,
+       "final": 0,
+       "finalPredictions": 0,
+       "warnings": [],
+       "leftOut": 0,
+       "interval": 8.978302756818446e-16,
+       "again": true,
+       "units": 57,
+       "unit": "row",
+       "quick": true
+      },
+      "ridge-ordered": {
+       "sameSplit": true,
+       "folds": 2.1386874721175527e-16,
+       "foldPredictions": 1.5593432479087568e-15,
+       "final": 3.0304134366736405e-16,
+       "finalPredictions": 3.273510564151788e-16,
+       "warnings": [],
+       "leftOut": 0,
+       "interval": "The held-back rows are one later period. Rows that are close in time are often alike, so an interval from these rows alone would look too sure",
+       "again": true,
+       "units": 57,
+       "unit": "row",
+       "quick": true
+      },
+      "linear-ordered": {
+       "sameSplit": true,
+       "folds": 4.440892098500626e-16,
+       "foldPredictions": 1.89939875008758e-15,
+       "final": 1.2428668719607415e-16,
+       "finalPredictions": 6.145546239548464e-16,
+       "warnings": [],
+       "leftOut": 0,
+       "interval": "The held-back rows are one later period. Rows that are close in time are often alike, so an interval from these rows alone would look too sure",
+       "again": true,
+       "units": 57,
+       "unit": "row",
+       "quick": true
+      },
+      "baseline-ordered": {
+       "sameSplit": true,
+       "folds": 0,
+       "foldPredictions": 0,
+       "final": 4.440892098500626e-16,
+       "finalPredictions": 0,
+       "warnings": [],
+       "leftOut": 0,
+       "interval": "The held-back rows are one later period. Rows that are close in time are often alike, so an interval from these rows alone would look too sure",
+       "again": true,
+       "units": 57,
+       "unit": "row",
+       "quick": true
+      },
+      "ridge-gap": {
+       "sameSplit": true,
+       "folds": 3.681096106414923e-16,
+       "foldPredictions": 5.262067414992133e-16,
+       "final": 6.661338147750939e-16,
+       "finalPredictions": 2.857024550844895e-16,
+       "warnings": [],
+       "leftOut": 26,
+       "interval": "The held-back rows are one later period. Rows that are close in time are often alike, so an interval from these rows alone would look too sure",
+       "again": true,
+       "units": 71,
+       "unit": "row",
+       "quick": true
+      },
+      "linear-gap": {
+       "sameSplit": true,
+       "folds": 3.3306690738754696e-16,
+       "foldPredictions": 5.347185933070811e-16,
+       "final": 1.3185527562273695e-16,
+       "finalPredictions": 3.838272867621054e-16,
+       "warnings": [],
+       "leftOut": 26,
+       "interval": "The held-back rows are one later period. Rows that are close in time are often alike, so an interval from these rows alone would look too sure",
+       "again": true,
+       "units": 71,
+       "unit": "row",
+       "quick": true
+      },
+      "baseline-gap": {
+       "sameSplit": true,
+       "folds": 0,
+       "foldPredictions": 0,
+       "final": 0,
+       "finalPredictions": 0,
+       "warnings": [],
+       "leftOut": 26,
+       "interval": "The held-back rows are one later period. Rows that are close in time are often alike, so an interval from these rows alone would look too sure",
+       "again": true,
+       "units": 71,
+       "unit": "row",
+       "quick": true
+      },
+      "ridge-grouped-ordered": {
+       "sameSplit": true,
+       "folds": 0,
+       "foldPredictions": 4.3043405036701274e-16,
+       "final": 8.881784197001252e-16,
+       "finalPredictions": 1.3333280688475542e-15,
+       "warnings": [],
+       "leftOut": 13,
+       "interval": "The held-back rows are one later period. Rows that are close in time are often alike, so an interval from these rows alone would look too sure",
+       "again": true,
+       "units": 19,
+       "unit": "group",
+       "quick": true
+      },
+      "linear-grouped-ordered": {
+       "sameSplit": true,
+       "folds": 3.3306690738754696e-16,
+       "foldPredictions": 4.3450922636837496e-16,
+       "final": 2.675322002696065e-16,
+       "finalPredictions": 1.6399286398858718e-15,
+       "warnings": [],
+       "leftOut": 13,
+       "interval": "The held-back rows are one later period. Rows that are close in time are often alike, so an interval from these rows alone would look too sure",
+       "again": true,
+       "units": 19,
+       "unit": "group",
+       "quick": true
+      },
+      "baseline-grouped-ordered": {
+       "sameSplit": true,
+       "folds": 0,
+       "foldPredictions": 0,
+       "final": 0,
+       "finalPredictions": 0,
+       "warnings": [],
+       "leftOut": 13,
+       "interval": "The held-back rows are one later period. Rows that are close in time are often alike, so an interval from these rows alone would look too sure",
+       "again": true,
+       "units": 19,
+       "unit": "group",
+       "quick": true
+      },
+      "ridge-grouped-gap": {
+       "sameSplit": true,
+       "folds": 4.646399939181577e-16,
+       "foldPredictions": 4.217761109847467e-16,
+       "final": 1.3612999663947178e-16,
+       "finalPredictions": 2.687388985018446e-16,
+       "warnings": [],
+       "leftOut": 20,
+       "interval": "The held-back rows are one later period. Rows that are close in time are often alike, so an interval from these rows alone would look too sure",
+       "again": true,
+       "units": 24,
+       "unit": "group",
+       "quick": true
+      },
+      "linear-grouped-gap": {
+       "sameSplit": true,
+       "folds": 1.9984014443252818e-15,
+       "foldPredictions": 8.298413361864418e-16,
+       "final": 2.220446049250313e-16,
+       "finalPredictions": 2.574939519391468e-16,
+       "warnings": [],
+       "leftOut": 20,
+       "interval": "The held-back rows are one later period. Rows that are close in time are often alike, so an interval from these rows alone would look too sure",
+       "again": true,
+       "units": 24,
+       "unit": "group",
+       "quick": true
+      },
+      "baseline-grouped-gap": {
+       "sameSplit": true,
+       "folds": 0,
+       "foldPredictions": 0,
+       "final": 0,
+       "finalPredictions": 0,
+       "warnings": [],
+       "leftOut": 20,
+       "interval": "The held-back rows are one later period. Rows that are close in time are often alike, so an interval from these rows alone would look too sure",
+       "again": true,
+       "units": 24,
+       "unit": "group",
+       "quick": true
+      },
+      "ridge-grouped": {
+       "sameSplit": true,
+       "folds": 1.642454370551165e-16,
+       "foldPredictions": 3.384188108454292e-16,
+       "final": 4.440892098500626e-16,
+       "finalPredictions": 5.447322430205732e-16,
+       "warnings": [],
+       "leftOut": 0,
+       "interval": 1.3322676295501878e-15,
+       "again": true,
+       "units": 24,
+       "unit": "group",
+       "quick": true
+      },
+      "linear-grouped": {
+       "sameSplit": true,
+       "folds": 4.440892098500626e-16,
+       "foldPredictions": 7.417347914823136e-16,
+       "final": 1.5297790411872289e-16,
+       "finalPredictions": 3.1607801810758384e-16,
+       "warnings": [],
+       "leftOut": 0,
+       "interval": 9.350588946347285e-16,
+       "again": true,
+       "units": 24,
+       "unit": "group",
+       "quick": true
+      },
+      "baseline-grouped": {
+       "sameSplit": true,
+       "folds": 0,
+       "foldPredictions": 0,
+       "final": 0,
+       "finalPredictions": 0,
+       "warnings": [],
+       "leftOut": 0,
+       "interval": 4.6254283684260017e-14,
+       "again": true,
+       "units": 24,
+       "unit": "group",
+       "quick": true
+      },
+      "ridge-few": {
+       "sameSplit": true,
+       "folds": 4.510750709613446e-16,
+       "foldPredictions": 8.250999102847253e-16,
+       "final": 6.661338147750939e-16,
+       "finalPredictions": 3.220721992266261e-16,
+       "warnings": [],
+       "leftOut": 0,
+       "interval": "The held-back rows come from 12 groups. An interval needs at least 20",
+       "again": true,
+       "units": 12,
+       "unit": "group",
+       "quick": true
+      },
+      "linear-few": {
+       "sameSplit": true,
+       "folds": 3.3306690738754696e-16,
+       "foldPredictions": 5.569529740528983e-16,
+       "final": 8.881784197001252e-16,
+       "finalPredictions": 3.227076657989667e-16,
+       "warnings": [],
+       "leftOut": 0,
+       "interval": "The held-back rows come from 12 groups. An interval needs at least 20",
+       "again": true,
+       "units": 12,
+       "unit": "group",
+       "quick": true
+      },
+      "baseline-few": {
+       "sameSplit": true,
+       "folds": 0,
+       "foldPredictions": 0,
+       "final": 0,
+       "finalPredictions": 0,
+       "warnings": [],
+       "leftOut": 0,
+       "interval": "The held-back rows come from 12 groups. An interval needs at least 20",
+       "again": true,
+       "units": 12,
+       "unit": "group",
+       "quick": true
+      },
+      "ridge-target-log": {
+       "sameSplit": true,
+       "folds": 4.3950180627473785e-16,
+       "foldPredictions": 9.713894819876714e-16,
+       "final": 8.881784197001252e-16,
+       "finalPredictions": 1.0644602170442477e-15,
+       "warnings": [
+        "target-transform"
+       ],
+       "leftOut": 0,
+       "interval": 8.141594654278103e-16,
+       "again": true,
+       "units": 24,
+       "unit": "group",
+       "quick": true
+      },
+      "linear-later-target-log": {
+       "sameSplit": true,
+       "folds": 6.41440327729606e-16,
+       "foldPredictions": 9.856002477763291e-16,
+       "final": 1.9984014443252818e-15,
+       "finalPredictions": 9.766784512525589e-16,
+       "warnings": [
+        "target-transform"
+       ],
+       "leftOut": 20,
+       "interval": "The held-back rows are one later period. Rows that are close in time are often alike, so an interval from these rows alone would look too sure",
+       "again": true,
+       "units": 24,
+       "unit": "group",
+       "quick": true
+      },
+      "baseline-target-log": {
+       "sameSplit": true,
+       "folds": 2.220446049250313e-16,
+       "foldPredictions": 0,
+       "final": 0,
+       "finalPredictions": 0,
+       "warnings": [
+        "target-transform"
+       ],
+       "leftOut": 0,
+       "interval": 1.5765166949677223e-14,
+       "again": true,
+       "units": 57,
+       "unit": "row",
+       "quick": true
+      },
+      "ridge-target-log1p": {
+       "sameSplit": true,
+       "folds": 9.226254861112043e-16,
+       "foldPredictions": 1.075245599273757e-15,
+       "final": 3.3306690738754696e-16,
+       "finalPredictions": 1.036990243863567e-15,
+       "warnings": [
+        "target-transform"
+       ],
+       "leftOut": 0,
+       "interval": 1.7763568394002505e-15,
+       "again": true,
+       "units": 24,
+       "unit": "group",
+       "quick": true
+      },
+      "linear-later-target-log1p": {
+       "sameSplit": true,
+       "folds": 8.558607529158343e-16,
+       "foldPredictions": 1.0911643207339765e-15,
+       "final": 3.1086244689504383e-15,
+       "finalPredictions": 1.0302346442330173e-15,
+       "warnings": [
+        "target-transform"
+       ],
+       "leftOut": 20,
+       "interval": "The held-back rows are one later period. Rows that are close in time are often alike, so an interval from these rows alone would look too sure",
+       "again": true,
+       "units": 24,
+       "unit": "group",
+       "quick": true
+      },
+      "baseline-target-log1p": {
+       "sameSplit": true,
+       "folds": 0,
+       "foldPredictions": 0,
+       "final": 0,
+       "finalPredictions": 0,
+       "warnings": [
+        "target-transform"
+       ],
+       "leftOut": 0,
+       "interval": 2.220446049250313e-15,
+       "again": true,
+       "units": 57,
+       "unit": "row",
+       "quick": true
+      },
+      "ridge-repeats": {
+       "sameSplit": true,
+       "folds": 3.0033794630581466e-16,
+       "foldPredictions": 4.426703979454293e-16,
+       "final": 1.1646890423407678e-16,
+       "finalPredictions": 4.240253258402624e-16,
+       "warnings": [],
+       "leftOut": 0,
+       "interval": 5.852274768460111e-16,
+       "again": true,
+       "units": 56,
+       "unit": "set of repeated rows",
+       "quick": true
+      }
+     },
+     "workers": 1
+    },
+    "later": [
+     {
+      "name": "ridge-grouped-gap",
+      "leftRun": true,
+      "leftFinal": true,
+      "leftSeen": false,
+      "heldRun": true,
+      "heldFinal": false,
+      "heldBefore": false,
+      "heldAfter": true
+     },
+     {
+      "name": "linear-later-target-log",
+      "leftRun": true,
+      "leftFinal": true,
+      "leftSeen": false,
+      "heldRun": true,
+      "heldFinal": false,
+      "heldBefore": false,
+      "heldAfter": true
+     }
+    ],
+    "boundaries": {
+     "out": {
+      "target-log fold -1000": "The model predicted a value so close to 0 that it cannot be told apart from it. With this target transform every value has to be above 0",
+      "target-log fold -40": 4.248354255291619e-18,
+      "target-log fold -5": 0.006737946999085473,
+      "target-log fold 0": 1,
+      "target-log fold 1000": "The model predicted something that is not a number",
+      "target-log final -1000": "The model predicted a value so close to 0 that it cannot be told apart from it. With this target transform every value has to be above 0",
+      "target-log final -40": 4.248354255291589e-18,
+      "target-log final -5": 0.006737946999085467,
+      "target-log final 0": 1,
+      "target-log final 1000": "The model predicted something that is not a number",
+      "target-log1p fold -1000": "The model predicted a value so close to -1 that it cannot be told apart from it. With this target transform every value has to be above -1",
+      "target-log1p fold -40": "The model predicted a value so close to -1 that it cannot be told apart from it. With this target transform every value has to be above -1",
+      "target-log1p fold -5": -0.9932620530009145,
+      "target-log1p fold 0": 1.1102230246251565e-16,
+      "target-log1p fold 1000": "The model predicted something that is not a number",
+      "target-log1p final -1000": "The model predicted a value so close to -1 that it cannot be told apart from it. With this target transform every value has to be above -1",
+      "target-log1p final -40": "The model predicted a value so close to -1 that it cannot be told apart from it. With this target transform every value has to be above -1",
+      "target-log1p final -5": -0.9932620530009145,
+      "target-log1p final 0": 0,
+      "target-log1p final 1000": "The model predicted something that is not a number",
+      "none fold -1000": -999.9999999999999,
+      "none fold -40": -39.99999999999999,
+      "none fold -5": -4.999999999999999,
+      "none fold 0": 1.1102230246251565e-16,
+      "none fold 1000": 999.9999999999999,
+      "none final -1000": -1000,
+      "none final -40": -40,
+      "none final -5": -5,
+      "none final 0": 0,
+      "none final 1000": 1000
+     },
+     "learned": 32,
+     "workers": 1
+    },
     "large": {
      "out": [
       {
@@ -1118,7 +2080,7 @@
        "columns": 28,
        "grewMB": 48,
        "allowedMB": 88,
-       "longestSeconds": 0.22,
+       "longestSeconds": 0.26,
        "allowedSeconds": 1.39
       },
       {
@@ -1127,7 +2089,7 @@
        "columns": 82,
        "grewMB": 31,
        "allowedMB": 121,
-       "longestSeconds": 0.32,
+       "longestSeconds": 0.33,
        "allowedSeconds": 4.53
       },
       {
@@ -1136,7 +2098,7 @@
        "columns": 416,
        "grewMB": 0,
        "allowedMB": 125,
-       "longestSeconds": 0.26,
+       "longestSeconds": 0.25,
        "allowedSeconds": 18.81
       },
       {
@@ -1145,7 +2107,7 @@
        "columns": 416,
        "grewMB": 0,
        "allowedMB": 125,
-       "longestSeconds": 1.1,
+       "longestSeconds": 0.97,
        "allowedSeconds": 18.81
       },
       {
@@ -1154,7 +2116,7 @@
        "columns": 884,
        "grewMB": 0,
        "allowedMB": 156,
-       "longestSeconds": 0.49,
+       "longestSeconds": 0.41,
        "allowedSeconds": 38.8
       }
      ],
@@ -1219,6 +2181,34 @@
       "trials": 1
      },
      "tinyConstant": {
+      "status": "completed",
+      "code": null,
+      "message": null,
+      "state": "selected",
+      "trials": 1
+     },
+     "logOfZero": {
+      "status": "failed",
+      "code": "FIT_FAILED",
+      "message": "The target transform needs values above 0, and a training row has one that is not",
+      "state": null,
+      "trials": null
+     },
+     "log1pOfMinusOne": {
+      "status": "failed",
+      "code": "FIT_FAILED",
+      "message": "The target transform needs values above -1, and a training row has one that is not",
+      "state": null,
+      "trials": null
+     },
+     "log1pOfZero": {
+      "status": "completed",
+      "code": null,
+      "message": null,
+      "state": "selected",
+      "trials": 1
+     },
+     "logOfHeldBack": {
       "status": "completed",
       "code": null,
       "message": null,

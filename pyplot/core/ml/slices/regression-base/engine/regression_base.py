@@ -24,6 +24,10 @@ LARGEST = 1e100
 CLOSEST = 1e-140
 
 
+# What the model learns from in place of the target, how to get back, and the amount that every training value has to be above.
+TARGETS = {'target-log': (np.log, np.exp, 0), 'target-log1p': (np.log1p, np.expm1, -1)}
+
+
 class TooLarge(Exception):
     """The table grew past the limit of the model."""
 
@@ -101,6 +105,7 @@ class Run:
         predictor. Blanks are NaN, and categories are codes from 1, counted over the training rows.
         """
         self.lanes, self.columns, self.model, self.most = setup['lanes'], setup['columns'], setup['model'], setup['encodedCells']
+        self.forward, self.back, self.above = TARGETS[setup['target']] if setup['target'] else (None, None, None)
         self.x = np.frombuffer(table.to_bytes(), dtype=float).reshape(-1, setup['predictors'])
         self.y = np.frombuffer(target.to_bytes(), dtype=float)
         self.place = {int(row): index for index, row in enumerate(np.frombuffer(rows.to_bytes(), dtype=np.uint32))}
@@ -139,19 +144,22 @@ class Run:
         numbers = self.x[rows][:, self.columns['numeric']]
         if np.abs(self.y[rows]).max() > LARGEST or self.model['method'] != 'baseline' and numbers.size and np.nanmax(np.abs(numbers)) > LARGEST:
             raise NotTrained('A chosen column holds numbers above 1e100. Such numbers cannot be used for training')
+        if self.forward and self.y[rows].min() <= self.above:
+            raise NotTrained(f'The target transform needs values above {self.above}, and a training row has one that is not')
         if self.model['method'] != 'baseline':
             self.prepare(rows)
 
     def fit(self, rows):
+        target = self.forward(self.y[rows]) if self.forward else self.y[rows]
         model, notes, steps = make_model(self.model['method'], self.model['settings']), {'same': 0, 'wide': False}, None
         with warnings.catch_warnings():
             warnings.simplefilter('ignore')
             if self.model['method'] == 'baseline':
                 # The baseline looks at no column, so nothing is prepared for it.
-                model.fit(np.zeros((len(rows), 1)), self.y[rows])
+                model.fit(np.zeros((len(rows), 1)), target)
             else:
                 steps, table, notes = self.prepare(rows)
-                model.fit(table, self.y[rows])
+                model.fit(table, target)
         return steps, model, notes
 
     def guess(self, fitted, x):
@@ -159,8 +167,13 @@ class Run:
         with warnings.catch_warnings():
             warnings.simplefilter('ignore')
             found = model.predict(np.zeros((len(x), 1)) if steps is None else steps.transform(x))
+            # Scores and predictions are always in the unit of the worksheet.
+            found = self.back(found) if self.back else found
         if not np.isfinite(found).all():
             raise NotTrained('The model predicted something that is not a number')
+        if self.back and (found <= self.above).any():
+            # Turned back, a very low logarithm is rounded to the limit itself. That is not a prediction: the target can come close to it, but never reach it.
+            raise NotTrained(f'The model predicted a value so close to {self.above} that it cannot be told apart from it. With this target transform every value has to be above {self.above}')
         return found
 
     def unseen(self, fitted, rows):

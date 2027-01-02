@@ -66,8 +66,9 @@ export function featureName([place,code],predictors,levels){
 }
 const plural=(count,one,many=one+'s')=>`${count} ${count===1?one:many}`;
 /** What people should know about the run, from the notes of every fit. Counts only: no value and no name. */
-export function warningsFrom(folds,final){
+export function warningsFrom(folds,final,changed=false){
  const all=[...folds,final],list=[],most=key=>Math.max(...all.map(item=>item[key])),where=key=>{const hit=folds.filter(item=>item[key]).length;return hit?`in ${hit} of ${plural(folds.length,'fold')}`:'in the final training';};
+ if(changed)list.push({code:'target-transform',message:'The model learned the logarithm of the target. Its predictions are typical values, which are usually lower than the average of the same rows. Nothing corrects for that'});
  const unseen=folds.reduce((sum,item)=>sum+item.unseen,0);
  if(unseen)list.push({code:'unseen-category',message:`${plural(unseen,'checked row')} had a category that no training row of that fold had. The model treats it as unknown, or as a rare value if rare values are counted together`});
  if(most('same'))list.push({code:'constant-column',message:`Up to ${plural(most('same'),'number column')} had the same value in every training row, ${where('same')}. Such a column has no effect there`});
@@ -75,7 +76,7 @@ export function warningsFrom(folds,final){
  return list;
 }
 function openRun({request,runtime:{python},modelId}){
- const {config,projection,split}=request,{predictors}=config.roles,byId=new Map(projection.columns.map(item=>[item.columnId,item])),target=byId.get(config.roles.target).values,{train,test}=split.holdout,{model}=config.pipeline;
+ const {config,projection,split}=request,{predictors}=config.roles,byId=new Map(projection.columns.map(item=>[item.columnId,item])),target=byId.get(config.roles.target).values,{train,test}=split.holdout,{model,targetTransform}=config.pipeline;
  const measure=manifest.measures.find(item=>item.id===config.measure),folds=[],found=[],notes=[];let run=null,trial=null,saved=null,final=null,finished=false;
  const known=trainingLevels(request),part=rows=>[bytes(predictorTable(request,rows,known)),bytes(Float64Array.from(rows,row=>target[row]))];
  const base=(state,rest)=>({kind:'ml-result',schemaVersion:1,resultId:request.runId,revision:1,runId:request.runId,state,finishedAt:new Date().toISOString(),source:config.source,task:config.task,...request.hashes,runtime:RUNTIME,
@@ -88,7 +89,7 @@ function openRun({request,runtime:{python},modelId}){
   }
   const lane=as=>predictors.flatMap((item,index)=>item.as===as?[index]:[]),steps=name=>config.pipeline[name].map(({method,settings})=>({method,settings}));
   const setup=python.toPy({predictors:predictors.length,columns:{numeric:lane('numeric'),category:lane('category')},lanes:{numeric:steps('numeric'),category:steps('category')},
-   model:{method:model.method,settings:model.settings},encodedCells:manifest.methods.find(item=>item.id===model.method).limits.encodedCells}),code=python.pyimport('regression_base');
+   model:{method:model.method,settings:model.settings},target:targetTransform?.method??null,encodedCells:manifest.methods.find(item=>item.id===model.method).limits.encodedCells}),code=python.pyimport('regression_base');
   try{run=code.Run(setup,...part(train),bytes(train));}finally{setup.destroy?.();code.destroy?.();}
   call(run,'check',bytes(train));
  }
@@ -109,7 +110,7 @@ function openRun({request,runtime:{python},modelId}){
   checkpoint(){if(trial&&!saved)saved=base('partial',{});return saved;},
   finish(){
    const levels=new Map([...known].map(([columnId,item])=>[columnId,item.levels])),rows=found.sort((a,b)=>a[0]-b[0]);
-   return base('selected',{selected:trial.id,modelId,features:final.names.slice(0,LIMITS.encodedFeatures).map(item=>featureName(item,predictors,levels)),featuresTotal:final.names.length,warnings:warningsFrom(notes,final.notes),
+   return base('selected',{selected:trial.id,modelId,features:final.names.slice(0,LIMITS.encodedFeatures).map(item=>featureName(item,predictors,levels)),featuresTotal:final.names.length,warnings:warningsFrom(notes,final.notes,targetTransform!==null),
     predictions:[{from:'folds',total:rows.length,rows:rows.map(item=>item[0]),actual:rows.map(([row])=>target[row]),predicted:rows.map(item=>item[1])}]});
   },
   close(){run?.destroy?.();run=null;},

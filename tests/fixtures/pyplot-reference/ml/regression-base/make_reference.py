@@ -98,22 +98,27 @@ def exact_scores(actual, guess):
     return {'rmse': float(root), 'mae': float(sum(abs(e) for e in error) / len(error)), 'r2': float(1 - squares / sum((a - middle) ** 2 for a in actual))}
 
 
-answers, scaled = {}, {}
-for case in given['cases'] + given['scaled']:
-    sheet, split = given['sheets'][case['sheet']], given['splits'][case['sheet']]
-    target = np.array([row[-1] for row in sheet['rows']], dtype=float) * case.get('scale', 1)
-    score, place = (exact_scores, scaled) if 'scale' in case else (scores, answers)
-    found, folds = np.full(len(target), np.nan), []
-    for fold in split['folds']:
-        rows, check = np.array(fold['train']), np.array(fold['check'])
-        found[check] = train_model(case, rows, sheet, target)[0](check)
-        folds.append(score(target[check], found[check])[case['measure']])
-    model, names = train_model(case, np.array(split['train']), sheet, target)
-    test = np.array(split['test'])
-    guess = model(test)
-    place[case['name']] = {'folds': folds, 'mean': float(np.mean(folds)), 'foldPredictions': found[split['train']].tolist(), 'features': names, 'finalTest': {**score(target[test], guess), 'predicted': guess.tolist()}}
-    print(case['name'], [float(f'{v:.4g}') for v in folds], round(place[case['name']]['finalTest']['r2'], 4), len(names))
+def main():
+    answers, scaled = {}, {}
+    for case in given['cases'] + given['scaled']:
+        sheet, split = given['sheets'][case['sheet']], given['splits'][case['sheet']]
+        target = np.array([row[-1] for row in sheet['rows']], dtype=float) * case.get('scale', 1)
+        score, place = (exact_scores, scaled) if 'scale' in case else (scores, answers)
+        found, folds = np.full(len(target), np.nan), []
+        for fold in split['folds']:
+            rows, check = np.array(fold['train']), np.array(fold['check'])
+            found[check] = train_model(case, rows, sheet, target)[0](check)
+            folds.append(score(target[check], found[check])[case['measure']])
+        model, names = train_model(case, np.array(split['train']), sheet, target)
+        test = np.array(split['test'])
+        guess = model(test)
+        place[case['name']] = {'folds': folds, 'mean': float(np.mean(folds)), 'foldPredictions': found[split['train']].tolist(), 'features': names, 'finalTest': {**score(target[test], guess), 'predicted': guess.tolist()}}
+        print(case['name'], [float(f'{v:.4g}') for v in folds], round(place[case['name']]['finalTest']['r2'], 4), len(names))
 
-text = json.dumps({'note': 'Real output of make_reference.py, from plain numpy.', 'versions': {'python': platform.python_version(), 'numpy': np.__version__}, 'tolerance': 1e-9, 'answers': answers, 'scaled': scaled}, indent=1, ensure_ascii=False)
-text = re.sub(r'\[\s+([^\[\]{}]*?)\s+\]', lambda m: '[' + re.sub(r'\s*\n\s*', ' ', m[1]) + ']', text)
-(HERE / 'reference.json').write_text(text + '\n', encoding='utf-8')
+    text = json.dumps({'note': 'Real output of make_reference.py, from plain numpy.', 'versions': {'python': platform.python_version(), 'numpy': np.__version__}, 'tolerance': 1e-9, 'answers': answers, 'scaled': scaled}, indent=1, ensure_ascii=False)
+    text = re.sub(r'\[\s+([^\[\]{}]*?)\s+\]', lambda m: '[' + re.sub(r'\s*\n\s*', ' ', m[1]) + ']', text)
+    (HERE / 'reference.json').write_text(text + '\n', encoding='utf-8')
+
+
+if __name__ == '__main__':
+    main()
