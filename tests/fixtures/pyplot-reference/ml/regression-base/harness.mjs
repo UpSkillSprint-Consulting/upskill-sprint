@@ -3,15 +3,17 @@ import {DatasetWorkerClient} from '/pyplot/core/worker-client.mjs';
 import {WorkspaceSession} from '/pyplot/core/session.mjs';
 import {readMLCapabilities} from '/pyplot/core/ml/contracts/capabilities.mjs';
 import {emptyLedger,openFinalTest} from '/pyplot/core/ml/contracts/ledger.mjs';
+import {finishResult} from '/pyplot/core/ml/contracts/result.mjs';
 import {splitFingerprint} from '/pyplot/core/ml/contracts/split-plan.mjs';
 import {RUNTIME} from '/pyplot/core/ml/runtime/asset-list.mjs';
 import {BUDGETS} from '/pyplot/core/ml/runtime/budgets.mjs';
 import {MLJobLane} from '/pyplot/core/ml/runtime/job-lane.mjs';
 import {regressionCost,regressionManifest} from '/pyplot/core/ml/slices/regression-base/engine/methods.mjs';
+import {finalTestUncertainty} from '/pyplot/core/ml/slices/regression-base/engine/uncertainty.mjs';
 import {enter,prepare,scaled,step} from './sheets.mjs';
 import {numbersIn} from './watch.mjs';
 
-const get=async name=>(await fetch('/tests/fixtures/pyplot-reference/ml/regression-base/'+name)).json(),given=await get('cases.json'),{answers,scaled:scaledAnswers}=await get('reference.json');
+const get=async name=>(await fetch('/tests/fixtures/pyplot-reference/ml/regression-base/'+name)).json(),given=await get('cases.json'),{answers,scaled:scaledAnswers}=await get('reference.json'),evaluation=await get('evaluation.json'),{answers:evaluated}=await get('evaluation-reference.json');
 const manifest=readMLCapabilities(regressionManifest(RUNTIME)),limits={seconds:300,resultBytes:4e6},MEASURES=['rmse','mae','r2'],now=()=>performance.now();
 let lane=null,workers=0,times=[];
 async function open(query=''){
@@ -24,9 +26,12 @@ const difference=(expected,actual)=>{if(expected.length!==actual.length)throw Er
 const byName=(text,ids)=>Object.entries(ids).reduce((found,[name,id])=>found===id?name:found.startsWith(id+': ')||found.startsWith(id+' = ')?name+found.slice(id.length):found,text);
 let runs=0;
 async function train(session,input,more={}){const job=session.runML({runId:'run-'+ ++runs,...input,limits,...more}),outcome=await job.done;return {job,outcome};}
-async function finalTest(session,input,{job,outcome:{result}}){
- const ledger=openFinalTest(emptyLedger(),{at:new Date().toISOString(),source:input.config.source,config:job.context.hashes.config,split:splitFingerprint(input.split),testRows:job.context.testRows,modelId:result.modelId,confirmed:'unused'});
+async function finalTest(session,input,done){
+ const {job,outcome:{result}}=done,ledger=done.ledger=ledgerOf(input,done);
  return session.finalTestML({runId:'final-'+runs,result,context:job.context,ledger,limits}).done;
+}
+function ledgerOf(input,{job,outcome:{result}}){
+ return openFinalTest(emptyLedger(),{at:new Date().toISOString(),source:input.config.source,config:job.context.hashes.config,split:splitFingerprint(input.split),testRows:job.context.testRows,modelId:result.modelId,confirmed:'unused'});
 }
 const short=({status,code,message,result})=>({status,code,message,state:result?.state??null,trials:result?.trials.length??null});
 const caseOf=name=>given.cases.find(item=>item.name===name);
@@ -124,6 +129,39 @@ const scenarios={
   }
   session.dispose();return out;
  },
+ /** Every kind of split, both target transforms and the intervals of the final test, against plain numpy. */
+ async evaluation(){
+  const {session,ask}=await open(),entered={},found={},list=values=>[...values];
+  for(const item of evaluation.cases){
+   // Repeats need their columns as identifiers, so that question is asked about a worksheet of its own.
+   const own=entered[item.rules?'repeats':'usual']??=await enter(ask,evaluation.sheet),input=await prepare(ask,item,own),plan=evaluation.plans[item.plan],same=JSON.stringify([list(input.split.holdout.train),list(input.split.holdout.test),input.split.folds.map(fold=>[list(fold.train),list(fold.check)])])===JSON.stringify([plan.train,plan.test,plan.folds.map(fold=>[fold.train,fold.check])]);
+   const done=await train(session,input);if(done.outcome.status!=='completed'){found[item.name]=short(done.outcome);continue;}
+   const {result}=done.outcome,known=evaluated[item.name],tested=await finalTest(session,input,done);if(tested.status!=='tested'){found[item.name]=short(tested);continue;}
+   const scores=Object.fromEntries(tested.event.scores.map(score=>[score.measure,score.score.value])),finished=finishResult(result,{ledger:done.ledger,event:tested.event,context:done.job.context,finishedAt:new Date(Date.now()+1000).toISOString()}).result;
+   const begin=now(),sure=finalTestUncertainty({config:input.config,projection:input.projection,result:finished}),again=finalTestUncertainty({config:input.config,projection:input.projection,result:finished}),ends=MEASURES.flatMap(key=>{const {low,high}=sure.intervals.find(one=>one.measure===key);return [low,high];});
+   found[item.name]={sameSplit:same,folds:difference(known.folds,result.trials[0].folds.map(fold=>fold.value)),foldPredictions:difference(known.foldPredictions,result.predictions[0].predicted),final:difference(MEASURES.map(key=>known.finalTest[key]),MEASURES.map(key=>scores[key])),finalPredictions:difference(known.finalTest.predicted,tested.event.predictions.predicted),
+    warnings:result.warnings.map(warning=>warning.code),leftOut:result.rows.leftOut,interval:typeof known.intervals==='string'?(ends.every(value=>value===null)?sure.intervals[0].reason:'an interval'):difference(MEASURES.flatMap(key=>known.intervals[key]),ends),again:JSON.stringify(sure)===JSON.stringify(again),units:sure.units,unit:sure.unit,quick:now()-begin<2000};
+  }
+  const value={cases:found,workers};session.dispose();return value;
+ },
+ /** A split in time order with a gap: what the model never saw cannot change it, and rows that the split leaves out never reach Python at all. */
+ async later(){
+  const channel=new BroadcastChannel('regression-base-watch'),notes=[];channel.onmessage=({data})=>notes.push(data);
+  const {session,ask}=await open('?watch'),out=[],plan=evaluation.plans['grouped-gap'],held=new Set(plan.test),kept=new Set([...plan.train,...plan.test]),secret=new Set();
+  // Dates and heats stay, so the split is the same. Amounts end in .0625, which no other cell does. Targets below 0 have no logarithm.
+  const other=pick=>({...evaluation.sheet,rows:evaluation.sheet.rows.map((row,index)=>{if(!pick(index))return row;const next=[row[0],row[1],-(1e6+index)-.0625,-(2e6+index)-.0625,index%2?'Only here':null,-(3e6+index)-.0625];for(const cell of [next[2],next[3],next[5]])secret.add(cell);return next;})});
+  for(const name of ['ridge-grouped-gap','linear-later-target-log']){
+   const item=evaluation.cases.find(one=>one.name===name),seen=[];
+   for(const sheet of [evaluation.sheet,other(index=>!kept.has(index)),other(index=>held.has(index))]){
+    notes.length=0;const entered=await enter(ask,sheet),input=await prepare(ask,item,entered),done=await train(session,input);if(done.outcome.status!=='completed')return short(done.outcome);
+    await new Promise(resolve=>setTimeout(resolve,100));const before=notes.splice(0).some(([,args])=>numbersIn(args).some(value=>secret.has(value))),tested=await finalTest(session,input,done);await new Promise(resolve=>setTimeout(resolve,100));
+    const after=notes.splice(0).some(([,args])=>numbersIn(args).some(value=>secret.has(value)));
+    seen.push({run:Object.entries(entered.ids).reduce((text,[label,id])=>text.replaceAll(id,'<'+label+'>'),plain(done.outcome.result)),final:JSON.stringify([tested.event.scores,tested.event.predictions]),before,after});
+   }
+   const [usual,left,test]=seen;out.push({name,leftRun:left.run===usual.run,leftFinal:left.final===usual.final,leftSeen:left.before||left.after,heldRun:test.run===usual.run,heldFinal:test.final===usual.final,heldBefore:test.before,heldAfter:test.after});
+  }
+  channel.close();session.dispose();return out;
+ },
  /** The largest tables that are allowed: the real memory and time must stay below the estimate that lets a job start. */
  async large(){
   const {session,ask}=await open(),out=[];
@@ -150,6 +188,8 @@ const scenarios={
   await ask1('tinyInOneFold',edit((row,index)=>{if(!check.has(index))row[1]*=1e-170;return row;}),item);
   // Nothing is scaled here, or the column is constant, so there is nothing to refuse.
   await ask1('tinyBaseline',tiny(1e-170),caseOf('baseline-mean'));await ask1('tinyUnscaled',tiny(1e-170),{...item,numeric:[item.numeric[0]]});await ask1('tinyConstant',edit(row=>{row[6]=7e-170;return row;}),item);
+  const change=(at,value,method)=>[edit((row,index)=>{if(index===at)row[9]=value;return row;}),{...item,target:step('learn',method)}],[first]=given.splits.steel.train;
+  await ask1('logOfZero',...change(first,0,'target-log'));await ask1('log1pOfMinusOne',...change(first,-1,'target-log1p'));await ask1('log1pOfZero',...change(first,0,'target-log1p'));await ask1('logOfHeldBack',...change(given.splits.steel.test[0],-5,'target-log'));
   await ask1('tooManyColumns',wide(4000,0,3,90),wideCase(0,3,'ridge',{alpha:1}));
   await ask1('next',sheet,item);
   const entered=await enter(ask,edit((row,index)=>{if(given.splits.steel.test.includes(index))row[9]=500;return row;})),input=await prepare(ask,item,entered),tested=await finalTest(session,input,await train(session,input));out.finalScores=tested.event.scores.map(({measure,score})=>[measure,score.value===null?score.reason:typeof score.value]);

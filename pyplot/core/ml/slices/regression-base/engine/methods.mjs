@@ -4,7 +4,7 @@ import {mostColumns} from '../../../runtime/budgets.mjs';
 import {LIMITS} from '../../../contracts/limits.mjs';
 
 /** Pinned like every other file that the worker loads. */
-export const SOURCE=Object.freeze({file:'regression_base.py',sha256:'728da6dca623f2d2efc86e39366053d2abccd9e085a81164e47ffe5890562fcc'});
+export const SOURCE=Object.freeze({file:'regression_base.py',sha256:'89989d636874e9fa70326377d99831c947edbb5c861ae70160abfd9215ae91dc'});
 export const EVIDENCE='tests/fixtures/pyplot-reference/ml/regression-base/evidence.json';
 const choice=(initial,...others)=>({type:'choice',options:[initial,...others],initial});
 const method=(id,lane,settings={},rest={})=>({id,version:1,lane,tasks:['regression'],settings,blanks:'refuses',encodes:false,sparse:{accepts:false,gives:'same',denseSetting:null},
@@ -19,11 +19,14 @@ export const METHODS=Object.freeze([
  /** Always predicts the same number. A model that is not clearly better than this has learned nothing useful. It looks at no column, so blanks do not matter to it. */
  method('baseline','model',{strategy:choice('mean','median')},{blanks:'keeps'}),
  method('linear','model',{},{explain:'linear'}),
- method('ridge','model',{alpha:{type:'number',min:.0001,max:1e6,whole:false,initial:1,tunable:false}},{explain:'linear'})
+ method('ridge','model',{alpha:{type:'number',min:.0001,max:1e6,whole:false,initial:1,tunable:false}},{explain:'linear'}),
+ /** The model learns the natural logarithm of the target, or of 1 + the target. Predictions and scores are turned back into the unit of the worksheet. */
+ method('target-log','target',{},{blanks:'keeps'}),
+ method('target-log1p','target',{},{blanks:'keeps'})
 ]);
 export const MEASURES=Object.freeze([['rmse','lower'],['mae','lower'],['r2','higher']].map(([id,better])=>({id,task:'regression',better,probabilities:false,weights:false})));
-/** The splits that are proved so far. Part 2 of ML08 adds the others. */
-export const SPLITS=Object.freeze(['grouped']);
+/** Every split for an amount. The last one, equal class shares, is only for classes. */
+export const SPLITS=Object.freeze(['grouped','grouped-ordered','ordered','random']);
 export const regressionManifest=runtime=>({kind:'ml-capabilities',schemaVersion:1,runtime,splits:[...SPLITS],methods:METHODS.map(item=>({...item,evidence:EVIDENCE})),measures:MEASURES.map(item=>({...item}))});
 
 const MB=1024*1024;

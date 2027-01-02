@@ -13,11 +13,11 @@ import {openChromium,openWebKit,run} from './pyplot-ml-experiments/runtime/brows
 import {headerRules,headersFor} from './pyplot-ml-runtime-browser.mjs';
 
 const ROOT=new URL('../',import.meta.url),RUNTIME='/pyplot/core/ml/runtime/',FIXTURE='tests/fixtures/pyplot-reference/ml/regression-base/',TYPES={html:'text/html',js:'text/javascript',mjs:'text/javascript',json:'application/json',py:'text/x-python',wasm:'application/wasm',zip:'application/zip'};
-const reference=JSON.parse(await readFile(new URL(FIXTURE+'reference.json',ROOT),'utf8'));
+const reference=JSON.parse(await readFile(new URL(FIXTURE+'reference.json',ROOT),'utf8')),evaluation=JSON.parse(await readFile(new URL(FIXTURE+'evaluation-reference.json',ROOT),'utf8'));
 /** One hash over every file that decides the results: the engine, its cases, and the contracts and the worker that it stands on. */
 export async function codeHash(){
  const list=async folder=>(await readdir(new URL(folder,ROOT))).filter(name=>/\.(?:mjs|py|json)$/.test(name)).map(name=>folder+name),hash=createHash('sha256');
- const names=[...await list('pyplot/core/ml/slices/regression-base/engine/'),...await list('pyplot/core/ml/contracts/'),...await list(RUNTIME.slice(1)),...(await list(FIXTURE)).filter(name=>!name.endsWith('/evidence.json')),'pyplot/core/session.mjs','scripts/pyplot-ml-regression-engine-browser.mjs'].sort();
+ const names=[...await list('pyplot/core/ml/slices/regression-base/engine/'),...await list('pyplot/core/ml/contracts/'),...await list(RUNTIME.slice(1)),...(await list(FIXTURE)).filter(name=>!name.endsWith('/evidence.json')),'pyplot/core/session.mjs','pyplot/core/quantile-random.mjs','pyplot/core/ml/splits/split-planner.mjs','scripts/pyplot-ml-regression-engine-browser.mjs'].sort();
  for(const name of names)hash.update(name+'\n').update(await readFile(new URL(name,ROOT)));
  return hash.digest('hex');
 }
@@ -48,13 +48,24 @@ export const CHECKS={
  },
  stepNames(value){assert.equal(value.length,4);for(const {ids,...item} of value)assert.deepEqual(item,{status:'tested',same:true,kept:true},ids.join());},
  names(value){assert.deepEqual(value,[{minRows:1,total:10,unique:true,cut:2,blank:2,rare:0,sameNames:true,imitated:true},{minRows:10,total:9,unique:true,cut:2,blank:1,rare:1,sameNames:true,imitated:true}]);},
+ evaluation({cases,workers}){
+  assert.deepEqual(Object.keys(cases),Object.keys(evaluation.answers));assert.equal(workers,1);
+  for(const [name,value] of Object.entries(cases)){
+   const known=evaluation.answers[name].intervals,plan=evaluation.plans[name.startsWith('linear-later')?'grouped-gap':name.startsWith('baseline-target')?'random':name.includes('target')?'grouped':name.slice(name.indexOf('-')+1)];
+   for(const key of ['folds','foldPredictions','final','finalPredictions'])assert.ok(value[key]<=reference.tolerance,`${name} ${key}: ${JSON.stringify(value)}`);
+   if(known==='time')assert.match(value.interval,/one later period/,name);else if(known==='few')assert.match(value.interval,/^The held-back rows come from \d+ groups.* needs at least 20$/,name);else assert.ok(value.interval<=reference.tolerance,`${name}: ${value.interval}`);
+   assert.deepEqual([value.sameSplit,value.again,value.quick,value.leftOut,value.units,value.warnings],[true,true,true,plan.leftOut,plan.units,name.includes('target')?['target-transform']:[]],name);
+  }
+ },
+ later(value){assert.deepEqual(value,['ridge-grouped-gap','linear-later-target-log'].map(name=>({name,leftRun:true,leftFinal:true,leftSeen:false,heldRun:true,heldFinal:false,heldBefore:false,heldAfter:true})));},
  large({out,workers}){assert.equal(out.length,5);assert.equal(workers,1);for(const item of out)assert.ok(item.grewMB<=item.allowedMB&&item.longestSeconds<=item.allowedSeconds,JSON.stringify(item));assert.ok(out.some(item=>item.columns>800));},
  refusals(value){
   const none={state:null,trials:null},text=JSON.stringify(value);
   assert.deepEqual(value.sameTarget,{status:'failed',code:'UNSUPPORTED',message:'R² cannot be worked out for fold 3, because all its actual values are the same. Choose another measure, or fewer folds',...none});
   for(const name of ['hugeTarget','hugePredictor'])assert.deepEqual(value[name],{status:'failed',code:'FIT_FAILED',message:'A chosen column holds numbers above 1e100. Such numbers cannot be used for training',...none},text);
   for(const name of ['tinyRidge','tinyLinear','tinyInOneFold'])assert.deepEqual(value[name],{status:'failed',code:'FIT_FAILED',message:'The values of a number column are less than 1e-140 apart, which is too close to put them on one scale. Use a smaller unit for that column',...none},name);
-  for(const name of ['tinyBaseline','tinyUnscaled','tinyConstant'])assert.deepEqual([value[name].status,value[name].state],['completed','selected'],name);
+  for(const [name,above] of [['logOfZero',0],['log1pOfMinusOne',-1]])assert.deepEqual(value[name],{status:'failed',code:'FIT_FAILED',message:`The target transform needs values above ${above}, and a training row has one that is not`,...none},name);
+  for(const name of ['tinyBaseline','tinyUnscaled','tinyConstant','log1pOfZero','logOfHeldBack'])assert.deepEqual([value[name].status,value[name].state],['completed','selected'],name);
   assert.deepEqual([value.tooManyColumns.code,value.tooManyColumns.trials],['UNSUPPORTED',null]);assert.match(value.tooManyColumns.message,/^The table has 3200 training rows and \d+ columns after encoding, which is over the limit/);assert.doesNotMatch(text,/1\.2345|e\+?200|e\+?307|Line \d|X52|Traceback|Error/);
   assert.deepEqual([value.next.status,value.next.state],['completed','selected']);assert.deepEqual(value.finalScores,[['rmse','number'],['mae','number'],['r2','All actual values are the same, so R² cannot be worked out']]);
  },

@@ -2,16 +2,19 @@
 
 Trains and scores the first regression models of ML Studio, in the browser. ML Studio is still switched off: nothing on the live page loads this, and the live list of features is empty.
 
-ML08 comes in three parts. **This is Part 1, the engine.** Part 2 adds the other splits, target transforms and the uncertainty of the final test. Part 3 makes the Python files.
+ML08 comes in three parts: the engine, the evaluation (every split, target transforms, and the uncertainty of the final test), and the Python files. **Parts 1 and 2 are here.** Part 3 is still to come.
 
 | File | What it does |
 |---|---|
 | `pyplot/core/ml/slices/regression-base/engine/methods.mjs` | What the methods are, what they can take, and what a job may cost |
 | `engine.mjs` in the same folder | Gives the checked data to Python, and turns the answers into a result |
 | `regression_base.py` in the same folder | Learns, predicts and scores, with scikit-learn |
+| `uncertainty.mjs` in the same folder | How far a final test score could be off, from the saved predictions |
 | `feature.mjs` in the same folder | The entry for the list of features, with the proof for each way of running |
 | `make_cases.mjs`, `cases.json` | Two made-up worksheets, ten questions, and the split that PyPlot planned |
 | `make_reference.py`, `reference.json` | The answers, from plain numpy |
+| `evaluation.json`, `make_evaluation.py`, `evaluation-reference.json` | The same for every split, the target transforms and the intervals |
+| `make_coverage.py`, `coverage.json` | How often the intervals really hold the true score |
 | `harness.mjs`, `base.worker.mjs`, `watch.mjs`, `sheets.mjs` | The test page, the worker for the checks, and the spy between the engine and Python |
 | `evidence.json` | The results in Chromium and WebKit, tied to the code by a hash |
 
@@ -26,6 +29,9 @@ ML08 comes in three parts. **This is Part 1, the engine.** Part 2 adds the other
 | Baseline | Always the mean, or always the median |
 | Linear regression | None |
 | Ridge | The penalty, from 0.0001 to 1,000,000 |
+| Logarithm of the target | `target-log` for targets above 0, `target-log1p` (of 1 + the target) for targets above -1 |
+
+Splits: grouped, in time order, grouped in time order, and random if the person confirms that the rows are independent. Time order can have a gap.
 
 Measures: RMSE, MAE and R². One fixed setting for each run; the search for the best one is ML15. Row weights are not supported.
 
@@ -46,23 +52,61 @@ Measures: RMSE, MAE and R². One fixed setting for each run; the search for the 
 
 Messages with counts, never with names or values: checked rows with a category that no training row had, number columns with only one value, and linear regression with at least as many columns as training rows.
 
+## Target transforms
+
+The model learns the logarithm, and every prediction is turned back before it is scored. So scores and predictions are always in the unit of the worksheet. A prediction is then a typical value, usually lower than the average of such rows. Every such result says so. Nothing corrects for it.
+
+A training target outside the allowed range is refused before training. A held-back one is not looked at: saying anything about it would tell something about the final test.
+
+## How far a final test score could be off
+
+`finalTestUncertainty` gives a 95% interval for RMSE, MAE and R², or the reason why there is none. It needs the finished result and the data of that run, and it refuses anything else. It uses the saved predictions only, so nothing is trained or scored, and the same result always gives the same interval. That is why it is not stored: the result contract has no field for it, and needs none.
+
+**How:** whole groups are drawn again 1,999 times, or single rows after a random split, or sets of repeated rows that were kept together. Each draw is compared with its own variation, on a logarithmic scale (a bootstrap-t).
+
+**How good:** `make_coverage.py` makes 2,000 final tests with a known true score for each line. This is how often the interval held the true RMSE, for 10 to 100 rows or groups:
+
+| Errors | Drawn | 10 | 20 | 30 | 50 | 100 |
+|---|---|---|---|---|---|---|
+| Normal | Rows | 93% | 94% | 95% | 95% | 94% |
+| Normal | Groups of 5 | 93% | 94% | 94% | 94% | 94% |
+| Heavy tails | Rows | 87% | 88% | 91% | 91% | 92% |
+| Heavy tails | Groups of 5 | 89% | 92% | 91% | 91% | 92% |
+| Lopsided | Rows | 70% | 79% | 83% | 89% | 93% |
+| Lopsided | Groups of 5 | 83% | 85% | 88% | 90% | 92% |
+
+The usual percentile intervals do worse in every line, which is why they are not used. MAE and R² come closer to 95% than RMSE in nearly every line. **With very lopsided errors, 95% is too much to promise** unless there are many groups. Every interval comes with a note that says so.
+
+**No interval** is given:
+
+- After a split in time order. The held-back rows are one later period, and rows that are close in time are often alike.
+- With fewer than 20 groups, or if a few large groups count for most of the rows.
+- If the predictions have no error, the errors are all alike, or the score itself could not be worked out.
+
+An interval is about this one trained model on new rows of the same kind. It is not a range for a single prediction, and the spread of the fold scores is not an interval either.
+
 ## The numbers
 
 `make_reference.py` writes out every formula and uses no scikit-learn. `cases.json` has blanks, values below a limit, a constant column, columns of very different size, rare values on both sides of the limit, categories that only the held-back rows have, values called "blank" and `Trial "A"`, and more columns than rows. Everything has to agree within 1e-9. The real differences are in `evidence.json`.
 
 Nine more questions have targets of about 5e-198, 5e-158 and 5e99. Their reference scores are worked out with fractions of whole numbers, which have no smallest or largest number.
 
+`make_evaluation.py` first proves from the worksheet alone that each planned split keeps its rules: groups and repeats stay whole, training ends before the scored period starts, less the gap, and every row that is left out has a reason. Then it works out scores and intervals, also with its own copy of the random numbers.
+
 To make the files again:
 
 ```
 node tests/fixtures/pyplot-reference/ml/regression-base/make_cases.mjs
 python tests/fixtures/pyplot-reference/ml/regression-base/make_reference.py
+python tests/fixtures/pyplot-reference/ml/regression-base/make_evaluation.py
+python tests/fixtures/pyplot-reference/ml/regression-base/make_coverage.py
 node scripts/pyplot-ml-regression-engine-browser.mjs --out tests/fixtures/pyplot-reference/ml/regression-base/evidence.json
 ```
 
 ## Limits
 
-- Only the grouped split is proved so far, and there are no Python files yet. So no method of this package may be switched on.
+- There are no Python files yet, so no method of this package may be switched on.
+- A random split and a split in time order trust the person that no two rows belong together. Only the grouped ones keep groups whole.
 - All categories get a column, and the model has a constant as well. Linear regression then has many equally good solutions and takes the shortest one. Predictions for known categories do not depend on that choice. Its single coefficients do, and are not shown.
 - A column is never left out by itself. A constant column stays in the list of columns and has no effect.
 - **The size check before a run counts the categories of the whole worksheet, held-back rows included.** That estimate belongs to the shared foundation. So a category that only the held-back rows have can make a job that is close to the limit too large to start, and it makes the time and memory estimate a little higher. It tells nobody a value, and it never changes a model, a score or a name. The check of the real table, inside Python, counts training rows only.
