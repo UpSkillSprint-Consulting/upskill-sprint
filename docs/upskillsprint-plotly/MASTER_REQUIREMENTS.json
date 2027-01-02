@@ -916,6 +916,16 @@
       ]
     },
     {
+      "id": "ML08-PYTHON-INTERVAL",
+      "status": "externally-blocked",
+      "impact": "activation-only",
+      "acceptance": "PyPlot shows a 95% interval for each score of the final test, or the reason why there is none. The exported scripts and notebooks have neither. This is an outstanding requirement and not an accepted difference. It has to be solved before ML Studio is switched on.",
+      "accountableOwner": "PyPlot qualification lead and owner",
+      "evidence": [
+        "mlStudioOwnerDecisions"
+      ]
+    },
+    {
       "id": "ML-CLAIM-ENFORCEMENT",
       "status": "externally-blocked",
       "impact": "external-qualification",

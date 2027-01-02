@@ -164,6 +164,7 @@
     "pyplot/core/ml/integration/features.mjs",
     "pyplot/core/ml/integration/python-code.mjs",
     "pyplot/core/ml/integration/python-export.mjs",
+    "pyplot/core/ml/integration/python-source.mjs",
     "tests/fixtures/pyplot-reference/ml/foundation/README.md",
     "tests/pyplot-ml-foundation-python-helpers.test.js"
   ],
