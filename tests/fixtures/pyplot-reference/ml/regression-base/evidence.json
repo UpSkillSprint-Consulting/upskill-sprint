@@ -1,0 +1,1273 @@
+{
+ "schemaVersion": 1,
+ "assets": "f6ac1fb009efe3a5adc35b8ba6c089d7023c958e516a1886d3b17028f0a12a67",
+ "code": "6c4a4e83d5bb4ab65e26ed7ea88c256a00da59e98b29c7eb56d22a11298c2007",
+ "commit": null,
+ "finishedAt": "2027-01-01T23:09:22.784Z",
+ "results": [
+  {
+   "engine": "chromium",
+   "failures": [],
+   "checks": {
+    "answers": {
+     "cases": {
+      "linear-all": {
+       "sameSplit": true,
+       "folds": 2.430071256141341e-15,
+       "foldPredictions": 1.2058690001221395e-16,
+       "final": 1.1254509895730602e-15,
+       "finalPredictions": 1.195687093539379e-16,
+       "features": true,
+       "warnings": [
+        "constant-column"
+       ]
+      },
+      "ridge-all": {
+       "sameSplit": true,
+       "folds": 9.934215205950971e-16,
+       "foldPredictions": 2.2085158816156714e-16,
+       "final": 8.009397803230453e-16,
+       "finalPredictions": 1.2260588827015052e-16,
+       "features": true,
+       "warnings": [
+        "constant-column"
+       ]
+      },
+      "ridge-rare-mean-unscaled": {
+       "sameSplit": true,
+       "folds": 4.58415976838955e-14,
+       "foldPredictions": 1.0897314026940413e-14,
+       "final": 6.927791673660977e-14,
+       "finalPredictions": 5.273068059308832e-15,
+       "features": true,
+       "warnings": [
+        "constant-column"
+       ]
+      },
+      "ridge-weak-unscaled": {
+       "sameSplit": true,
+       "folds": 6.128431095930864e-14,
+       "foldPredictions": 2.729011329972042e-14,
+       "final": 2.325904472559515e-12,
+       "finalPredictions": 1.9258787421779688e-13,
+       "features": true,
+       "warnings": [
+        "constant-column"
+       ]
+      },
+      "linear-numbers-unscaled": {
+       "sameSplit": true,
+       "folds": 4.9607954381853737e-14,
+       "foldPredictions": 7.298903708819144e-15,
+       "final": 8.221279373465337e-14,
+       "finalPredictions": 1.0831600357535518e-14,
+       "features": true,
+       "warnings": [
+        "constant-column"
+       ]
+      },
+      "ridge-categories": {
+       "sameSplit": true,
+       "folds": 1.0448804562892638e-15,
+       "foldPredictions": 1.180940244604988e-16,
+       "final": 1.5543122344752192e-15,
+       "finalPredictions": 1.1696554309068097e-16,
+       "features": true,
+       "warnings": []
+      },
+      "baseline-mean": {
+       "sameSplit": true,
+       "folds": 0,
+       "foldPredictions": 0,
+       "final": 0,
+       "finalPredictions": 0,
+       "features": true,
+       "warnings": []
+      },
+      "baseline-median": {
+       "sameSplit": true,
+       "folds": 0,
+       "foldPredictions": 0,
+       "final": 0,
+       "finalPredictions": 0,
+       "features": true,
+       "warnings": []
+      },
+      "linear-wide": {
+       "sameSplit": true,
+       "folds": 9.291021283228208e-16,
+       "foldPredictions": 6.986929868230008e-16,
+       "final": 1.7763568394002505e-15,
+       "finalPredictions": 7.987622272263571e-16,
+       "features": true,
+       "warnings": [
+        "unseen-category",
+        "more-columns-than-rows"
+       ]
+      },
+      "ridge-wide": {
+       "sameSplit": true,
+       "folds": 5.425655411617246e-16,
+       "foldPredictions": 3.705555178320278e-16,
+       "final": 4.6629367034256575e-15,
+       "finalPredictions": 3.70008643639434e-16,
+       "features": true,
+       "warnings": [
+        "unseen-category"
+       ]
+      }
+     },
+     "workers": 1,
+     "heap": 135790592
+    },
+    "sealed": [
+     {
+      "name": "linear-all",
+      "hidden": true,
+      "same": true,
+      "finalDiffers": true
+     },
+     {
+      "name": "ridge-rare-mean-unscaled",
+      "hidden": true,
+      "same": true,
+      "finalDiffers": true
+     },
+     {
+      "name": "baseline-median",
+      "hidden": true,
+      "same": true,
+      "finalDiffers": true
+     }
+    ],
+    "scales": {
+     "units": 1.9558503096448516e-15,
+     "found": {
+      "linear-tiny": {
+       "folds": 6.661338147750939e-16,
+       "foldPredictions": 2.414239566002237e-16,
+       "final": 1.3699192285216067e-15,
+       "finalPredictions": 2.3903057074474505e-16,
+       "scores": {
+        "rmse": 5.52422894955149e-200,
+        "mae": 4.5384054829352353e-200,
+        "r2": 0.6269857823617067
+       }
+      },
+      "ridge-tiny": {
+       "folds": 1.390790128833133e-15,
+       "foldPredictions": 2.4103576299014885e-16,
+       "final": 1.5646802477158779e-15,
+       "finalPredictions": 2.4099385295516233e-16,
+       "scores": {
+        "rmse": 5.544601738609443e-200,
+        "mae": 4.541136994586276e-200,
+        "r2": 0.6242294328932859
+       }
+      },
+      "baseline-tiny": {
+       "folds": 0,
+       "foldPredictions": 0,
+       "final": 4.440892098500626e-16,
+       "finalPredictions": 0,
+       "scores": {
+        "rmse": 1.1799564083368858e-199,
+        "mae": 9.730461538461554e-200,
+        "r2": -0.7018213710886767
+       }
+      },
+      "linear-small": {
+       "folds": 7.771561172376096e-16,
+       "foldPredictions": 2.4148208922675085e-16,
+       "final": 1.565621975453262e-15,
+       "finalPredictions": 2.3903057074474515e-16,
+       "scores": {
+        "rmse": 5.5242289495514976e-160,
+        "mae": 4.538405482935243e-160,
+        "r2": 0.6269857823617055
+       }
+      },
+      "ridge-small": {
+       "folds": 4.357209567483224e-15,
+       "foldPredictions": 2.378515999000253e-16,
+       "final": 1.564680247715877e-15,
+       "finalPredictions": 3.571153358602242e-16,
+       "scores": {
+        "rmse": 5.544601738609451e-160,
+        "mae": 4.5411369945862784e-160,
+        "r2": 0.6242294328932849
+       }
+      },
+      "baseline-small": {
+       "folds": 0,
+       "foldPredictions": 0,
+       "final": 4.440892098500626e-16,
+       "finalPredictions": 0,
+       "scores": {
+        "rmse": 1.1799564083368775e-159,
+        "mae": 9.730461538461475e-160,
+        "r2": -0.7018213710886525
+       }
+      },
+      "linear-large": {
+       "folds": 2.1094237467877974e-15,
+       "foldPredictions": 2.4364059932803703e-16,
+       "final": 5.871082407949751e-16,
+       "finalPredictions": 2.3913741870787586e-16,
+       "scores": {
+        "rmse": 5.5242289495514915e+97,
+        "mae": 4.538405482935234e+97,
+        "r2": 0.6269857823617058
+       }
+      },
+      "ridge-large": {
+       "folds": 3.3889407747092453e-15,
+       "foldPredictions": 2.434403582271728e-16,
+       "final": 2.3470203715738177e-15,
+       "finalPredictions": 2.45211776540301e-16,
+       "scores": {
+        "rmse": 5.544601738609442e+97,
+        "mae": 4.54113699458627e+97,
+        "r2": 0.6242294328932857
+       }
+      },
+      "baseline-large": {
+       "folds": 0,
+       "foldPredictions": 0,
+       "final": 5.551115123125783e-16,
+       "finalPredictions": 0,
+       "scores": {
+        "rmse": 1.1799564083368834e+98,
+        "mae": 9.730461538461539e+97,
+        "r2": -0.7018213710886725
+       }
+      }
+     },
+     "zeros": [
+      [
+       "rmse",
+       1.5811388300841897e-200,
+       null
+      ],
+      [
+       "mae",
+       1.5e-200,
+       null
+      ],
+      [
+       "r2",
+       -9,
+       null
+      ]
+     ],
+     "smallest": [
+      [
+       "rmse",
+       null,
+       "The model is not perfect, but this score is too small to be written as a number"
+      ],
+      [
+       "mae",
+       null,
+       "The model is not perfect, but this score is too small to be written as a number"
+      ],
+      [
+       "r2",
+       -0.1428571428571428,
+       null
+      ]
+     ],
+     "huge": [
+      [
+       "rmse",
+       1.5e+308,
+       null
+      ],
+      [
+       "mae",
+       1.5e+308,
+       null
+      ],
+      [
+       "r2",
+       0,
+       null
+      ]
+     ],
+     "far": [
+      [
+       "rmse",
+       1,
+       null
+      ],
+      [
+       "mae",
+       1,
+       null
+      ],
+      [
+       "r2",
+       null,
+       "This score is too large to be written as a number"
+      ]
+     ],
+     "close": [
+      [
+       "rmse",
+       1.5700924586837752e-16,
+       null
+      ],
+      [
+       "mae",
+       1.1102230246251565e-16,
+       null
+      ],
+      [
+       "r2",
+       -1,
+       null
+      ]
+     ],
+     "held": 8
+    },
+    "transfers": {
+     "out": [
+      {
+       "name": "linear-all",
+       "status": "tested",
+       "before": [
+        "setup",
+        "Run",
+        "check",
+        "fold",
+        "fold",
+        "fold",
+        "fold",
+        "finish"
+       ],
+       "leaks": [],
+       "heldRows": 0,
+       "rowsInRun": 195,
+       "after": [
+        "test"
+       ],
+       "finalRows": true,
+       "finalTargets": true,
+       "finalCells": 270
+      },
+      {
+       "name": "ridge-rare-mean-unscaled",
+       "status": "tested",
+       "before": [
+        "setup",
+        "Run",
+        "check",
+        "fold",
+        "fold",
+        "fold",
+        "fold",
+        "finish"
+       ],
+       "leaks": [],
+       "heldRows": 0,
+       "rowsInRun": 195,
+       "after": [
+        "test"
+       ],
+       "finalRows": true,
+       "finalTargets": true,
+       "finalCells": 270
+      },
+      {
+       "name": "baseline-median",
+       "status": "tested",
+       "before": [
+        "setup",
+        "Run",
+        "check",
+        "fold",
+        "fold",
+        "fold",
+        "fold",
+        "finish"
+       ],
+       "leaks": [],
+       "heldRows": 0,
+       "rowsInRun": 195,
+       "after": [
+        "test"
+       ],
+       "finalRows": true,
+       "finalTargets": true,
+       "finalCells": 270
+      }
+     ],
+     "train": 195,
+     "held": 45,
+     "workers": 1
+    },
+    "stepNames": [
+     {
+      "ids": [
+       "fill",
+       "scale",
+       "blank",
+       "encode",
+       "model"
+      ],
+      "status": "tested",
+      "same": true,
+      "kept": true
+     },
+     {
+      "ids": [
+       "steps",
+       "memory",
+       "f__x",
+       "verbose",
+       "transform_input"
+      ],
+      "status": "tested",
+      "same": true,
+      "kept": true
+     },
+     {
+      "ids": [
+       "numeric",
+       "category",
+       "same",
+       "step-1",
+       "step-0"
+      ],
+      "status": "tested",
+      "same": true,
+      "kept": true
+     },
+     {
+      "ids": [
+       "a__b__c",
+       "x__",
+       "remainder",
+       "passthrough",
+       "drop"
+      ],
+      "status": "tested",
+      "same": true,
+      "kept": true
+     }
+    ],
+    "names": [
+     {
+      "minRows": 1,
+      "total": 10,
+      "unique": true,
+      "cut": 2,
+      "blank": 2,
+      "rare": 0,
+      "sameNames": true,
+      "imitated": true
+     },
+     {
+      "minRows": 10,
+      "total": 9,
+      "unique": true,
+      "cut": 2,
+      "blank": 1,
+      "rare": 1,
+      "sameNames": true,
+      "imitated": true
+     }
+    ],
+    "large": {
+     "out": [
+      {
+       "rows": 10000,
+       "model": "linear",
+       "columns": 28,
+       "grewMB": 48,
+       "allowedMB": 88,
+       "longestSeconds": 0.15,
+       "allowedSeconds": 1.39
+      },
+      {
+       "rows": 10000,
+       "model": "ridge",
+       "columns": 82,
+       "grewMB": 31,
+       "allowedMB": 121,
+       "longestSeconds": 0.24,
+       "allowedSeconds": 4.53
+      },
+      {
+       "rows": 2000,
+       "model": "linear",
+       "columns": 416,
+       "grewMB": 0,
+       "allowedMB": 125,
+       "longestSeconds": 0.19,
+       "allowedSeconds": 18.81
+      },
+      {
+       "rows": 2000,
+       "model": "ridge",
+       "columns": 416,
+       "grewMB": 0,
+       "allowedMB": 125,
+       "longestSeconds": 0.87,
+       "allowedSeconds": 18.81
+      },
+      {
+       "rows": 1000,
+       "model": "linear",
+       "columns": 884,
+       "grewMB": 0,
+       "allowedMB": 156,
+       "longestSeconds": 0.5,
+       "allowedSeconds": 38.8
+      }
+     ],
+     "workers": 1,
+     "heapMB": 187
+    },
+    "refusals": {
+     "sameTarget": {
+      "status": "failed",
+      "code": "UNSUPPORTED",
+      "message": "R² cannot be worked out for fold 3, because all its actual values are the same. Choose another measure, or fewer folds",
+      "state": null,
+      "trials": null
+     },
+     "hugeTarget": {
+      "status": "failed",
+      "code": "FIT_FAILED",
+      "message": "A chosen column holds numbers above 1e100. Such numbers cannot be used for training",
+      "state": null,
+      "trials": null
+     },
+     "hugePredictor": {
+      "status": "failed",
+      "code": "FIT_FAILED",
+      "message": "A chosen column holds numbers above 1e100. Such numbers cannot be used for training",
+      "state": null,
+      "trials": null
+     },
+     "tinyRidge": {
+      "status": "failed",
+      "code": "FIT_FAILED",
+      "message": "The values of a number column are less than 1e-140 apart, which is too close to put them on one scale. Use a smaller unit for that column",
+      "state": null,
+      "trials": null
+     },
+     "tinyLinear": {
+      "status": "failed",
+      "code": "FIT_FAILED",
+      "message": "The values of a number column are less than 1e-140 apart, which is too close to put them on one scale. Use a smaller unit for that column",
+      "state": null,
+      "trials": null
+     },
+     "tinyInOneFold": {
+      "status": "failed",
+      "code": "FIT_FAILED",
+      "message": "The values of a number column are less than 1e-140 apart, which is too close to put them on one scale. Use a smaller unit for that column",
+      "state": null,
+      "trials": null
+     },
+     "tinyBaseline": {
+      "status": "completed",
+      "code": null,
+      "message": null,
+      "state": "selected",
+      "trials": 1
+     },
+     "tinyUnscaled": {
+      "status": "completed",
+      "code": null,
+      "message": null,
+      "state": "selected",
+      "trials": 1
+     },
+     "tinyConstant": {
+      "status": "completed",
+      "code": null,
+      "message": null,
+      "state": "selected",
+      "trials": 1
+     },
+     "tooManyColumns": {
+      "status": "failed",
+      "code": "UNSUPPORTED",
+      "message": "The table has 3200 training rows and 270 columns after encoding, which is over the limit of this model",
+      "state": null,
+      "trials": null
+     },
+     "next": {
+      "status": "completed",
+      "code": null,
+      "message": null,
+      "state": "selected",
+      "trials": 1
+     },
+     "finalScores": [
+      [
+       "rmse",
+       "number"
+      ],
+      [
+       "mae",
+       "number"
+      ],
+      [
+       "r2",
+       "All actual values are the same, so R² cannot be worked out"
+      ]
+     ],
+     "workers": 1
+    },
+    "stopped": {
+     "stop": {
+      "status": "cancelled",
+      "code": null,
+      "message": null,
+      "state": null,
+      "trials": null
+     },
+     "same": true,
+     "grew": 0,
+     "workers": 1
+    }
+   }
+  },
+  {
+   "engine": "webkit",
+   "failures": [],
+   "checks": {
+    "answers": {
+     "cases": {
+      "linear-all": {
+       "sameSplit": true,
+       "folds": 2.430071256141341e-15,
+       "foldPredictions": 1.2058690001221395e-16,
+       "final": 1.1254509895730602e-15,
+       "finalPredictions": 1.195687093539379e-16,
+       "features": true,
+       "warnings": [
+        "constant-column"
+       ]
+      },
+      "ridge-all": {
+       "sameSplit": true,
+       "folds": 9.934215205950971e-16,
+       "foldPredictions": 2.2085158816156714e-16,
+       "final": 8.009397803230453e-16,
+       "finalPredictions": 1.2260588827015052e-16,
+       "features": true,
+       "warnings": [
+        "constant-column"
+       ]
+      },
+      "ridge-rare-mean-unscaled": {
+       "sameSplit": true,
+       "folds": 4.58415976838955e-14,
+       "foldPredictions": 1.0897314026940413e-14,
+       "final": 6.927791673660977e-14,
+       "finalPredictions": 5.273068059308832e-15,
+       "features": true,
+       "warnings": [
+        "constant-column"
+       ]
+      },
+      "ridge-weak-unscaled": {
+       "sameSplit": true,
+       "folds": 6.128431095930864e-14,
+       "foldPredictions": 2.729011329972042e-14,
+       "final": 2.325904472559515e-12,
+       "finalPredictions": 1.9258787421779688e-13,
+       "features": true,
+       "warnings": [
+        "constant-column"
+       ]
+      },
+      "linear-numbers-unscaled": {
+       "sameSplit": true,
+       "folds": 4.9607954381853737e-14,
+       "foldPredictions": 7.298903708819144e-15,
+       "final": 8.221279373465337e-14,
+       "finalPredictions": 1.0831600357535518e-14,
+       "features": true,
+       "warnings": [
+        "constant-column"
+       ]
+      },
+      "ridge-categories": {
+       "sameSplit": true,
+       "folds": 1.0448804562892638e-15,
+       "foldPredictions": 1.180940244604988e-16,
+       "final": 1.5543122344752192e-15,
+       "finalPredictions": 1.1696554309068097e-16,
+       "features": true,
+       "warnings": []
+      },
+      "baseline-mean": {
+       "sameSplit": true,
+       "folds": 0,
+       "foldPredictions": 0,
+       "final": 0,
+       "finalPredictions": 0,
+       "features": true,
+       "warnings": []
+      },
+      "baseline-median": {
+       "sameSplit": true,
+       "folds": 0,
+       "foldPredictions": 0,
+       "final": 0,
+       "finalPredictions": 0,
+       "features": true,
+       "warnings": []
+      },
+      "linear-wide": {
+       "sameSplit": true,
+       "folds": 9.291021283228208e-16,
+       "foldPredictions": 6.986929868230008e-16,
+       "final": 1.7763568394002505e-15,
+       "finalPredictions": 7.987622272263571e-16,
+       "features": true,
+       "warnings": [
+        "unseen-category",
+        "more-columns-than-rows"
+       ]
+      },
+      "ridge-wide": {
+       "sameSplit": true,
+       "folds": 5.425655411617246e-16,
+       "foldPredictions": 3.705555178320278e-16,
+       "final": 4.6629367034256575e-15,
+       "finalPredictions": 3.70008643639434e-16,
+       "features": true,
+       "warnings": [
+        "unseen-category"
+       ]
+      }
+     },
+     "workers": 1,
+     "heap": 135790592
+    },
+    "sealed": [
+     {
+      "name": "linear-all",
+      "hidden": true,
+      "same": true,
+      "finalDiffers": true
+     },
+     {
+      "name": "ridge-rare-mean-unscaled",
+      "hidden": true,
+      "same": true,
+      "finalDiffers": true
+     },
+     {
+      "name": "baseline-median",
+      "hidden": true,
+      "same": true,
+      "finalDiffers": true
+     }
+    ],
+    "scales": {
+     "units": 1.9558503096448516e-15,
+     "found": {
+      "linear-tiny": {
+       "folds": 6.661338147750939e-16,
+       "foldPredictions": 2.414239566002237e-16,
+       "final": 1.3699192285216067e-15,
+       "finalPredictions": 2.3903057074474505e-16,
+       "scores": {
+        "rmse": 5.52422894955149e-200,
+        "mae": 4.5384054829352353e-200,
+        "r2": 0.6269857823617067
+       }
+      },
+      "ridge-tiny": {
+       "folds": 1.390790128833133e-15,
+       "foldPredictions": 2.4103576299014885e-16,
+       "final": 1.5646802477158779e-15,
+       "finalPredictions": 2.4099385295516233e-16,
+       "scores": {
+        "rmse": 5.544601738609443e-200,
+        "mae": 4.541136994586276e-200,
+        "r2": 0.6242294328932859
+       }
+      },
+      "baseline-tiny": {
+       "folds": 0,
+       "foldPredictions": 0,
+       "final": 4.440892098500626e-16,
+       "finalPredictions": 0,
+       "scores": {
+        "rmse": 1.1799564083368858e-199,
+        "mae": 9.730461538461554e-200,
+        "r2": -0.7018213710886767
+       }
+      },
+      "linear-small": {
+       "folds": 7.771561172376096e-16,
+       "foldPredictions": 2.4148208922675085e-16,
+       "final": 1.565621975453262e-15,
+       "finalPredictions": 2.3903057074474515e-16,
+       "scores": {
+        "rmse": 5.5242289495514976e-160,
+        "mae": 4.538405482935243e-160,
+        "r2": 0.6269857823617055
+       }
+      },
+      "ridge-small": {
+       "folds": 4.357209567483224e-15,
+       "foldPredictions": 2.378515999000253e-16,
+       "final": 1.564680247715877e-15,
+       "finalPredictions": 3.571153358602242e-16,
+       "scores": {
+        "rmse": 5.544601738609451e-160,
+        "mae": 4.5411369945862784e-160,
+        "r2": 0.6242294328932849
+       }
+      },
+      "baseline-small": {
+       "folds": 0,
+       "foldPredictions": 0,
+       "final": 4.440892098500626e-16,
+       "finalPredictions": 0,
+       "scores": {
+        "rmse": 1.1799564083368775e-159,
+        "mae": 9.730461538461475e-160,
+        "r2": -0.7018213710886525
+       }
+      },
+      "linear-large": {
+       "folds": 2.1094237467877974e-15,
+       "foldPredictions": 2.4364059932803703e-16,
+       "final": 5.871082407949751e-16,
+       "finalPredictions": 2.3913741870787586e-16,
+       "scores": {
+        "rmse": 5.5242289495514915e+97,
+        "mae": 4.538405482935234e+97,
+        "r2": 0.6269857823617058
+       }
+      },
+      "ridge-large": {
+       "folds": 3.3889407747092453e-15,
+       "foldPredictions": 2.434403582271728e-16,
+       "final": 2.3470203715738177e-15,
+       "finalPredictions": 2.45211776540301e-16,
+       "scores": {
+        "rmse": 5.544601738609442e+97,
+        "mae": 4.54113699458627e+97,
+        "r2": 0.6242294328932857
+       }
+      },
+      "baseline-large": {
+       "folds": 0,
+       "foldPredictions": 0,
+       "final": 5.551115123125783e-16,
+       "finalPredictions": 0,
+       "scores": {
+        "rmse": 1.1799564083368834e+98,
+        "mae": 9.730461538461539e+97,
+        "r2": -0.7018213710886725
+       }
+      }
+     },
+     "zeros": [
+      [
+       "rmse",
+       1.5811388300841897e-200,
+       null
+      ],
+      [
+       "mae",
+       1.5e-200,
+       null
+      ],
+      [
+       "r2",
+       -9,
+       null
+      ]
+     ],
+     "smallest": [
+      [
+       "rmse",
+       null,
+       "The model is not perfect, but this score is too small to be written as a number"
+      ],
+      [
+       "mae",
+       null,
+       "The model is not perfect, but this score is too small to be written as a number"
+      ],
+      [
+       "r2",
+       -0.1428571428571428,
+       null
+      ]
+     ],
+     "huge": [
+      [
+       "rmse",
+       1.5e+308,
+       null
+      ],
+      [
+       "mae",
+       1.5e+308,
+       null
+      ],
+      [
+       "r2",
+       0,
+       null
+      ]
+     ],
+     "far": [
+      [
+       "rmse",
+       1,
+       null
+      ],
+      [
+       "mae",
+       1,
+       null
+      ],
+      [
+       "r2",
+       null,
+       "This score is too large to be written as a number"
+      ]
+     ],
+     "close": [
+      [
+       "rmse",
+       1.5700924586837752e-16,
+       null
+      ],
+      [
+       "mae",
+       1.1102230246251565e-16,
+       null
+      ],
+      [
+       "r2",
+       -1,
+       null
+      ]
+     ],
+     "held": 8
+    },
+    "transfers": {
+     "out": [
+      {
+       "name": "linear-all",
+       "status": "tested",
+       "before": [
+        "setup",
+        "Run",
+        "check",
+        "fold",
+        "fold",
+        "fold",
+        "fold",
+        "finish"
+       ],
+       "leaks": [],
+       "heldRows": 0,
+       "rowsInRun": 195,
+       "after": [
+        "test"
+       ],
+       "finalRows": true,
+       "finalTargets": true,
+       "finalCells": 270
+      },
+      {
+       "name": "ridge-rare-mean-unscaled",
+       "status": "tested",
+       "before": [
+        "setup",
+        "Run",
+        "check",
+        "fold",
+        "fold",
+        "fold",
+        "fold",
+        "finish"
+       ],
+       "leaks": [],
+       "heldRows": 0,
+       "rowsInRun": 195,
+       "after": [
+        "test"
+       ],
+       "finalRows": true,
+       "finalTargets": true,
+       "finalCells": 270
+      },
+      {
+       "name": "baseline-median",
+       "status": "tested",
+       "before": [
+        "setup",
+        "Run",
+        "check",
+        "fold",
+        "fold",
+        "fold",
+        "fold",
+        "finish"
+       ],
+       "leaks": [],
+       "heldRows": 0,
+       "rowsInRun": 195,
+       "after": [
+        "test"
+       ],
+       "finalRows": true,
+       "finalTargets": true,
+       "finalCells": 270
+      }
+     ],
+     "train": 195,
+     "held": 45,
+     "workers": 1
+    },
+    "stepNames": [
+     {
+      "ids": [
+       "fill",
+       "scale",
+       "blank",
+       "encode",
+       "model"
+      ],
+      "status": "tested",
+      "same": true,
+      "kept": true
+     },
+     {
+      "ids": [
+       "steps",
+       "memory",
+       "f__x",
+       "verbose",
+       "transform_input"
+      ],
+      "status": "tested",
+      "same": true,
+      "kept": true
+     },
+     {
+      "ids": [
+       "numeric",
+       "category",
+       "same",
+       "step-1",
+       "step-0"
+      ],
+      "status": "tested",
+      "same": true,
+      "kept": true
+     },
+     {
+      "ids": [
+       "a__b__c",
+       "x__",
+       "remainder",
+       "passthrough",
+       "drop"
+      ],
+      "status": "tested",
+      "same": true,
+      "kept": true
+     }
+    ],
+    "names": [
+     {
+      "minRows": 1,
+      "total": 10,
+      "unique": true,
+      "cut": 2,
+      "blank": 2,
+      "rare": 0,
+      "sameNames": true,
+      "imitated": true
+     },
+     {
+      "minRows": 10,
+      "total": 9,
+      "unique": true,
+      "cut": 2,
+      "blank": 1,
+      "rare": 1,
+      "sameNames": true,
+      "imitated": true
+     }
+    ],
+    "large": {
+     "out": [
+      {
+       "rows": 10000,
+       "model": "linear",
+       "columns": 28,
+       "grewMB": 48,
+       "allowedMB": 88,
+       "longestSeconds": 0.22,
+       "allowedSeconds": 1.39
+      },
+      {
+       "rows": 10000,
+       "model": "ridge",
+       "columns": 82,
+       "grewMB": 31,
+       "allowedMB": 121,
+       "longestSeconds": 0.32,
+       "allowedSeconds": 4.53
+      },
+      {
+       "rows": 2000,
+       "model": "linear",
+       "columns": 416,
+       "grewMB": 0,
+       "allowedMB": 125,
+       "longestSeconds": 0.26,
+       "allowedSeconds": 18.81
+      },
+      {
+       "rows": 2000,
+       "model": "ridge",
+       "columns": 416,
+       "grewMB": 0,
+       "allowedMB": 125,
+       "longestSeconds": 1.1,
+       "allowedSeconds": 18.81
+      },
+      {
+       "rows": 1000,
+       "model": "linear",
+       "columns": 884,
+       "grewMB": 0,
+       "allowedMB": 156,
+       "longestSeconds": 0.49,
+       "allowedSeconds": 38.8
+      }
+     ],
+     "workers": 1,
+     "heapMB": 187
+    },
+    "refusals": {
+     "sameTarget": {
+      "status": "failed",
+      "code": "UNSUPPORTED",
+      "message": "R² cannot be worked out for fold 3, because all its actual values are the same. Choose another measure, or fewer folds",
+      "state": null,
+      "trials": null
+     },
+     "hugeTarget": {
+      "status": "failed",
+      "code": "FIT_FAILED",
+      "message": "A chosen column holds numbers above 1e100. Such numbers cannot be used for training",
+      "state": null,
+      "trials": null
+     },
+     "hugePredictor": {
+      "status": "failed",
+      "code": "FIT_FAILED",
+      "message": "A chosen column holds numbers above 1e100. Such numbers cannot be used for training",
+      "state": null,
+      "trials": null
+     },
+     "tinyRidge": {
+      "status": "failed",
+      "code": "FIT_FAILED",
+      "message": "The values of a number column are less than 1e-140 apart, which is too close to put them on one scale. Use a smaller unit for that column",
+      "state": null,
+      "trials": null
+     },
+     "tinyLinear": {
+      "status": "failed",
+      "code": "FIT_FAILED",
+      "message": "The values of a number column are less than 1e-140 apart, which is too close to put them on one scale. Use a smaller unit for that column",
+      "state": null,
+      "trials": null
+     },
+     "tinyInOneFold": {
+      "status": "failed",
+      "code": "FIT_FAILED",
+      "message": "The values of a number column are less than 1e-140 apart, which is too close to put them on one scale. Use a smaller unit for that column",
+      "state": null,
+      "trials": null
+     },
+     "tinyBaseline": {
+      "status": "completed",
+      "code": null,
+      "message": null,
+      "state": "selected",
+      "trials": 1
+     },
+     "tinyUnscaled": {
+      "status": "completed",
+      "code": null,
+      "message": null,
+      "state": "selected",
+      "trials": 1
+     },
+     "tinyConstant": {
+      "status": "completed",
+      "code": null,
+      "message": null,
+      "state": "selected",
+      "trials": 1
+     },
+     "tooManyColumns": {
+      "status": "failed",
+      "code": "UNSUPPORTED",
+      "message": "The table has 3200 training rows and 270 columns after encoding, which is over the limit of this model",
+      "state": null,
+      "trials": null
+     },
+     "next": {
+      "status": "completed",
+      "code": null,
+      "message": null,
+      "state": "selected",
+      "trials": 1
+     },
+     "finalScores": [
+      [
+       "rmse",
+       "number"
+      ],
+      [
+       "mae",
+       "number"
+      ],
+      [
+       "r2",
+       "All actual values are the same, so R² cannot be worked out"
+      ]
+     ],
+     "workers": 1
+    },
+    "stopped": {
+     "stop": {
+      "status": "cancelled",
+      "code": null,
+      "message": null,
+      "state": null,
+      "trials": null
+     },
+     "same": true,
+     "grew": 0,
+     "workers": 1
+    }
+   }
+  }
+ ]
+}
