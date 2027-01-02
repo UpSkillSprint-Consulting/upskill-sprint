@@ -225,10 +225,84 @@ if(process.env.PYPLOT_ML_PYTHON)test('656-01 and 02: whole files with such funct
  check(await result(python=>{python.helpers.own={needs:[],code:PLAIN};python.measures.mae=lib.use('helper','own');}),'a function that overwrites its arguments');
  // The cases of 656-01A, as a script and as the code of the notebook.
  for(const [name,item] of [...Object.entries(CASES(lib.use)).map(([name,item])=>[name,{...item,own:item.other(item.own)}]),['np',{own:'def np(actual, predicted):\n    return np.abs(actual - predicted).mean()\n',needs:[]}]])for(const book of [false,true])check(await result(python=>{const own=name==='np'?'np':'own';Object.assign(python.helpers,item.more,{[own]:{needs:item.needs,code:item.own}});python.measures.mae=lib.use('helper',own);},book),name);
+ // 657-01: a model that reads no predictor. Its predictions are those of the same model with the columns prepared for it, and it has no feature.
+ const idle=rest=>python=>{python.steps.ridge=()=>({...lib.call('sklearn.dummy','DummyRegressor',{strategy:'mean'}),...rest});},prepared=await result(idle({}));assert.ok(prepared.features.length>0);
+ for(const book of [false,true]){const own=await result(idle({readsPredictors:false}),book);assert.deepEqual(own.features,[]);for(const key of ['trials','selected','fold_predictions','final_test'])assert.deepEqual(own[key],prepared[key],key);}
  // Inside the model too: a class and a function with names of the code around them.
  check(await result(python=>{python.helpers.columns={needs:[lib.use('sklearn.linear_model','Ridge'),lib.use('helper','settings')],code:'class columns(Ridge):\n    def fit(self, X, y):\n        return super().fit(X, settings(y))\n'};python.helpers.settings={needs:[],code:'def settings(target):\n    return target.copy()\n'};python.steps.ridge=({setting})=>lib.call('helper','columns',{alpha:setting('alpha'),tol:1e-12});}),'a model');
 });
 test('two slices cannot bring a function with the same name, and a wrong name is refused',async()=>{
  const lib=await all(),one=feature(lib),two={manifest:{...clone(lib.PROBE_LOCAL.manifest),id:'other',methods:[],measures:[],splits:[],searches:[],charts:[],presets:[]},charts:{},python:{helpers:{back:one.python.helpers.back}}};assert.throws(()=>lib.createFeatures([one,two]),/Two features bring a Python function called "back"/);
  for(const name of ['a-b','1a','','a b'])await assert.rejects(write(made=>{made.python.measures.mae=lib.use('helper',name);}),/not allowed in a Python file/,name);
+});
+/** The test model, in place of its Ridge a model that looks at no predictor. */
+const unread=(made,{call},rest={readsPredictors:false})=>{made.python.steps.ridge=()=>({...call('sklearn.dummy','DummyRegressor',{strategy:'mean'}),...rest});};
+test('657-01: a model that reads no predictor gets none, and every other model gets its columns as before',async()=>{
+ const lib=await all(),modelOf=script=>script.slice(script.indexOf('# %% The model'),script.indexOf('# %% Compare')),steps=/Pipeline\(\[\("step_1"/;
+ for(const target of [null,step]){
+  const {script,book}=await write(made=>unread(made,lib),target),model=modelOf(script),before=modelOf((await write(made=>unread(made,lib,{}),target)).script);
+  assert.match(model,/^    columns = ColumnTransformer\(\[\("numeric", "drop", NUMERIC\), \("category", "drop", CATEGORY\)\], sparse_threshold=1\.0\)$/m);assert.doesNotMatch(model,steps);assert.doesNotMatch(model,/^    (?:numeric|category) = /m);assert.doesNotMatch(model,/SimpleImputer|StandardScaler|OneHotEncoder/);
+  assert.ok(book.cells.some(cell=>cell.source.join('').includes('("numeric", "drop", NUMERIC)')));
+  // Only a clear "no" counts. Without it nothing is left out.
+  assert.match(before,steps);assert.match(before,/\("numeric", numeric, NUMERIC\), \("category", category, CATEGORY\)/);assert.doesNotMatch(before,/"drop"/);
+  const last=text=>text.slice(text.indexOf('    return Pipeline('));assert.equal(last(model),last(before));
+  for(const value of [undefined,null,0,'',true])assert.match(modelOf((await write(made=>unread(made,lib,{readsPredictors:value}),target)).script),steps,String(value));
+ }
+});
+/** The comparison as it is in the files, with a stand-in for the parts of numpy that it uses. Each case is [measure, recorded, repeated, actual, predicted]. Returns
+ * "same", "rounding" (said aloud) or "different" for each. */
+async function accepted(cases){
+ const {VERIFY}=await load(CORE+'ml/integration/python-source.mjs'),cut=name=>{const from=VERIFY.indexOf(`def ${name}(`);assert.ok(from>=0,name);return VERIFY.slice(from,VERIFY.indexOf('\n\n\n',from));};
+ const done=spawnSync('python3',['-c',`import contextlib, io, json, sys
+class row(list):
+    def __getitem__(self, rows):
+        return row(list.__getitem__(self, place) for place in rows)
+    def max(self):
+        return max(self)
+class np:
+    abs = staticmethod(lambda values: row(abs(value) for value in values))
+ANALYSIS = {"tolerance": 1e-6}
+${cut('rounding')}
+
+
+${cut('compare')}
+
+
+found = []
+for measure, recorded, repeated, actual, predicted in json.load(sys.stdin):
+    # The last number belongs to a training row. It may not count, however large it is.
+    TARGET, DIFFERENCES, said = row(actual + [1e300]), [], io.StringIO()
+    with contextlib.redirect_stdout(said):
+        compare("score", measure, recorded, repeated, list(range(len(actual))), row(predicted))
+    said = said.getvalue()
+    assert not said or not DIFFERENCES and str(recorded) in said and str(repeated) in said
+    found.append("different" if DIFFERENCES else "rounding" if said else "same")
+print(json.dumps(found))`],{input:JSON.stringify(cases),encoding:'utf8',maxBuffer:1e8});
+ if(done.error)return null;assert.equal(done.status,0,done.stderr);return JSON.parse(done.stdout);
+}
+test('657-03: a repeated score is compared on the scale of the target, and never more loosely than before',async t=>{
+ const list=[],words={true:'same',false:'different',aloud:'rounding'},add=(wanted,measure,recorded,repeated,actual,predicted=actual.map(()=>0))=>list.push({wanted:words[wanted],item:[measure,recorded,repeated,actual,predicted]});
+ // The numbers of the audit: errors near 2e-200, with 0 on record.
+ for(const [measure,value] of [['mae',2.137994e-200],['rmse',2.154149e-200]]){add(false,measure,0,value,[1e-200,-3e-200]);add(false,measure,value,0,[1e-200,-3e-200]);add(true,measure,value,value,[1e-200,-3e-200]);}
+ for(const size of [1e-300,1e-200,1e-20,1e-6,1,500,1e6,1e100,1e300])for(const measure of ['rmse','mae','another']){
+  const targets=[size,-size*.4,0],value=size/20;
+  for(const near of [1,1+1e-9,1-1e-9])add(true,measure,value,value*near,targets);for(const far of [0,.5,1.001,1+1e-5,2])add(false,measure,value,value*far,targets);
+  // A nearly perfect fit. What is left is rounding, or clearly more than that.
+  const rounding=size*1e-15;if(size<1e6&&size>1e-280){add('aloud',measure,rounding,rounding*4,targets);add('aloud',measure,0,rounding,targets);add('aloud',measure,rounding,0,targets);}for(const part of [1e-10,1e-8,1e-4]){add(false,measure,0,size*part,targets);add(false,measure,size*part,0,targets);}add(false,measure,rounding,size*1e-3,targets);
+ }
+ // R2 has no unit, whatever the target is.
+ for(const size of [1e-200,1,1e200])for(const [one,two,wanted] of [[.9,.9+5e-7,true],[0,5e-7,true],[.9,.9+5e-6,false],[0,1e-3,false],[-4000,-4000.001,true],[-4000,-4001,false]])add(wanted,'r2',one,two,[size]);
+ // A score on one side only, and none on both.
+ add(false,'mae',null,0,[1e-200]);add(false,'mae',0,null,[1e-200]);add(true,'mae',null,null,[1]);add(true,'mae',0,0,[0,0]);add(false,'mae',0,5e-324,[0]);add(false,'mae',5e-324,0,[5e-324]);
+ // What was predicted counts too: a prediction of 500 for a target of 0 has the rounding of 500.
+ add('aloud','mae',0,1e-13,[0],[500]);add(false,'mae',0,1e-13,[0],[0]);
+ // Nothing passes now that did not pass before, for made-up scores of every size.
+ let seed=7;const random=()=>(seed=(seed*16807)%2147483647)/2147483647,wide=()=>10**(random()*40-20),made=Array.from({length:20000},()=>{const value=wide(),measure=['rmse','mae','r2'][Math.floor(random()*3)];return [measure,value,value*(1+(random()-.5)*10**(-random()*12))+(random()<.5?10**(-random()*12):0),[wide()],[wide()]];});
+ const found=await accepted([...list.map(one=>one.item),...made]);if(!found)return t.diagnostic('There is no python3 here, so nothing was compared');
+ list.forEach((one,place)=>assert.equal(found[place],one.wanted,JSON.stringify(one.item)));
+ const old=([,one,two])=>Math.abs(one-two)<=1e-6*Math.max(1,Math.abs(one)),rest=found.slice(list.length);let stricter=0;made.forEach((item,place)=>{if(rest[place]!=='different')assert.ok(old(item),JSON.stringify(item));else if(old(item)){stricter++;assert.notEqual(item[0],'r2');}});assert.ok(stricter>500,String(stricter));
+});
+test('657-03: every comparison in the files names its measure and its rows, and the held-back rows are used for the final test only',async()=>{
+ const {VERIFY,FINAL}=await load(CORE+'ml/integration/python-source.mjs'),calls=text=>[...text.matchAll(/^ +compare\((.+)\)$/gm)].map(item=>item[1]);assert.deepEqual(calls(VERIFY),['f"Combination {place}, fold {fold}", ANALYSIS["measure"]["id"], before, after["value"], SPLIT["folds"][fold - 1]["check"], guesses[SPLIT["folds"][fold - 1]["check"]]','f"Combination {place}, average", ANALYSIS["measure"]["id"], original["mean"], repeated["mean"]["value"], checked_rows, guesses[checked_rows]']);
+ assert.deepEqual(calls(FINAL),['f"Final test, {name}", name, original, repeated.get(name), SPLIT["test"], guess']);assert.doesNotMatch(VERIFY,/SPLIT\["test"\]/);
 });

@@ -1042,6 +1042,7 @@
         "pyplot/core/ml/integration/features.mjs",
         "pyplot/core/ml/integration/python-code.mjs",
         "pyplot/core/ml/integration/python-export.mjs",
+        "pyplot/core/ml/integration/python-source.mjs",
         "tests/fixtures/pyplot-reference/ml/foundation/README.md",
         "tests/pyplot-ml-foundation-python-helpers.test.js"
       ],
@@ -1050,6 +1051,7 @@
         "pyplot/core/ml/integration/features.mjs",
         "pyplot/core/ml/integration/python-code.mjs",
         "pyplot/core/ml/integration/python-export.mjs",
+        "pyplot/core/ml/integration/python-source.mjs",
         "tests/fixtures/pyplot-reference/ml/foundation/README.md",
         "tests/pyplot-ml-foundation-python-helpers.test.js"
       ],
@@ -1250,6 +1252,15 @@
           "accountableOwner": "PyPlot qualification lead and owner",
           "scope": "First ML Studio release",
           "closure": "A change that closes the gap, with the test named after it turned around, then status verified.",
+          "blocks": "activation",
+          "ownerMaySettle": false
+        },
+        {
+          "id": "ML08-PYTHON-INTERVAL",
+          "remaining": "Give the Python files the interval of the final test that PyPlot shows, or the same reason why there is none. Until then, a file says nothing about how far its scores could be off.",
+          "accountableOwner": "PyPlot qualification lead and owner",
+          "scope": "First ML Studio release",
+          "closure": "A change that writes the interval into the script and the notebook, run for real and compared with PyPlot, then status verified.",
           "blocks": "activation",
           "ownerMaySettle": false
         }

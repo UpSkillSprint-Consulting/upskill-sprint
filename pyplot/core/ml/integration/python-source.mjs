@@ -816,9 +816,25 @@ RECORDED = ANALYSIS["recorded"]
 DIFFERENCES = []
 
 
-def compare(name, original, repeated):
-    if (original is None) != (repeated is None) or original is not None and not abs(original - repeated) <= ANALYSIS["tolerance"] * max(1.0, abs(original)):
-        DIFFERENCES.append(f"{name}: {original} in PyPlot, {repeated} here")
+def rounding(measure, actual, predicted):
+    """The size on which rounding shows. R2 has no unit, so that is 1. Any other score is an error in the unit of the target: in a nearly perfect fit only
+    rounding is left of it, a tiny part of the largest number that was scored. Rows that were not scored do not count, however large their numbers are."""
+    return 1.0 if measure == "r2" else min(1.0, 1e-5 * max(float(np.abs(actual).max()), float(np.abs(predicted).max())))
+
+
+def compare(name, measure, original, repeated, rows, guesses):
+    """Within the tolerance of its own size, or of what rounding explains. The second case is said aloud, so that a 0 never stands in for an error quietly."""
+    if original is None and repeated is None:
+        return
+    if original is not None and repeated is not None:
+        apart = abs(original - repeated)
+        if apart <= ANALYSIS["tolerance"] * abs(original):
+            return
+        if apart <= ANALYSIS["tolerance"] * rounding(measure, TARGET[rows], guesses):
+            if measure != "r2":
+                print(f"{name}: {original} in PyPlot, {repeated} here. Only rounding is left of this error, so the two count as the same.")
+            return
+    DIFFERENCES.append(f"{name}: {original} in PyPlot, {repeated} here")
 
 
 def stop_if_different(what):
@@ -828,12 +844,13 @@ def stop_if_different(what):
 
 if len(TRIALS) != len(RECORDED["trials"]) or ANALYSIS["state"] != "partial" and len(TRIALS) != ANALYSIS["trials_planned"]:
     DIFFERENCES.append("The number of combinations is different")
-for place, (original, repeated) in enumerate(zip(RECORDED["trials"], TRIALS), 1):
+checked_rows = sorted(row for fold in SPLIT["folds"] for row in fold["check"])
+for place, (original, repeated, guesses) in enumerate(zip(RECORDED["trials"], TRIALS, GUESSES), 1):
     if len(original["folds"]) != len(repeated["folds"]):
         DIFFERENCES.append(f"Combination {place} has another number of folds")
     for fold, (before, after) in enumerate(zip(original["folds"], repeated["folds"]), 1):
-        compare(f"Combination {place}, fold {fold}", before, after["value"])
-    compare(f"Combination {place}, average", original["mean"], repeated["mean"]["value"])
+        compare(f"Combination {place}, fold {fold}", ANALYSIS["measure"]["id"], before, after["value"], SPLIT["folds"][fold - 1]["check"], guesses[SPLIT["folds"][fold - 1]["check"]])
+    compare(f"Combination {place}, average", ANALYSIS["measure"]["id"], original["mean"], repeated["mean"]["value"], checked_rows, guesses[checked_rows])
 if RESULT["selected"] != (None if RECORDED["selected"] is None else TRIALS[RECORDED["selected"]]["id"] if RECORDED["selected"] < len(TRIALS) else "missing"):
     DIFFERENCES.append("Another combination was chosen")
 stop_if_different("The fold scores")
@@ -857,7 +874,7 @@ elif FINAL_MODEL is not None:
         if set(repeated) != set(RECORDED["final_test"]):
             DIFFERENCES.append("Other measures were scored")
         for name, original in RECORDED["final_test"].items():
-            compare(f"Final test, {name}", original, repeated.get(name))
+            compare(f"Final test, {name}", name, original, repeated.get(name), SPLIT["test"], guess)
         stop_if_different("The final test scores")
     for item in RESULT["final_test"]["scores"]:
         print("Final test:", item["measure"], item["score"]["value"])
