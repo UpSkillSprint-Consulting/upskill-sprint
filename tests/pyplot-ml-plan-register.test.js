@@ -829,10 +829,10 @@ test('OD-1 to OD-5 cover exactly what the owner approved', () => {
 
 test('activation waits for every obligation, the phase exits and its own approval', async () => {
   const { activationObligations: due, openRequirements: limits } = nodes.get('ML-GATE-R5-ACTIVATION');
-  assert.deepEqual(ids(due).sort(), ['2A-VISUAL', '2A.14', '2A.15', '2A.16', '2A.17', '2B.08', 'ML04-08', 'ML04-CSP', 'ML04-LICENCE', 'ML06-CLOUD-HISTORY']);
+  assert.deepEqual(ids(due).sort(), ['2A-VISUAL', '2A.14', '2A.15', '2A.16', '2A.17', '2B.08', 'ML04-08', 'ML04-CSP', 'ML04-LICENCE', 'ML06-CLOUD-HISTORY', 'ML08-PYTHON-INTERVAL']);
   for (const item of due) assert.ok(item.remaining && item.accountableOwner && item.scope && item.closure && item.blocks === 'activation', item.id);
   const gate = id => req.gates.find(item => item.id === id);
-  assert.deepEqual([...ids(limits), '2A-VISUAL', 'ML04-08', 'ML04-CSP', 'ML04-LICENCE', 'ML06-CLOUD-HISTORY'].sort(), ids(req.gates.filter(item => item.status !== 'verified')).sort());
+  assert.deepEqual([...ids(limits), '2A-VISUAL', 'ML04-08', 'ML04-CSP', 'ML04-LICENCE', 'ML06-CLOUD-HISTORY', 'ML08-PYTHON-INTERVAL'].sort(), ids(req.gates.filter(item => item.status !== 'verified')).sort());
   for (const id of ['P1-PARSERS', 'P1-CAPACITY', 'P1-CLOUD', 'P1-PORTABLE']) assert.match(limits.find(item => item.id === id).effect, /^Limit in force/);
   assert.equal(nodes.get('2A.17').status, 'proposed');
   assert.equal(gate('2A-VISUAL').status, 'externally-blocked');
@@ -851,7 +851,7 @@ test('activation waits for every obligation, the phase exits and its own approva
     await refused('ML-GATE-R5-ACTIVATION', undo, item.id, /due at activation/);
     const settle = (names, type = 'obligation-disposition') => world => { undo(world); world.records['T-item'] = decide(type, type === 'obligation-disposition' ? { obligations: names } : { gates: names }); world.node('ML-GATE-R5-ACTIVATION').activationObligations.find(value => value.id === item.id).disposition = 'T-item'; };
     // Independent review can only be done, never settled by a decision.
-    if (['2A.16', '2B.08', 'ML04-CSP', 'ML04-LICENCE', 'ML06-CLOUD-HISTORY'].includes(item.id)) {
+    if (['2A.16', '2B.08', 'ML04-CSP', 'ML04-LICENCE', 'ML06-CLOUD-HISTORY', 'ML08-PYTHON-INTERVAL'].includes(item.id)) {
       assert.equal(item.ownerMaySettle, false);
       await refused('ML-GATE-R5-ACTIVATION', settle([item.id]), item.id, /cannot replace independent review/);
       await refused('ML-GATE-R5-ACTIVATION', world => { settle([item.id])(world); delete world.node('ML-GATE-R5-ACTIVATION').activationObligations.find(value => value.id === item.id).ownerMaySettle; }, item.id, /cannot replace independent review/);
@@ -924,7 +924,7 @@ test('ML-GATE-R3 is verified for one exact commit, which opens building and not 
     assert.equal(eligibility(id, reopened).state, 'blocked', id);
   }
   const left = ids(eligibility('ML-GATE-R5-ACTIVATION', now).blockers.map(item => ({ id: item.id })));
-  for (const id of ['2A.16', '2B.08', 'ML04-08', 'ML04-CSP', 'ML04-LICENCE', 'ML06-CLOUD-HISTORY', 'ML-GATE-R5-ACTIVATION']) if ((nodes.get(id) ?? req.gates.find(item => item.id === id)).status !== 'verified') assert.ok(left.includes(id), id);
+  for (const id of ['2A.16', '2B.08', 'ML04-08', 'ML04-CSP', 'ML04-LICENCE', 'ML06-CLOUD-HISTORY', 'ML08-PYTHON-INTERVAL', 'ML-GATE-R5-ACTIVATION']) if ((nodes.get(id) ?? req.gates.find(item => item.id === id)).status !== 'verified') assert.ok(left.includes(id), id);
 });
 
 /** Whether some path fits both patterns. `*` stays inside one folder and `**` does not. */
@@ -960,4 +960,11 @@ test('ML08 comes in three audited parts and has its own checks, and cannot chang
   const found = ml.filter(item => item.id !== 'ML08').flatMap(item => item.writeGlobs.flatMap(theirs => nodes.get('ML08').writeGlobs.filter(mine => !shared.includes(mine) && overlap(mine, theirs)).map(mine => [item.id, theirs, mine])));
   // ML04 looks after all workflows. It is finished, so the claim check refuses it until it is opened again. Nothing else overlaps.
   assert.deepEqual(found, [['ML04', '.github/workflows/**', '.github/workflows/pyplot-ml-regression-engine.yml']]);
+});
+test('the missing interval in the Python files blocks activation, and no decision can set it aside', async () => {
+  const { eligibility, loadGovernance } = await import('../scripts/pyplot-ml-eligibility.mjs'), now = loadGovernance({ root }), id = 'ML08-PYTHON-INTERVAL', gate = req.gates.find(item => item.id === id), due = nodes.get('ML-GATE-R5-ACTIVATION').activationObligations.find(item => item.id === id);
+  assert.deepEqual([due.blocks, due.ownerMaySettle, gate.impact], ['activation', false, 'activation-only']); assert.match(gate.acceptance, /not an accepted difference/);
+  if (gate.status !== 'verified') assert.ok(eligibility('ML-GATE-R5-ACTIVATION', now).blockers.some(item => item.id === id));
+  // It does not hold up building.
+  for (const name of ['ML05', 'ML08', 'ML09']) assert.ok(!eligibility(name, now).blockers.some(item => item.id === id), name);
 });

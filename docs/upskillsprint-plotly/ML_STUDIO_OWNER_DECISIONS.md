@@ -90,8 +90,9 @@ None of these holds up building ML01 to ML10.
 | ML04-CSP | externally-blocked | Enforce the content policy on the PyPlot page, and check it on the live site with real sign-in. Today it is only reported. | Recorded results with the policy enforced, then status verified. |
 | ML04-LICENCE | externally-blocked | A person reviews the licences of the bundled Python runtime. | Named human reviewer, then status verified. |
 | ML06-CLOUD-HISTORY | externally-blocked | Let an older cloud revision, opened in a new visit, know about final tests that were run later. Until then, projects with ML results stay out of cloud storage. | A change that closes the gap, with the test named after it turned around, then status verified. |
+| ML08-PYTHON-INTERVAL | externally-blocked | Give the Python files the interval of the final test that PyPlot shows, or the same reason why there is none. Until then, a file says nothing about how far its scores could be off. | A change that writes the interval into the script and the notebook, run for real and compared with PyPlot, then status verified. |
 
-Accountable for all ten: PyPlot qualification lead and owner. Each needs status `verified`. For 2A.14, 2A.15, 2A.17, 2A-VISUAL and ML04-08, the owner may instead record an `obligation-disposition` that names the item. **2A.16 and 2B.08 are independent reviews, so no decision can replace them.** Nor can one replace ML04-CSP, which ML04 itself requires, or ML04-LICENCE, nor ML06-CLOUD-HISTORY, which needs a real fix.
+Accountable for all eleven: PyPlot qualification lead and owner. Each needs status `verified`. For 2A.14, 2A.15, 2A.17, 2A-VISUAL and ML04-08, the owner may instead record an `obligation-disposition` that names the item. **2A.16 and 2B.08 are independent reviews, so no decision can replace them.** Nor can one replace ML04-CSP, which ML04 itself requires, or ML04-LICENCE, nor ML06-CLOUD-HISTORY and ML08-PYTHON-INTERVAL, which need a real change.
 
 ## ML04 and its remaining risk (OD-6)
 
@@ -180,9 +181,11 @@ A prototype of part 3 showed that one addition is enough: **a package may bring 
 The independent audit of part 3 (#657) found two faults that only the shared export can mend. The owner allowed this on 2027-01-02, for exactly this change:
 
 - **The baseline (`657-01`), in `python-export.mjs`.** It looks at no predictor in the browser. In a file the columns are prepared all the same, so they are listed as its features, and can stop it. From now on a package can say that a model reads no predictor, and the file then prepares none for it.
-- **Repeated scores (`657-03`), in `python-source.mjs`.** A difference of up to 0.000001 always passes, so a recorded 0 passes for an error of 2e-200. RMSE and MAE have to be compared on the scale of the target. The limit may become stricter, and never looser. R² is compared as before.
+- **Repeated scores (`657-03`), in `python-source.mjs`.** A difference of up to 0.000001 always passes, so a recorded 0 passes for an error of 2e-200. RMSE and MAE have to be compared on the scale of the target. A recorded 0 may never pass without a word for an error that means something, also not for extremely small targets. The limit may become stricter, and never looser. R² is compared as before.
 
 The rules are those of the first change: a pull request of its own with nothing else in it, an independent audit and a merge before part 3 goes on, and no weaker test. Its tests and its description go into the two other files that are already listed. `python-source.mjs` is the only new file in the permission, and it is for this change alone. The record that marks ML08 as finished takes it away with the others.
+
+The owner also decided that the missing interval of the final test in the files is an outstanding requirement and not an accepted difference. It is `ML08-PYTHON-INTERVAL`, and it blocks the activation.
 
 ## The independent review (ML-GATE-R3)
 
