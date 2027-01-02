@@ -11,7 +11,7 @@ import {identityColumns,READABLE} from '../data/source-identity.mjs';
 import {DEFAULT_CHART_VIEW,readMLChartView} from '../persistence/chart-view.mjs';
 import {readSavedExperiment} from '../persistence/saved-experiment.mjs';
 import {chartStates,exportedCharts} from './charts.mjs';
-import {chartBody,expression,literal,setting} from './python-code.mjs';
+import {chartBody,expression,helperCode,libraryName,literal,setting,takenNames} from './python-code.mjs';
 import * as PYTHON from './python-source.mjs';
 import {zipFiles} from './zip-files.mjs';
 
@@ -63,7 +63,7 @@ function lookOf(title,graph,view,chartId){
 export function pythonProblems({features,config,columns,rules=null,runtime,rows,blanks=null}){
  const problems=[...features.recipeMode(config,{rows,blanks,encodedColumns:null},{runtime}).local],add=message=>problems.push({code:'PYTHON_UNSUPPORTED',step:null,message}),known=new Map(columns.map(column=>[column.id,column])),{roles}=config;
  if(config.task!=='regression')add('Python files for classes are not ready yet');
- if(config.pipeline.targetTransform)add('A changed target cannot be written as Python yet');
+ if(config.pipeline.targetTransform&&!features.python.steps.has(config.pipeline.targetTransform.method))add(`A changed target cannot be written as Python yet: ${config.pipeline.targetTransform.method}`);
  if(roles.weight!==null)add('Row weights cannot be written as Python yet');
  for(const step of stepsOf(config))if(!features.python.steps.has(step.method))problems.push({code:'PYTHON_UNSUPPORTED',step:step.id,message:`This step has no Python version: ${step.method}`});
  if(!features.python.measures.has(config.measure))add(`This measure has no Python version: ${config.measure}`);
@@ -125,21 +125,32 @@ export function describePython({features,runtime,mode='template',config:given,ex
   final_measures:replay?.recorded.final_test?Object.keys(replay.recorded.final_test):features.python.measuresFor(task),candidates:JSON.parse(JSON.stringify(candidates)),trials_planned:search.candidates,tolerance:TOLERANCE,
   rows:replay?.rows??null,recorded:replay?.recorded??null,charts:included.map(({entry,title})=>({id:entry.id,needs:[...entry.needs],look:lookOf(title,graph,view,entry.id)}))}),config};
 }
+/**
+ * Scores with a function of a slice. It gets copies, so whatever it does to them, the saved predictions and the other scores stay as they are.
+ */
+const APART=`def scored_on_copies(score_of):
+    """The function gets copies. Whatever it does to them, the predictions and the other scores stay as they are."""
+    def score_copies(actual, predicted):
+        return score_of(actual.copy(), predicted.copy())
+    return score_copies`;
+/** Every name in the shared code and in the code around the model. Nothing that a slice brings is written under one of them. */
+const TAKEN=takenNames([...Object.values(PYTHON),APART,'build_model feature_names settings numeric category columns model NUMERIC CATEGORY MEASURES CHARTS STEPS np pd go']);
 /** The function that builds the untrained model, with every setting that the person chose. */
 function modelCode(features,config,description){
- const imports=new Map([['Pipeline','sklearn.pipeline'],['ColumnTransformer','sklearn.compose']]),{pipeline}=config;
- const make=step=>expression(features.python.steps.get(step.method)({
+ const imports=new Map([['Pipeline','sklearn.pipeline'],['ColumnTransformer','sklearn.compose']]),{pipeline}=config,write=item=>expression(item,imports,TAKEN);
+ const tree=(step,more={})=>features.python.steps.get(step.method)({...more,
   /** A tuned setting is read from the combination that is being tried. */
   setting:name=>Object.hasOwn(step.tune,name)?setting(step.id,name):step.settings[name],
-  fixed(name){if(Object.hasOwn(step.tune,name))refuse('state',`The setting "${name}" cannot be tuned in a Python file`);return step.settings[name];}}),imports);
+  fixed(name){if(Object.hasOwn(step.tune,name))refuse('state',`The setting "${name}" cannot be tuned in a Python file`);return step.settings[name];}}),make=step=>write(tree(step));
  const steps=items=>`[${items.map((step,index)=>`(${literal('step_'+(index+1))}, ${make(step)})`).join(', ')}]`,lanes=['numeric','category'].filter(lane=>config.roles.predictors.some(item=>item.as===lane));
  const lines=[...lanes.map(lane=>`    ${lane} = ${pipeline[lane].length?`Pipeline(${steps(pipeline[lane])})`:'"passthrough"'}`),
   `    columns = ColumnTransformer([${lanes.map(lane=>`("${lane}", ${lane}, ${lane.toUpperCase()})`).join(', ')}], sparse_threshold=1.0)`,
-  `    return Pipeline([("columns", columns), ${pipeline.features.map((step,index)=>`(${literal('feature_'+(index+1))}, ${make(step)}), `).join('')}("model", ${make(pipeline.model)})])`];
- const names=[...new Set([config.measure,...description.final_measures])],measures=names.map(name=>`    ${literal(name)}: ${expression(features.python.measures.get(name),imports)},`),byLibrary=new Map();
- for(const [name,from] of imports)byLibrary.set(from,[...(byLibrary.get(from)??[]),name].sort());
+  `    return Pipeline([("columns", columns), ${pipeline.features.map((step,index)=>`(${literal('feature_'+(index+1))}, ${make(step)}), `).join('')}("model", ${pipeline.targetTransform?write(tree(pipeline.targetTransform,{model:tree(pipeline.model)})):make(pipeline.model)})])`];
+ const names=[...new Set([config.measure,...description.final_measures])],own=name=>features.python.measures.get(name).use==='helper',scoring=names.map(name=>`    ${literal(name)}: ${own(name)?`scored_on_copies(${write(features.python.measures.get(name))})`:write(features.python.measures.get(name))},`),helpers=helperCode(features.python.helpers,[...imports].filter(item=>item[1]==='helper').map(item=>item[0].slice('helper_'.length)),imports,TAKEN),byLibrary=new Map();
+ if(names.some(own))helpers.push(APART);
+ for(const [name,from] of imports){const written=libraryName(name,TAKEN);if(from!=='helper')byLibrary.set(from,[...(byLibrary.get(from)??[]),written===name?name:`${name} as ${written}`].sort());}
  const head=[...byLibrary].sort((a,b)=>a[0]<b[0]?-1:1).map(([from,items])=>`from ${from} import ${items.join(', ')}`);
- return `${head.join('\n')}\n\n\ndef build_model(settings):\n    """The untrained model. "settings" holds the values that are being tried."""\n${lines.join('\n')}\n\n\ndef feature_names(model):\n    try:\n        return [str(name) for name in model[:-1].get_feature_names_out()]\n    except Exception:\n        return []\n\n\nMEASURES = {\n${measures.join('\n')}\n}\n`;
+ return `${[head.join('\n'),...helpers].filter(Boolean).join('\n\n\n')}\n\n\ndef build_model(settings):\n    """The untrained model. "settings" holds the values that are being tried."""\n${lines.join('\n')}\n\n\ndef feature_names(model):\n    try:\n        return [str(name) for name in model[:-1].get_feature_names_out()]\n    except Exception:\n        return []\n\n\nMEASURES = {\n${scoring.join('\n')}\n}\n`;
 }
 function settingsCode({mode,filtered,...rest}){
  const first=`COMPLETED = []  # Running this cell starts a new run. Nothing of the run before it is used again.
@@ -185,7 +196,7 @@ function sections(features,config,description){
  ].map(([title,about,code],index,all)=>({title,about,code:index===0?code:index===1?`STEPS = ${literal(all.map(item=>item[0]))}\n${code}${end(title)}`:`begin_step(${literal(title)})\n\n${code}${end(title)}`}));
 }
 const lock=packages=>Object.entries(packages).map(([name,version])=>`${name}==${version}`).join('\n')+'\n';
-function guide(description,left){
+function guide(description,left,changed){
  const replay=description.mode==='replay';
  return `# ${description.label}
 
@@ -218,7 +229,7 @@ ${replay?`- It repeats the recorded combinations with the recorded rows, and com
 - It holds which rows were used, hidden and held back, by their place in the worksheet, and the recorded scores. It holds the names and settings of the columns, and no cell of your data.`:`- It trains new models on the data that you give it, with its own split. The numbers are not those of an analysis in PyPlot, even with the same settings.
 - With the same data, settings and seed, it makes the same split as PyPlot.
 - It holds the names and settings of the columns, such as their listed levels, and no cell of your data.`}
-- The final test does not run until you set \`RUN_FINAL_TEST = True\`. Do that once. PyPlot does not learn about it, and its record of final tests does not change.
+${changed?'- The model learns a changed target. Predictions and scores are turned back into the unit of the worksheet.\n':''}- The final test does not run until you set \`RUN_FINAL_TEST = True\`. Do that once. PyPlot does not learn about it, and its record of final tests does not change.
 - The charts use the chosen theme and are drawn with Plotly for Python. Small differences in spacing and fonts are possible.
 ${left.length?`\n## Charts that are not in these files\n\n${left.map(item=>`- ${item.id}: ${item.reason}`).join('\n')}\n`:''}`;
 }
@@ -232,7 +243,7 @@ export function exportPython(input){
  const notebook={cells:[cell('markdown',0,`# ${title}\n\nMade with PyPlot ML Studio. Set \`DATA_PATH\` in the first cell, then run all cells.`),...parts.flatMap(({title:name,about,code},index)=>[cell('markdown',index+1,`## ${name}\n\n${about}`),cell('code',index+1,code)])],
   metadata:{kernelspec:{display_name:'Python 3',language:'python',name:'python3'},language_info:{name:'python',version:ENVIRONMENT.python}},nbformat:4,nbformat_minor:5};
  const files=[{name:'analysis.py',type:'text/x-python',text:script},{name:'analysis.ipynb',type:'application/x-ipynb+json',text:JSON.stringify(notebook,null,1)+'\n'},{name:'requirements.txt',type:'text/plain',text:lock(ENVIRONMENT.packages)},
-  {name:'requirements-notebook.txt',type:'text/plain',text:'-r requirements.txt\n'+lock(ENVIRONMENT.notebook)},{name:'README.md',type:'text/markdown',text:guide(description,left)}];
+  {name:'requirements-notebook.txt',type:'text/plain',text:'-r requirements.txt\n'+lock(ENVIRONMENT.notebook)},{name:'README.md',type:'text/markdown',text:guide(description,left,config.pipeline.targetTransform!==null)}];
  return Object.freeze({mode:description.mode,label:title,files:Object.freeze(files.map(Object.freeze)),zip:zipFiles(files,FOLDER),left:Object.freeze(left)});
 }
 /**
