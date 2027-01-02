@@ -64,12 +64,12 @@ const PYTHON_PARTS={steps:'methods',measures:'measures',candidates:'methods',cha
 /**
  * Joins the features of all slices. `parts` is a list of {manifest, charts, python}, where `charts` has one function for each chart in the manifest.
  * `python` is how the same things are written in a Python file, each by its name in the manifest:
- * - steps: ({setting, fixed}) => a tree of library calls. - measures: the library function that scores (actual, predicted).
- * - candidates: for a model, {grid: config => the combinations to try}, with one entry for each way of searching that is proved. - charts: the lines of Python that work out the numbers of a chart.
+ * - steps: ({setting, fixed}) => a tree of library calls. A target transform also gets `model`, the tree of the model, and gives the tree around it. - measures: the library function that scores (actual, predicted).
+ * - candidates: for a model, {grid: config => the combinations to try}, with one entry for each way of searching that is proved. - helpers: short functions of the slice itself, see `helperCode`. - charts: the lines of Python that work out the numbers of a chart.
  */
 export function createFeatures(parts){
- const all=Object.fromEntries(Object.keys(KINDS).map(key=>[key,new Map()])),builders=new Map(),names=new Set(),python=Object.fromEntries(Object.keys(PYTHON_PARTS).map(part=>[part,new Map()]));
- for(const {manifest:value,charts={},python:written={}} of parts){
+ const all=Object.fromEntries(Object.keys(KINDS).map(key=>[key,new Map()])),builders=new Map(),names=new Set(),python={...Object.fromEntries(Object.keys(PYTHON_PARTS).map(part=>[part,new Map()])),helpers:new Map()};
+ for(const {manifest:value,charts={},python:{helpers={},...written}={}} of parts){
   const manifest=readMLFeature(value);
   if(names.has(manifest.id))refuse('invalid',`The feature "${manifest.id}" is listed twice`);names.add(manifest.id);
   for(const [key,[label,name]] of Object.entries(KINDS))for(const item of manifest[key]){
@@ -79,6 +79,7 @@ export function createFeatures(parts){
   const listed=manifest.charts.map(item=>item.entry.id);
   if(Object.keys(charts).length!==listed.length||listed.some(key=>!Object.hasOwn(charts,key)||typeof charts[key]!=='function'))refuse('invalid',`The charts of "${manifest.id}" do not match its list`);
   for(const key of listed)builders.set(key,charts[key]);
+  for(const [name,helper] of Object.entries(helpers)){if(python.helpers.has(name))refuse('invalid',`Two features bring a Python function called "${name}"`);python.helpers.set(name,helper);}
   for(const [part,items] of Object.entries(written))for(const [name,item] of Object.entries(items)){
    if(!Object.hasOwn(PYTHON_PARTS,part)||!manifest[PYTHON_PARTS[part]].some(entry=>KINDS[PYTHON_PARTS[part]][1](entry)===name))refuse('invalid',`"${manifest.id}" has Python for something that it does not list: ${name}`);
    python[part].set(name,item);

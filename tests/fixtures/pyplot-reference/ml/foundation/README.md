@@ -155,14 +155,16 @@ An export has `analysis.py`, `analysis.ipynb`, `requirements.txt`, `requirements
 - **Each chart has its own function and files** (`ML06-P4-04`), also if two IDs differ only in a dash.
 - **Date cells of Excel are read as at import** (`ML06-P4-05`), in the time zone of the column, and so is text without a time zone. What the import refuses stops the file, with the line: a time that the clocks skip or repeat, a time in a column of dates, a time of day, a duration, a plain number, or a date in a column of numbers or text.
 - **No random search** (`ML06-P4-06`). The ML04 test model spaces its values evenly whatever the seed is, so nothing proves one. Python is listed for each way of searching, and one without it stops the export. ML15 owns random search.
-- **Names are data.** Every name is written as one Python string, and never into a comment, the guide or a file name. Steps can use only scikit-learn, NumPy and SciPy.
+- **Names are data.** Every name is written as one Python string, and never into a comment, the guide or a file name. Steps can use only scikit-learn, NumPy and SciPy, and short functions that their own package brings.
+- **A function of a package is one definition of fixed text.** It is written only if something uses it, after what it needs itself. It can stop with a plain message, and it cannot import, open files, or reach the data and the results of the run. It cannot have a name that the shared code uses. This guards against mistakes, not against its author. ML08 needs such functions so that a file refuses what the engine in the browser refuses, and scores very small errors in the same way.
+- **A target transform is written around the model** by its own Python. Without that, the export stops, by name.
 - **Cells, rows, repeats and splits follow PyPlot.** The same file, settings and seed give the same split. The check compares thousands of cells and every way of splitting for amounts.
 - **Nothing is guessed.** Other data, a missing column, a missing package or other versions stop the file with a plain message.
 - **Access is checked before and after the files are made,** for the same account.
 
 ### Limits
 
-- Amounts only. Classes, row weights, a changed target, and columns with a time of day or a duration are refused by name.
+- Amounts only. Classes, row weights, a target transform without its own Python, and columns with a time of day or a duration are refused by name.
 - The Python versions of the steps, measures and charts belong to the test model. ML08 and ML09 bring the real ones, and the download button. Nothing in the product can be exported until then.
 - Half of a detection limit is used as its name says. No engine in PyPlot does this yet, so ML08 must compare it.
 - PyPlot cannot save a whole worksheet as a file yet. A worksheet that was changed after its import needs that, or the changes made by hand in the original file. An exact replay refuses a file that is not the same.
