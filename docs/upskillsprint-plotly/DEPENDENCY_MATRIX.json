@@ -1038,10 +1038,23 @@
         "tests/fixtures/pyplot-reference/ml/regression-base/**",
         "scripts/pyplot-ml-regression-engine-*.mjs",
         ".github/workflows/pyplot-ml-regression-engine.yml",
-        "scripts/stage-public-site.mjs"
+        "scripts/stage-public-site.mjs",
+        "pyplot/core/ml/integration/features.mjs",
+        "pyplot/core/ml/integration/python-code.mjs",
+        "pyplot/core/ml/integration/python-export.mjs",
+        "tests/fixtures/pyplot-reference/ml/foundation/README.md",
+        "tests/pyplot-ml-foundation-python-helpers.test.js"
       ],
       "sharedWriteReservations": [
-        "scripts/stage-public-site.mjs"
+        "scripts/stage-public-site.mjs",
+        "pyplot/core/ml/integration/features.mjs",
+        "pyplot/core/ml/integration/python-code.mjs",
+        "pyplot/core/ml/integration/python-export.mjs",
+        "tests/fixtures/pyplot-reference/ml/foundation/README.md",
+        "tests/pyplot-ml-foundation-python-helpers.test.js"
+      ],
+      "newSharedPaths": [
+        "tests/pyplot-ml-foundation-python-helpers.test.js"
       ],
       "deliveredIn": [
         {

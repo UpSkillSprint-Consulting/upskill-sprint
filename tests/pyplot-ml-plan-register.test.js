@@ -927,6 +927,24 @@ test('ML-GATE-R3 is verified for one exact commit, which opens building and not 
   for (const id of ['2A.16', '2B.08', 'ML04-08', 'ML04-CSP', 'ML04-LICENCE', 'ML06-CLOUD-HISTORY', 'ML-GATE-R5-ACTIVATION']) if ((nodes.get(id) ?? req.gates.find(item => item.id === id)).status !== 'verified') assert.ok(left.includes(id), id);
 });
 
+/** Whether some path fits both patterns. `*` stays inside one folder and `**` does not. */
+function overlap(one, two) {
+  const parts = text => text.match(/\*\*|\*|[^*]/g) ?? [], a = parts(one), b = parts(two), seen = new Map();
+  const meet = (i, j) => {
+    const key = i + ' ' + j; if (seen.has(key)) return seen.get(key);
+    const x = a[i], y = b[j], wild = part => part === '*' || part === '**';
+    const fits = (part, char) => part === '**' || part === '*' && char !== '/';
+    // A wildcard may stand for nothing, or take one more sign. Two wildcards that take the same sign need no step of their own.
+    const answer = i === a.length && j === b.length || wild(x) && meet(i + 1, j) || wild(y) && meet(i, j + 1) ||
+      i < a.length && j < b.length && (wild(x) ? !wild(y) && fits(x, y) && meet(i, j + 1) : wild(y) ? fits(y, x) && meet(i + 1, j) : x === y && meet(i + 1, j + 1));
+    seen.set(key, answer); return answer;
+  };
+  return meet(0, 0);
+}
+test('two patterns overlap when one path fits both, not only when they are the same text (651-02)', () => {
+  for (const [one, two] of [['a/**', 'a/b/c.mjs'], ['a/**', 'a/*/c.mjs'], ['a/*.mjs', 'a/b*'], ['a/b.mjs', 'a/b.mjs'], ['**', 'x/y'], ['a/x-*.js', 'a/*-y.js'], ['a/**/d', 'a/b/**']]) assert.deepEqual([overlap(one, two), overlap(two, one)], [true, true], one + ' ' + two);
+  for (const [one, two] of [['a/**', 'b/**'], ['a/*.mjs', 'a/b/c.mjs'], ['a/*.mjs', 'a/*.js'], ['a/b.mjs', 'a/c.mjs'], ['a/x-*', 'a/y-*'], ['a/*/c', 'a/c']]) assert.deepEqual([overlap(one, two), overlap(two, one)], [false, false], one + ' ' + two);
+});
 test('ML08 comes in three audited parts and has its own checks, and cannot change the frozen foundation', async () => {
   const { matches } = await import('../scripts/pyplot-ml-runtime-claims.mjs'), may = path => nodes.get('ML08').writeGlobs.some(glob => matches(glob, path)), text = read('ML_STUDIO_OWNER_DECISIONS.md');
   assert.deepEqual(ids(nodes.get('ML08').deliveredIn), ['engine', 'evaluation', 'python-export']);
@@ -934,7 +952,12 @@ test('ML08 comes in three audited parts and has its own checks, and cannot chang
   for (const path of ['pyplot/core/ml/slices/regression-base/engine/engine.mjs', 'scripts/pyplot-ml-regression-engine-browser.mjs', 'scripts/pyplot-ml-regression-engine-python.mjs', '.github/workflows/pyplot-ml-regression-engine.yml']) assert.ok(may(path), path);
   for (const path of ['pyplot/core/ml/contracts/result.mjs', 'pyplot/core/ml/runtime/regression.worker.mjs', 'pyplot/core/ml/runtime/job-lane.mjs', 'pyplot/core/ml/data/cells.mjs', 'pyplot/core/ml/splits/split-planner.mjs', 'pyplot/core/ml/persistence/saved-experiment.mjs', 'pyplot/core/ml/integration/feature-list.mjs', 'pyplot/core/ml/slices/regression-base/ui/results.css',
     'scripts/pyplot-ml-foundation-python.mjs', 'scripts/pyplot-ml-runtime-browser.mjs', '.github/workflows/pyplot-ml-foundation.yml', 'tests/fixtures/pyplot-reference/ml/runtime/ridge-probe.json', 'tests/fixtures/pyplot-reference/ml/foundation/planned-split.json', 'netlify.toml', 'pyplot/index.html', 'package.json', 'scripts/build-pyplot-ml-runtime.mjs']) assert.ok(!may(path), path);
-  // One file is shared, for the rule that the build does not publish the engine's Python. No other package may write the rest.
-  assert.deepEqual(nodes.get('ML08').sharedWriteReservations, ['scripts/stage-public-site.mjs']);
-  for (const other of ml) if (other.id !== 'ML08') for (const glob of nodes.get('ML08').writeGlobs) if (!nodes.get('ML08').sharedWriteReservations.includes(glob)) assert.ok(!other.writeGlobs.includes(glob), other.id);
+  // What is shared is named file by file. For everything else, no path that ML08 may write can belong to another package as well.
+  const shared = nodes.get('ML08').sharedWriteReservations, seam = shared.slice(1);
+  assert.deepEqual(shared, ['scripts/stage-public-site.mjs', ...['features', 'python-code', 'python-export'].map(name => `pyplot/core/ml/integration/${name}.mjs`), 'tests/fixtures/pyplot-reference/ml/foundation/README.md', 'tests/pyplot-ml-foundation-python-helpers.test.js']);
+  for (const path of ['python-source', 'feature-list', 'charts', 'data-service', 'zip-files'].map(name => `pyplot/core/ml/integration/${name}.mjs`).concat('tests/pyplot-ml-foundation-python.test.js', 'scripts/pyplot-ml-foundation-python.mjs')) assert.ok(!may(path), path);
+  for (const path of seam) assert.ok(nodes.get('ML06').writeGlobs.some(glob => matches(glob, path)), path);
+  const found = ml.filter(item => item.id !== 'ML08').flatMap(item => item.writeGlobs.flatMap(theirs => nodes.get('ML08').writeGlobs.filter(mine => !shared.includes(mine) && overlap(mine, theirs)).map(mine => [item.id, theirs, mine])));
+  // ML04 looks after all workflows. It is finished, so the claim check refuses it until it is opened again. Nothing else overlaps.
+  assert.deepEqual(found, [['ML04', '.github/workflows/**', '.github/workflows/pyplot-ml-regression-engine.yml']]);
 });
