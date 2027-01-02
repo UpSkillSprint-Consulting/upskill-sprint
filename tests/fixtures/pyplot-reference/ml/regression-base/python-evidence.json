@@ -1,0 +1,92 @@
+{
+ "schemaVersion": 1,
+ "python": "3.14",
+ "packages": {
+  "numpy": "2.4.6",
+  "scipy": "1.18.0",
+  "scikit-learn": "1.8.0",
+  "joblib": "1.5.3",
+  "threadpoolctl": "3.6.0",
+  "pandas": "3.1.2",
+  "python-dateutil": "4.0.0",
+  "tzdata": "2026.6",
+  "plotly": "7.3.0",
+  "narwhals": "2.31.0",
+  "packaging": "26.4",
+  "openpyxl": "3.1.5",
+  "et-xmlfile": "2.0.0"
+ },
+ "offline": true,
+ "code": "f5844984be7f78addca98bfdd88f93eea895ed44d5cd1cb73011405c99eba0ec",
+ "commit": null,
+ "finishedAt": "2027-01-02T17:43:58.196Z",
+ "runs": 408,
+ "failures": [],
+ "checks": {
+  "questions": {
+   "questions": 47,
+   "runs": 94,
+   "worst": 1.2706715888338578e-12,
+   "features": 682,
+   "ways": [
+    "script, CSV",
+    "notebook, Excel"
+   ]
+  },
+  "replays": {
+   "questions": 47,
+   "runs": 94,
+   "worst": 1.2706715888338578e-12,
+   "refused": [
+    "a changed fold score",
+    "a changed final score",
+    "a changed cell"
+   ]
+  },
+  "refusals": {
+   "sameWords": 8,
+   "saved": 0,
+   "accepted": 4
+  },
+  "boundaries": {
+   "refused": 10,
+   "numbers": 20
+  },
+  "numbers": {
+   "zeros": 0,
+   "smallest": 0,
+   "huge": 0,
+   "far": 0,
+   "close": 0
+  },
+  "identity": {
+   "runs": 20,
+   "bothInOneModel": 8,
+   "baselineFeatures": 0
+  },
+  "finite": {
+   "over": 16,
+   "untrained": 4,
+   "saved": 0
+  },
+  "closeness": {
+   "tiny": 21,
+   "small": 21,
+   "ordinary": 21,
+   "large": 21,
+   "huge": 21,
+   "zeroModel": 3,
+   "largeTraining": 3,
+   "perfectFit": 5
+  },
+  "blanks": {
+   "scripts": 2,
+   "worst": 0
+  },
+  "sealed": {
+   "foldsSame": true,
+   "finalRun": false,
+   "finalDiffers": true
+  }
+ }
+}

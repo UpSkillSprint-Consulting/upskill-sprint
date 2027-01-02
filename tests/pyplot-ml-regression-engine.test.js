@@ -26,8 +26,8 @@ const pythonError=message=>Object.assign(Error(message),{name:'PythonError',type
 test('the worker, the list of features and the page have one and the same record of what this engine can do',async()=>{
  const {regressionEngine,readMLCapabilities,createFeatures,REGRESSION_BASE,FEATURES,RUNTIME,EVIDENCE,modeOf}=await all(),own=readMLCapabilities(regressionEngine.manifest),features=createFeatures([REGRESSION_BASE]);
  assert.deepEqual(own.runtime,RUNTIME);assert.ok(own.methods.every(item=>item.evidence===EVIDENCE));assert.deepEqual(features.manifestFor('browser',RUNTIME),own);
- // There are no Python files yet, so nothing may be switched on, and the live list is still empty.
- assert.equal(features.manifestFor('local',RUNTIME),null);for(const key of ['methods','measures','splits','searches'])for(const {modes} of REGRESSION_BASE.manifest[key])assert.equal(modeOf(modes),'not-qualified');
+ // Everything is proved in the browser and as both Python files, but for the searches of ML15. The live list is still empty, so nothing is switched on.
+ assert.deepEqual(features.manifestFor('local',RUNTIME).methods.map(({evidence:_,...item})=>item),own.methods.map(({evidence:_,...item})=>item));for(const key of ['methods','measures','splits','searches'])for(const {modes,search} of REGRESSION_BASE.manifest[key])assert.equal(modeOf(modes),['random','grid'].includes(search)?'not-qualified':'browser-and-local');
  assert.equal(FEATURES.manifestFor('browser',RUNTIME),null);
 });
 test('the Python file is pinned, and the reference answers were made without it and without its library',async()=>{

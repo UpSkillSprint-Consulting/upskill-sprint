@@ -44,3 +44,39 @@ jobs:
         with:
           name: pyplot-ml-regression-engine-${{ matrix.engine }}
           path: ml-regression-engine-${{ matrix.engine }}.json
+  python-files:
+    name: ML regression engine (Python files)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.14'
+      - name: Install the exact packages that the exported files name
+        run: |
+          node scripts/pyplot-ml-foundation-python.mjs --requirements "$RUNNER_TEMP/lists"
+          for kind in requirements requirements-notebook; do
+            python -m venv "$RUNNER_TEMP/$kind"
+            "$RUNNER_TEMP/$kind/bin/python" -m pip install --quiet -r "$RUNNER_TEMP/lists/$kind.txt"
+          done
+          # Lets the next step take the network away from the exported files.
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: Run the scripts and notebooks offline and compare every number
+        run: node scripts/pyplot-ml-regression-engine-python.mjs --python "$RUNNER_TEMP/requirements/bin/python" --notebook "$RUNNER_TEMP/requirements-notebook/bin/python" --out ml-regression-engine-python.json
+        env:
+          PYPLOT_PR_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Run the whole-file tests of the shared export, which need the packages
+        run: node --test tests/pyplot-ml-foundation-python-helpers.test.js
+        env:
+          PYPLOT_ML_PYTHON: ${{ runner.temp }}/requirements/bin/python
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pyplot-ml-regression-engine-python
+          path: ml-regression-engine-python.json

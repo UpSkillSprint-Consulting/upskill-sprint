@@ -17,7 +17,7 @@ const reference=JSON.parse(await readFile(new URL(FIXTURE+'reference.json',ROOT)
 /** One hash over every file that decides the results: the engine, its cases, and the contracts and the worker that it stands on. */
 export async function codeHash(){
  const list=async folder=>(await readdir(new URL(folder,ROOT))).filter(name=>/\.(?:mjs|py|json)$/.test(name)).map(name=>folder+name),hash=createHash('sha256');
- const names=[...await list('pyplot/core/ml/slices/regression-base/engine/'),...await list('pyplot/core/ml/contracts/'),...await list(RUNTIME.slice(1)),...(await list(FIXTURE)).filter(name=>!name.endsWith('/evidence.json')),'pyplot/core/session.mjs','pyplot/core/quantile-random.mjs','pyplot/core/ml/splits/split-planner.mjs','scripts/pyplot-ml-regression-engine-browser.mjs'].sort();
+ const names=[...await list('pyplot/core/ml/slices/regression-base/engine/'),...await list('pyplot/core/ml/contracts/'),...await list(RUNTIME.slice(1)),...(await list(FIXTURE)).filter(name=>!/\/(?:python-)?evidence\.json$/.test(name)),'pyplot/core/session.mjs','pyplot/core/quantile-random.mjs','pyplot/core/ml/splits/split-planner.mjs','scripts/pyplot-ml-regression-engine-browser.mjs'].sort();
  for(const name of names)hash.update(name+'\n').update(await readFile(new URL(name,ROOT)));
  return hash.digest('hex');
 }
