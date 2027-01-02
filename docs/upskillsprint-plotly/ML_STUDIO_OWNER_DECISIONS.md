@@ -164,6 +164,17 @@ The owner chose ML08 as the next package on 2027-01-01, as three separately audi
 - **One shared file:** ML08 may also change `scripts/stage-public-site.mjs`, for one rule only. The build must not publish the engine's Python file while ML Studio is disabled. The file goes out only together with the ML runtime, with the same switch, `PYPLOT_ML_RUNTIME_BUILD_ENABLED`. The switch stays off.
 - **Left for ML10:** the file that starts the ML worker with this engine. It has to be in `pyplot/core/ml/runtime/`, because only that folder has the strict content policy, and that folder is frozen for ML08. Until then the checks use a small worker of their own, under the same policy.
 
+### One change in the shared Python export, before part 3
+
+The shared export of ML06 cannot write this engine as Python. It refuses every target transform. It can score only with functions of the library, which call a model perfect when squares of tiny errors become 0 (`ML08-P1-01`). And it has no place for what the engine refuses, such as numbers above 1e100. So a downloaded file could say something else than PyPlot.
+
+A prototype of part 3 showed that one addition is enough: **a package may bring short Python functions of its own, and a target transform may be written around the model.**
+
+- **It comes as a pull request of its own, with nothing else in it,** and is independently audited and merged before part 3 starts.
+- It is made under the claim of ML08, for exactly five files: `features.mjs`, `python-code.mjs` and `python-export.mjs` in `pyplot/core/ml/integration/`, the README of the foundation tests, and one new test file. Nothing else that is frozen may change, and no existing test may be weakened.
+- **Why not under ML06:** ML06 would have to be recorded as unfinished again. That blocks ML05, ML07, ML08 and ML09, and the review in ML-GATE-R3, until it is recorded as finished once more.
+- The record that marks ML08 as finished takes this permission away again.
+
 ## The independent review (ML-GATE-R3)
 
 **Result: PASS** on 2027-01-01, for commit `ff37e172026a14ca52583f0678b7fc23de184308`. No critical, high or medium finding. The reviewer was an AI system that did not build ML04 or ML06. The owner received its report and passed it on. SHA-256 of the report: `7cf6efd4d32db60a592e509cdb76ad87cff1ba21cccbbe35a66b436f5a9952e4`.
@@ -182,7 +193,7 @@ It ran the browser checks in Chromium and WebKit, the offline Python and noteboo
 - Real Safari, the live site and the real cloud storage were not tested.
 - It is not the human specialist review that 2A.16 and 2B.08 ask for.
 
-**Frozen for ML05, ML07, ML08 and ML09.** They use these parts and do not change them. A change needs its own ML01, ML04 or ML06 pull request with an independent audit.
+**Frozen for ML05, ML07, ML08 and ML09.** They use these parts and do not change them. A change needs its own ML01, ML04 or ML06 pull request with an independent audit. There is one exception, for five files, described in [One change in the shared Python export](#one-change-in-the-shared-python-export-before-part-3).
 
 - the contracts of ML01 in `pyplot/core/ml/contracts/`
 - the worker and its limits in `pyplot/core/ml/runtime/`
