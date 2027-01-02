@@ -2,7 +2,7 @@
 
 Trains and scores the first regression models of ML Studio, in the browser. ML Studio is still switched off: nothing on the live page loads this, and the live list of features is empty.
 
-ML08 comes in three parts: the engine, the evaluation (every split, target transforms, and the uncertainty of the final test), and the Python files. **Parts 1 and 2 are here.** Part 3 is still to come.
+ML08 comes in three parts: the engine, the evaluation (every split, target transforms, and the uncertainty of the final test), and the Python files. **All three are here.**
 
 | File | What it does |
 |---|---|
@@ -10,6 +10,7 @@ ML08 comes in three parts: the engine, the evaluation (every split, target trans
 | `engine.mjs` in the same folder | Gives the checked data to Python, and turns the answers into a result |
 | `regression_base.py` in the same folder | Learns, predicts and scores, with scikit-learn |
 | `uncertainty.mjs` in the same folder | How far a final test score could be off, from the saved predictions |
+| `python.mjs` in the same folder | The same methods for the Python files that a person downloads |
 | `feature.mjs` in the same folder | The entry for the list of features, with the proof for each way of running |
 | `make_cases.mjs`, `cases.json` | Two made-up worksheets, ten questions, and the split that PyPlot planned |
 | `make_reference.py`, `reference.json` | The answers, from plain numpy |
@@ -17,6 +18,7 @@ ML08 comes in three parts: the engine, the evaluation (every split, target trans
 | `make_coverage.py`, `coverage.json` | How often the intervals really hold the true score |
 | `harness.mjs`, `base.worker.mjs`, `watch.mjs`, `sheets.mjs` | The test page, the worker for the checks, and the spy between the engine and Python |
 | `evidence.json` | The results in Chromium and WebKit, tied to the code by a hash |
+| `python-evidence.json` | The same for the Python files, from `scripts/pyplot-ml-regression-engine-python.mjs` |
 
 ## What it can do
 
@@ -91,6 +93,25 @@ The usual percentile intervals do worse in every line, which is why they are not
 
 An interval is about this one trained model on new rows of the same kind. It is not a range for a single prediction, and the spread of the fold scores is not an interval either.
 
+## Python files
+
+The shared exporter of ML06 writes the script and the notebook, and `python.mjs` says how each method of this package looks in them. Nothing of the engine in the browser is needed, and neither is a finished run.
+
+- **The same library and the same settings** as in the browser: each model, filling, scaling, encoding, target transform, measure and split.
+- **The same refusals in the same words.** A file brings short functions of its own for that. It also scores as the engine does, because the functions of the library call a model perfect when squares of tiny errors become 0.
+- **No word stands in for a blank category.** The encoder gives blank cells a column of their own, so a value called "Missing" or "nan" is an ordinary one.
+- **The final test is off in every file.** PyPlot does not learn about one that is run there.
+
+The check runs each of the 47 questions four times, without a network: as a script from CSV and as a notebook from Excel, each untrained and as a repeat of a finished run. (Repeats with very small or large targets use CSV in the notebook too, because the program that writes the test workbooks keeps only 16 digits.) All have to agree with the plain numpy answers within 1e-9. It compares each refusal with the stored answer of the browser, and a repeat stops if a score or a cell was changed. The finished runs are made from the plain numpy answers, which the browser agrees with.
+
+**Where a file differs from PyPlot:**
+
+- It gives no interval for the final test. That is worked out in PyPlot only.
+- The baseline looks at no predictor in the browser. In a file the steps before it run all the same, so a file can refuse a column that the browser does not look at. It never accepts more.
+- If a fold has no score, it says only that no combination has one, and not why.
+- It has no limit on the size of the table. That limit protects the browser.
+- A repeated score may differ by one millionth of its size, or by 0.000001 if it is smaller than 1. So for very small targets the comparison with the recorded RMSE and MAE says little. R² is compared all the same.
+
 ## The numbers
 
 `make_reference.py` writes out every formula and uses no scikit-learn. `cases.json` has blanks, values below a limit, a constant column, columns of very different size, rare values on both sides of the limit, categories that only the held-back rows have, values called "blank" and `Trial "A"`, and more columns than rows. Everything has to agree within 1e-9. The real differences are in `evidence.json`.
@@ -107,11 +128,12 @@ python tests/fixtures/pyplot-reference/ml/regression-base/make_reference.py
 python tests/fixtures/pyplot-reference/ml/regression-base/make_evaluation.py
 python tests/fixtures/pyplot-reference/ml/regression-base/make_coverage.py
 node scripts/pyplot-ml-regression-engine-browser.mjs --out tests/fixtures/pyplot-reference/ml/regression-base/evidence.json
+node scripts/pyplot-ml-regression-engine-python.mjs --python PYTHON --notebook PYTHON --out tests/fixtures/pyplot-reference/ml/regression-base/python-evidence.json
 ```
 
 ## Limits
 
-- There are no Python files yet, so no method of this package may be switched on.
+- Nothing of this package is switched on. ML09 brings its pages and charts, and ML10 puts it into the product.
 - A random split and a split in time order trust the person that no two rows belong together. Only the grouped ones keep groups whole.
 - All categories get a column, and the model has a constant as well. Linear regression then has many equally good solutions and takes the shortest one. Predictions for known categories do not depend on that choice. Its single coefficients do, and are not shown.
 - A column is never left out by itself. A constant column stays in the list of columns and has no effect.

@@ -31,6 +31,11 @@ class CheckedScaler(StandardScaler):
             raise DataProblem("The values of a number column are less than 1e-140 apart, which is too close to put them on one scale. Use a smaller unit for that column")
         return super().fit(X)
 `),
+ column_name:helper([],text`
+def column_name(feature, category):
+    """Values are in quotes, so blank cells and a value called "nan" have columns with different names."""
+    return f"{feature}: blank" if category is None or category != category else f'{feature} = "{category}"'
+`),
  CheckedBaseline:checked('CheckedBaseline','dummy','DummyRegressor'),
  CheckedLinear:checked('CheckedLinear','linear_model','LinearRegression'),
  CheckedRidge:checked('CheckedRidge','linear_model','Ridge'),
@@ -110,7 +115,7 @@ export const PYTHON=Object.freeze({helpers:HELPERS,
   standardize:()=>call('helper','CheckedScaler'),
   /** The encoder gives blank cells a column of their own. No word stands in for them, because a worksheet could hold that word. */
   'fill-category':()=>call('sklearn.preprocessing','FunctionTransformer',{feature_names_out:'one-to-one'}),
-  'one-hot':({fixed})=>{const rows=fixed('minRows');return call('sklearn.preprocessing','OneHotEncoder',{handle_unknown:rows>1?'infrequent_if_exist':'ignore',min_frequency:rows>1?rows:null,sparse_output:false});},
+  'one-hot':({fixed})=>{const rows=fixed('minRows');return call('sklearn.preprocessing','OneHotEncoder',{handle_unknown:rows>1?'infrequent_if_exist':'ignore',min_frequency:rows>1?rows:null,sparse_output:false,feature_name_combiner:own('column_name')});},
   baseline:({fixed})=>call('helper','CheckedBaseline',{strategy:fixed('strategy')}),
   linear:()=>call('helper','CheckedLinear'),
   ridge:({fixed})=>call('helper','CheckedRidge',{alpha:fixed('alpha'),solver:'svd'}),

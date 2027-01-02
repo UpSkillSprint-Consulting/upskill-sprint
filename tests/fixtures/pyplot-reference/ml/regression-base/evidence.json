@@ -1,9 +1,9 @@
 {
  "schemaVersion": 1,
  "assets": "f6ac1fb009efe3a5adc35b8ba6c089d7023c958e516a1886d3b17028f0a12a67",
- "code": "ff7a1b1a192064eb3465952e4554ead2146f25081c13f3379ed0b8e58868b9fc",
+ "code": "d6dbedd910f1e57e59437c3db72abc1cc785eb2da8c303789eaa769e5353929f",
  "commit": null,
- "finishedAt": "2027-01-02T01:56:41.039Z",
+ "finishedAt": "2027-01-02T04:17:36.358Z",
  "results": [
   {
    "engine": "chromium",
@@ -962,7 +962,7 @@
        "columns": 82,
        "grewMB": 31,
        "allowedMB": 121,
-       "longestSeconds": 0.28,
+       "longestSeconds": 0.23,
        "allowedSeconds": 4.53
       },
       {
@@ -971,7 +971,7 @@
        "columns": 416,
        "grewMB": 0,
        "allowedMB": 125,
-       "longestSeconds": 0.19,
+       "longestSeconds": 0.21,
        "allowedSeconds": 18.81
       },
       {
@@ -980,7 +980,7 @@
        "columns": 416,
        "grewMB": 0,
        "allowedMB": 125,
-       "longestSeconds": 0.88,
+       "longestSeconds": 0.86,
        "allowedSeconds": 18.81
       },
       {
@@ -989,7 +989,7 @@
        "columns": 884,
        "grewMB": 0,
        "allowedMB": 156,
-       "longestSeconds": 0.46,
+       "longestSeconds": 0.45,
        "allowedSeconds": 38.8
       }
      ],
@@ -2089,7 +2089,7 @@
        "columns": 82,
        "grewMB": 31,
        "allowedMB": 121,
-       "longestSeconds": 0.33,
+       "longestSeconds": 0.29,
        "allowedSeconds": 4.53
       },
       {
@@ -2107,7 +2107,7 @@
        "columns": 416,
        "grewMB": 0,
        "allowedMB": 125,
-       "longestSeconds": 0.97,
+       "longestSeconds": 0.88,
        "allowedSeconds": 18.81
       },
       {
@@ -2116,7 +2116,7 @@
        "columns": 884,
        "grewMB": 0,
        "allowedMB": 156,
-       "longestSeconds": 0.41,
+       "longestSeconds": 0.49,
        "allowedSeconds": 38.8
       }
      ],
