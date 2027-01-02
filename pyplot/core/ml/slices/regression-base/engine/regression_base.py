@@ -171,6 +171,9 @@ class Run:
             found = self.back(found) if self.back else found
         if not np.isfinite(found).all():
             raise NotTrained('The model predicted something that is not a number')
+        if self.back and (found <= self.above).any():
+            # Turned back, a very low logarithm is rounded to the limit itself. That is not a prediction: the target can come close to it, but never reach it.
+            raise NotTrained(f'The model predicted a value so close to {self.above} that it cannot be told apart from it. With this target transform every value has to be above {self.above}')
         return found
 
     def unseen(self, fitted, rows):

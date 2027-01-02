@@ -4,7 +4,7 @@ import {mostColumns} from '../../../runtime/budgets.mjs';
 import {LIMITS} from '../../../contracts/limits.mjs';
 
 /** Pinned like every other file that the worker loads. */
-export const SOURCE=Object.freeze({file:'regression_base.py',sha256:'89989d636874e9fa70326377d99831c947edbb5c861ae70160abfd9215ae91dc'});
+export const SOURCE=Object.freeze({file:'regression_base.py',sha256:'12e5fdb027a34280b3c24862ef7cda392434aeefc3ab38b4c38521144c6e1f81'});
 export const EVIDENCE='tests/fixtures/pyplot-reference/ml/regression-base/evidence.json';
 const choice=(initial,...others)=>({type:'choice',options:[initial,...others],initial});
 const method=(id,lane,settings={},rest={})=>({id,version:1,lane,tasks:['regression'],settings,blanks:'refuses',encodes:false,sparse:{accepts:false,gives:'same',denseSetting:null},

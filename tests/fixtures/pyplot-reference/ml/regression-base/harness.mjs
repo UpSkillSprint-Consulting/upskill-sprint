@@ -137,8 +137,8 @@ const scenarios={
    const own=entered[item.rules?'repeats':'usual']??=await enter(ask,evaluation.sheet),input=await prepare(ask,item,own),plan=evaluation.plans[item.plan],same=JSON.stringify([list(input.split.holdout.train),list(input.split.holdout.test),input.split.folds.map(fold=>[list(fold.train),list(fold.check)])])===JSON.stringify([plan.train,plan.test,plan.folds.map(fold=>[fold.train,fold.check])]);
    const done=await train(session,input);if(done.outcome.status!=='completed'){found[item.name]=short(done.outcome);continue;}
    const {result}=done.outcome,known=evaluated[item.name],tested=await finalTest(session,input,done);if(tested.status!=='tested'){found[item.name]=short(tested);continue;}
-   const scores=Object.fromEntries(tested.event.scores.map(score=>[score.measure,score.score.value])),finished=finishResult(result,{ledger:done.ledger,event:tested.event,context:done.job.context,finishedAt:new Date(Date.now()+1000).toISOString()}).result;
-   const begin=now(),sure=finalTestUncertainty({config:input.config,projection:input.projection,result:finished}),again=finalTestUncertainty({config:input.config,projection:input.projection,result:finished}),ends=MEASURES.flatMap(key=>{const {low,high}=sure.intervals.find(one=>one.measure===key);return [low,high];});
+   const scores=Object.fromEntries(tested.event.scores.map(score=>[score.measure,score.score.value])),{result:finished,ledger}=finishResult(result,{ledger:done.ledger,event:tested.event,context:done.job.context,finishedAt:new Date(Date.now()+1000).toISOString()});
+   const begin=now(),parts={config:input.config,projection:input.projection,split:input.split,result:finished,ledger},sure=finalTestUncertainty(parts),again=finalTestUncertainty(parts),ends=MEASURES.flatMap(key=>{const {low,high}=sure.intervals.find(one=>one.measure===key);return [low,high];});
    found[item.name]={sameSplit:same,folds:difference(known.folds,result.trials[0].folds.map(fold=>fold.value)),foldPredictions:difference(known.foldPredictions,result.predictions[0].predicted),final:difference(MEASURES.map(key=>known.finalTest[key]),MEASURES.map(key=>scores[key])),finalPredictions:difference(known.finalTest.predicted,tested.event.predictions.predicted),
     warnings:result.warnings.map(warning=>warning.code),leftOut:result.rows.leftOut,interval:typeof known.intervals==='string'?(ends.every(value=>value===null)?sure.intervals[0].reason:'an interval'):difference(MEASURES.flatMap(key=>known.intervals[key]),ends),again:JSON.stringify(sure)===JSON.stringify(again),units:sure.units,unit:sure.unit,quick:now()-begin<2000};
   }
@@ -161,6 +161,21 @@ const scenarios={
    const [usual,left,test]=seen;out.push({name,leftRun:left.run===usual.run,leftFinal:left.final===usual.final,leftSeen:left.before||left.after,heldRun:test.run===usual.run,heldFinal:test.final===usual.final,heldBefore:test.before,heldAfter:test.after});
   }
   channel.close();session.dispose();return out;
+ },
+ /**
+  * Predictions that the worksheet cannot hold. The model learns log(strength) = width, or strength = width without a transform, from ordinary
+  * rows. Then one row that it did not learn from has a far width: in a fold, and in the final test.
+  */
+ async boundaries(){
+  const {session,ask}=await open(),{train:learned,test}=given.splits.small,out={},base=given.sheets.small,check=given.splits.small.folds[1].check[0];
+  for(const [name,method,make] of [['target-log','target-log',Math.exp],['target-log1p','target-log1p',Math.expm1],['none',null,value=>value]])for(const [place,row] of [['fold',check],['final',test[0]]])for(const far of [-1000,-40,-5,0,1000]){
+   // The far row has an ordinary target, so that only its prediction can be refused. Without a transform, 0 and negative predictions are right.
+   const sheet={...base,rows:base.rows.map((cells,index)=>{const width=index===row?far:cells[1]/5;return [cells[0],width,cells[2],cells[3],cells[4],index===row&&method?1:make(width)];})};
+   const input=await prepare(ask,{...caseOf('baseline-mean'),sheet:'small',predictors:[['width','numeric']],numeric:[step('fill','fill-number',{strategy:'median'})],category:[],model:step('model','linear'),measure:'mae',...(method?{target:step('learn',method)}:{})},await enter(ask,sheet)),done=await train(session,input),{status,message,result}=done.outcome;
+   if(status!=='completed'){out[`${name} ${place} ${far}`]=message;continue;}
+   const tested=await finalTest(session,input,done),{predictions}=tested.event??{},from=place==='fold'?result.predictions[0]:predictions;out[`${name} ${place} ${far}`]=tested.status==='tested'?from.predicted[from.rows.indexOf(row)]:tested.message;
+  }
+  const value={out,learned:learned.length,workers};session.dispose();return value;
  },
  /** The largest tables that are allowed: the real memory and time must stay below the estimate that lets a job start. */
  async large(){

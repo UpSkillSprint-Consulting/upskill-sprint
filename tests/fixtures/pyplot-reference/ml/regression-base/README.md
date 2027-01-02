@@ -58,9 +58,13 @@ The model learns the logarithm, and every prediction is turned back before it is
 
 A training target outside the allowed range is refused before training. A held-back one is not looked at: saying anything about it would tell something about the final test.
 
+A very low logarithm is turned back into the limit itself: exp(-1000) gives 0, and expm1(-40) gives -1. The target can come close to the limit, but never reach it, so the run stops with a plain message, as it does when a prediction is too large for a number. In a final test that means no score, and the test counts as used. Without a transform, 0 and negative predictions are ordinary ones.
+
 ## How far a final test score could be off
 
-`finalTestUncertainty` gives a 95% interval for RMSE, MAE and R², or the reason why there is none. It needs the finished result and the data of that run, and it refuses anything else. It uses the saved predictions only, so nothing is trained or scored, and the same result always gives the same interval. That is why it is not stored: the result contract has no field for it, and needs none.
+`finalTestUncertainty` gives a 95% interval for RMSE, MAE and R², or the reason why there is none. It needs the finished result, the data and the split of that run, and the record of final tests in the project.
+
+**It answers only for the original result.** Before any answer, also one that gives only reasons, the contracts prove that the split is the original one and keeps its rules, that there is exactly one prediction for each held-back row, that each actual value is the one in the worksheet, that the scores follow from the predictions, and that the record of final tests holds the hash of exactly this result. Only somebody who rewrites that record too could get past this, because it is not signed. It uses the saved predictions only, so nothing is trained or scored, and the same result always gives the same interval. That is why it is not stored: the result contract has no field for it, and needs none.
 
 **How:** whole groups are drawn again 1,999 times, or single rows after a random split, or sets of repeated rows that were kept together. Each draw is compared with its own variation, on a logarithmic scale (a bootstrap-t).
 
@@ -75,7 +79,9 @@ A training target outside the allowed range is refused before training. A held-b
 | Lopsided | Rows | 70% | 79% | 83% | 89% | 93% |
 | Lopsided | Groups of 5 | 83% | 85% | 88% | 90% | 92% |
 
-The usual percentile intervals do worse in every line, which is why they are not used. MAE and R² come closer to 95% than RMSE in nearly every line. **With very lopsided errors, 95% is too much to promise** unless there are many groups. Every interval comes with a note that says so.
+The usual percentile intervals do worse in every line, which is why they are not used. MAE and R² come closer to 95% than RMSE in nearly every line. **95% is the nominal level. With very lopsided errors the real share can be substantially lower**, unless there are many groups. Every interval comes with a note that says so.
+
+**Groups have to be independent of each other.** The drawing keeps each group whole, and treats one group as telling nothing about the next. Groups that share a cause, such as the same week, the same supplier or the same campaign, make the interval look too sure. The same goes for single rows after a random split.
 
 **No interval** is given:
 

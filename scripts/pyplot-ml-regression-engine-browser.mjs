@@ -58,6 +58,17 @@ export const CHECKS={
   }
  },
  later(value){assert.deepEqual(value,['ridge-grouped-gap','linear-later-target-log'].map(name=>({name,leftRun:true,leftFinal:true,leftSeen:false,heldRun:true,heldFinal:false,heldBefore:false,heldAfter:true})));},
+ boundaries({out,workers}){
+  assert.equal(workers,1);assert.equal(Object.keys(out).length,30);
+  const limit=above=>`The model predicted a value so close to ${above} that it cannot be told apart from it. With this target transform every value has to be above ${above}`,over='The model predicted something that is not a number',near=(actual,expected,name)=>assert.ok(typeof actual==='number'&&Math.abs(actual-expected)<=1e-9*Math.max(1e-30,Math.abs(expected)),`${name}: ${actual}`);
+  for(const place of ['fold','final']){
+   // exp(-40) is small and still a number of its own. expm1(-40) is not: it is rounded to -1.
+   assert.equal(out[`target-log ${place} -1000`],limit(0));assert.equal(out[`target-log1p ${place} -1000`],limit(-1));assert.equal(out[`target-log1p ${place} -40`],limit(-1));
+   for(const name of ['target-log','target-log1p'])assert.equal(out[`${name} ${place} 1000`],over);
+   near(out[`target-log ${place} -40`],Math.exp(-40),'log -40');near(out[`target-log ${place} -5`],Math.exp(-5),'log -5');near(out[`target-log1p ${place} -5`],Math.expm1(-5),'log1p -5');near(out[`target-log ${place} 0`],1,'log 0');assert.ok(Math.abs(out[`target-log1p ${place} 0`])<1e-9);
+   for(const far of [-1000,-40,-5,1000])near(out[`none ${place} ${far}`],far,'none');assert.ok(Math.abs(out[`none ${place} 0`])<1e-9);
+  }
+ },
  large({out,workers}){assert.equal(out.length,5);assert.equal(workers,1);for(const item of out)assert.ok(item.grewMB<=item.allowedMB&&item.longestSeconds<=item.allowedSeconds,JSON.stringify(item));assert.ok(out.some(item=>item.columns>800));},
  refusals(value){
   const none={state:null,trials:null},text=JSON.stringify(value);
